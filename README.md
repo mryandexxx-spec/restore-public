@@ -8,3 +8,5 @@ R2.1 freezes the completed/invalid/stopped measurement. GitHub Pages publishes o
 ART R1: original procedural low-poly environment and articulated character silhouettes, shared geometry with layered Phaser drawing. Use the scene toggle for the R2.1 technical baseline. Experimental artwork, not a production pipeline.
 
 HYBRID R1: original authored 2D cutout characters, finite pose texture cache, depth-tested planes in Babylon/PlayCanvas, layered sprite props in Phaser. Scene cycle retains ART R1 and R2.1. No external assets or new dependencies. Experimental fixed-camera sprite art, not final production pipeline.
+
+VILLAGE R1: lab/village.html is a separate playable 2D/2.5D comparison (Phaser/PlayCanvas), identical core and terrain layout, preview before/after without granting progress, original procedural/painted art. Earlier three-engine laboratory unchanged. Terrain height is visual, not navigation/collision. No external assets.

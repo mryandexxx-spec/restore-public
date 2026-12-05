@@ -11,11 +11,43 @@ jobs:
     timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
       - run: npm install --ignore-scripts --omit=optional --no-audit --no-fund
       - run: npm test
+      - run: node --test tests/village.test.mjs
+      - name: Determine affected browser scope
+        id: scope
+        run: |
+          if git diff --name-only HEAD^1 HEAD | grep -vE '^(lab/village(-main|-scene|-renderers)?\.(mjs|html|css)|tests/village(-smoke)?\.(test\.)?mjs|README\.md|\.github/workflows/lab-smoke\.yml)
+      - run: npm run vendor
+      - run: npx playwright install --with-deps webkit
+      - run: |
+          python3 -m http.server 8000 > /tmp/restore-http.log 2>&1 &
+          trap 'kill $!' EXIT
+          if [ '${{ steps.scope.outputs.legacy }}' != 'false' ]; then npm run smoke; fi
+          node tests/village-smoke.mjs
+        env:
+          LIBGL_ALWAYS_SOFTWARE: '1'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: restore-village-r1
+          path: lab/
+          retention-days: 7
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: restore-village-r1-evidence
+          path: evidence/
+          retention-days: 7
+ | grep -q .; then
+            echo 'legacy=true' >> "$GITHUB_OUTPUT"
+          else
+            echo 'legacy=false' >> "$GITHUB_OUTPUT"
+          fi
       - run: npm run vendor
       - run: npx playwright install --with-deps webkit
       - run: |
@@ -26,12 +58,12 @@ jobs:
           LIBGL_ALWAYS_SOFTWARE: '1'
       - uses: actions/upload-artifact@v4
         with:
-          name: restore-hybrid-r1
+          name: restore-village-r1
           path: lab/
           retention-days: 7
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: restore-hybrid-r1-evidence
+          name: restore-village-r1-evidence
           path: evidence/
           retention-days: 7
