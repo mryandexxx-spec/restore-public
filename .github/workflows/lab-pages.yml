@@ -1,0 +1,39 @@
+name: Publish experimental lab
+on:
+  push:
+    branches: [main]
+    paths: ['lab/**','scripts/**','package.json','package-lock.json','.github/workflows/lab-pages.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: restore-lab-pages
+  cancel-in-progress: false
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --ignore-scripts --omit=optional --no-audit --no-fund
+      - run: npm run vendor
+      - run: |
+          mkdir -p site/lab
+          cp -R lab/. site/lab/
+          printf '<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>RESTORE LAB</title><a href="lab/">Open lab</a>' > site/index.html
+          printf '%s\n' "$GITHUB_SHA" > site/lab/build-sha.txt
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+      - uses: actions/deploy-pages@v4
+        id: deployment
