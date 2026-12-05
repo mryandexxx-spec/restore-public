@@ -12,6 +12,7 @@ export interface UpdateGate {
   markUpdateActivating(token:string):Promise<unknown>;
   cancelUpdate(token:string):Promise<unknown>;
   adoptActivatedBuild(expectedActiveBuildId:string):Promise<unknown>;
+  reconcileActivatedBuild(expectedControl:UpdateControl):Promise<unknown>;
 }
 export interface PwaSnapshot {
   buildId:string;
@@ -107,11 +108,29 @@ export function createPwa(options:PwaOptions) {
     const generation=++inspecting;
     try{
       const before=await options.gate.readControl();
+      const workerBefore=registration.active,controllerBefore=navigator.serviceWorker.controller;
+      const idleBefore=!registration.installing&&!registration.waiting;
       const active=await activeIdentity();
+      const idleAfter=!registration.installing&&!registration.waiting;
       const waiting=registration.waiting;
       const waitingInfo=waiting?await hello(waiting):null;
       if(disposed||generation!==inspecting)return;
-      if(active.matches)await options.gate.adoptActivatedBuild(before.activeBuildId);
+      if(active.matches){
+        const obsolete=before.activeBuildId!==PWA_BUILD_ID&&!!before.barrier&&before.barrier.toBuildId!==PWA_BUILD_ID;
+        if(obsolete){
+          // Reconcile only an already-active superseding build, never a waiting proposal.
+          // No installation/update may be pending before or after the identity handshake.
+          if(idleBefore&&idleAfter&&!registration.installing&&!registration.waiting&&
+             registration.active===workerBefore&&navigator.serviceWorker.controller===controllerBefore){
+            await options.gate.reconcileActivatedBuild(before);
+            info={...info,lastError:null};
+          }else{
+            emit({status:'blocked',lastError:'worker-update-not-settled'});
+          }
+        }else{
+          await options.gate.adoptActivatedBuild(before.activeBuildId);
+        }
+      }
       if(disposed||generation!==inspecting)return;
       const control=await options.gate.readControl();
       const blocked=!!control.barrier||control.activeBuildId!==PWA_BUILD_ID;
