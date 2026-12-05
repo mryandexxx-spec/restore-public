@@ -1,7 +1,7 @@
 name: Qualify Phaser PWA
 on:
   push:
-    branches: ['bootstrap/qualification-b-lock-20261206']
+    branches: ['bootstrap/qualification-c-lock-20261206']
     paths:
       - 'qualify/package.json'
       - '.github/workflows/qualification.yml'
@@ -21,13 +21,13 @@ concurrency:
 jobs:
   bootstrap-lock:
     name: Generate the qualification lockfile once
-    if: github.event_name == 'push' && github.repository == 'mryandexxx-spec/restore-public' && github.ref == 'refs/heads/bootstrap/qualification-b-lock-20261206'
+    if: github.event_name == 'push' && github.repository == 'mryandexxx-spec/restore-public' && github.ref == 'refs/heads/bootstrap/qualification-c-lock-20261206'
     runs-on: ubuntu-24.04
     timeout-minutes: 8
     permissions:
       contents: write
     env:
-      BOOTSTRAP_BRANCH: bootstrap/qualification-b-lock-20261206
+      BOOTSTRAP_BRANCH: bootstrap/qualification-c-lock-20261206
       EXPECTED_SOURCE_SHA: ${{ github.sha }}
       npm_config_registry: https://registry.npmjs.org
       npm_config_ignore_scripts: 'true'
@@ -61,9 +61,10 @@ jobs:
           assert.equal(file.compare(sourceFile), 0, 'package.json differs from the pinned source');
           const pkg = JSON.parse(file);
           assert.equal(pkg.private, true);
-          assert.deepEqual(pkg.dependencies, { phaser: '4.2.1' });
-          assert.deepEqual(pkg.devDependencies, { typescript: '7.0.2', vite: '8.4.1', playwright: '1.65.2' });
-          for (const key of ['optionalDependencies', 'peerDependencies', 'bundledDependencies', 'bundleDependencies', 'overrides', 'resolutions', 'workspaces']) {
+          assert.deepEqual(pkg.dependencies, { phaser: '4.2.1', idb: '8.0.4' });
+          assert.deepEqual(pkg.devDependencies, { typescript: '7.0.2', vite: '8.4.1', playwright: '1.65.2', 'fake-indexeddb': '6.2.9', 'vite-plugin-pwa': '2.0.0', 'workbox-build': '7.4.1' });
+          assert.deepEqual(pkg.overrides, { 'workbox-build': '7.4.1', 'workbox-window': '7.4.1' });
+          for (const key of ['optionalDependencies', 'peerDependencies', 'bundledDependencies', 'bundleDependencies', 'resolutions', 'workspaces']) {
             assert.equal(pkg[key], undefined, 'unexpected dependency directive: ' + key);
           }
           const sha256 = value => createHash('sha256').update(value).digest('hex');
@@ -158,7 +159,7 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
 
   qualify:
-    name: TypeScript, unit tests, build, and WebKit
+    name: TypeScript, transactions, WebKit journey, and PWA platform
     if: github.event_name == 'pull_request' && github.repository == 'mryandexxx-spec/restore-public' && github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-24.04
     timeout-minutes: 18
@@ -207,9 +208,10 @@ jobs:
           const pkg = JSON.parse(readFileSync('package.json', 'utf8'));
           const lock = JSON.parse(readFileSync('package-lock.json', 'utf8'));
           assert.equal(pkg.private, true);
-          assert.deepEqual(pkg.dependencies, { phaser: '4.2.1' });
-          assert.deepEqual(pkg.devDependencies, { typescript: '7.0.2', vite: '8.4.1', playwright: '1.65.2' });
-          for (const key of ['optionalDependencies', 'peerDependencies', 'bundledDependencies', 'bundleDependencies', 'overrides', 'resolutions', 'workspaces']) {
+          assert.deepEqual(pkg.dependencies, { phaser: '4.2.1', idb: '8.0.4' });
+          assert.deepEqual(pkg.devDependencies, { typescript: '7.0.2', vite: '8.4.1', playwright: '1.65.2', 'fake-indexeddb': '6.2.9', 'vite-plugin-pwa': '2.0.0', 'workbox-build': '7.4.1' });
+          assert.deepEqual(pkg.overrides, { 'workbox-build': '7.4.1', 'workbox-window': '7.4.1' });
+          for (const key of ['optionalDependencies', 'peerDependencies', 'bundledDependencies', 'bundleDependencies', 'resolutions', 'workspaces']) {
             assert.equal(pkg[key], undefined, 'unexpected dependency directive: ' + key);
           }
           assert.equal(lock.lockfileVersion, 3);
@@ -237,9 +239,9 @@ jobs:
       - name: Build the fixture and public provenance
         id: build
         run: npm run build
-      - name: Install only the pinned Playwright WebKit browser
+      - name: Install pinned WebKit and the Chromium headless shell
         id: browser
-        run: npm exec -- playwright install --with-deps webkit
+        run: npm exec -- playwright install --with-deps --only-shell webkit chromium
       - name: Smoke the production build in mobile WebKit
         id: smoke
         shell: bash
@@ -260,6 +262,9 @@ jobs:
           done
           test "$ready" = true
           npm run smoke
+      - name: Smoke real service worker offline and controlled update behavior
+        id: platform
+        run: npm run smoke:pwa
       - name: Confirm checked-in sources were not changed by the checks
         id: clean
         run: |
@@ -276,13 +281,14 @@ jobs:
           CHECK_BUILD: ${{ steps.build.outcome }}
           CHECK_BROWSER: ${{ steps.browser.outcome }}
           CHECK_SMOKE: ${{ steps.smoke.outcome }}
+          CHECK_PLATFORM: ${{ steps.platform.outcome }}
           CHECK_CLEAN: ${{ steps.clean.outcome }}
           JOB_STATUS_BEFORE_ARTIFACT: ${{ job.status }}
         run: |
           node --input-type=module <<'NODE'
           import { mkdirSync, writeFileSync, appendFileSync, existsSync, readFileSync } from 'node:fs';
           const checks = Object.fromEntries(
-            ['INPUTS', 'INSTALL', 'TYPECHECK', 'UNIT', 'BUILD', 'BROWSER', 'SMOKE', 'CLEAN']
+            ['INPUTS', 'INSTALL', 'TYPECHECK', 'UNIT', 'BUILD', 'BROWSER', 'SMOKE', 'PLATFORM', 'CLEAN']
               .map(name => [name.toLowerCase(), process.env['CHECK_' + name] || 'not-run'])
           );
           const provenancePath = 'qualify/evidence/provenance.json';
@@ -303,7 +309,8 @@ jobs:
             excluded: [
               'historical lab runtime and regression suites',
               'physical iPhone and installed standalone PWA acceptance',
-              'service worker offline/update behavior and durable save storage',
+              'physical iOS service worker lifecycle, operating-system process kill, and storage eviction',
+              'cross-origin migration, cloud sync, production economy, and commercial payment validation',
               'native builds, simulators, signing, IPA and APK',
               'production readiness, gameplay approval, and measured device frame rate'
             ]
