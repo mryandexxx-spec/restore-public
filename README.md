@@ -10,3 +10,5 @@ ART R1: original procedural low-poly environment and articulated character silho
 HYBRID R1: original authored 2D cutout characters, finite pose texture cache, depth-tested planes in Babylon/PlayCanvas, layered sprite props in Phaser. Scene cycle retains ART R1 and R2.1. No external assets or new dependencies. Experimental fixed-camera sprite art, not final production pipeline.
 
 VILLAGE R1: lab/village.html is a separate playable 2D/2.5D comparison (Phaser/PlayCanvas), identical core and terrain layout, preview before/after without granting progress, original procedural/painted art. Earlier three-engine laboratory unchanged. Terrain height is visual, not navigation/collision. No external assets.
+
+HERO-BOSS R2: lab/hero-boss.html compares two renderers in a named Slavic encounter. Uses the exact approved original transparent atlases, identical simulation, two telegraphed boss attacks, phase transition, victory and restoration. Independent prototype, previous village and original lab retained. No paid assets or new dependencies. Character frames remain sparse and mirrored.

@@ -18,14 +18,14 @@ jobs:
           node-version: '22'
       - run: npm install --ignore-scripts --omit=optional --no-audit --no-fund
       - run: npm test
-      - run: node --test tests/village.test.mjs
+      - run: node --test tests/village.test.mjs tests/hero-boss.test.mjs
       - name: Determine affected browser scope
         id: scope
         run: |
           git diff --name-only HEAD^1 HEAD > "$RUNNER_TEMP/lab-changed.txt"
           legacy=true
           village=true
-          if grep -q '^lab/village' "$RUNNER_TEMP/lab-changed.txt" && ! grep -qvE '^(lab/village(-main|-scene|-renderers)?\.(mjs|html|css)|tests/village(-smoke)?\.(test\.)?mjs|README\.md|\.github/workflows/lab-smoke\.yml)$' "$RUNNER_TEMP/lab-changed.txt"; then
+          if grep -q '^lab/village' "$RUNNER_TEMP/lab-changed.txt" && ! grep -qvE '^(lab/village(-main|-scene|-renderers)?\.(mjs|html|css)|lab/hero-boss(-main|-scene|-core|-atlas)?\.(mjs|html|css)|lab/assets/(marya|koschei)-atlas\.png|tests/(village|hero-boss)(-smoke)?\.(test\.)?mjs|README\.md|\.github/workflows/lab-smoke\.yml)$' "$RUNNER_TEMP/lab-changed.txt"; then
             legacy=false
           elif grep -qE '^(lab/(index\.html|main\.mjs|renderers\.mjs)|tests/smoke\.mjs)$' "$RUNNER_TEMP/lab-changed.txt" && ! grep -qvE '^(lab/(index\.html|main\.mjs|renderers\.mjs)|tests/smoke\.mjs|README\.md)$' "$RUNNER_TEMP/lab-changed.txt"; then
             village=false
@@ -39,17 +39,17 @@ jobs:
           python3 -m http.server 8000 > /tmp/restore-http.log 2>&1 &
           trap 'kill $!' EXIT
           if [ '${{ steps.scope.outputs.legacy }}' != 'false' ]; then npm run smoke; fi
-          if [ '${{ steps.scope.outputs.village }}' != 'false' ]; then node tests/village-smoke.mjs; fi
+          if [ '${{ steps.scope.outputs.village }}' != 'false' ]; then node tests/village-smoke.mjs && node tests/hero-boss-smoke.mjs; fi
         env:
           LIBGL_ALWAYS_SOFTWARE: '1'
       - uses: actions/upload-artifact@v4
         with:
-          name: restore-village-r1
+          name: restore-hero-boss-r2
           path: lab/
           retention-days: 7
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: restore-village-r1-evidence
+          name: restore-hero-boss-r2-evidence
           path: evidence/
           retention-days: 7
