@@ -31,7 +31,7 @@ const evidence = {
     physicalMultitouch: 'Not tested. The pointer ownership case dispatches synthetic DOM PointerEvents.',
     lifecycle: 'Startup and held-input lifecycle events are synthetic injections, not an operating-system background test.',
     performance: 'No device FPS, temperature, memory, battery, or completed benchmark qualification is asserted.',
-    storage: 'In-memory fixture only; no durable save, service worker, offline, or update qualification.',
+    storage: 'Real browser IndexedDB is exercised across a page reload and a repeated victory. Operating-system process kill and eviction are not simulated. Service worker qualification is reported by the separate Chromium platform smoke.',
   },
   checks: [],
   screenshots: [],
@@ -533,6 +533,65 @@ try {
     samePoint(returned.player, entryPoint);
     assert.equal(returned.rewardCount, firstRewardCount + 1);
     assert.deepEqual(returned.restoredIds, [encounterId]);
+  });
+
+
+  await stage('durable victory survives reload and replay cannot award it twice', async () => {
+    const saved = await worldReady();
+    const expected = {
+      rewardCount: saved.rewardCount, restoredIds: saved.restoredIds, rewardedIds: saved.rewardedIds,
+      weapon: saved.player.weaponId, hero: saved.player.heroId, fps: saved.fps,
+    };
+    await page.reload({ waitUntil: 'domcontentloaded', timeout: 20000 });
+    const loaded = await waitState('saved world ready after a real page reload', value =>
+      value.ready && value.renderer?.ready && !value.started && value.phase === 'world', 20000);
+    assert.deepEqual(loaded.build, expectedBuild);
+    assert.equal(loaded.rewardCount, expected.rewardCount);
+    assert.deepEqual(loaded.restoredIds, expected.restoredIds);
+    assert.deepEqual(loaded.rewardedIds, expected.rewardedIds);
+    assert.equal(loaded.player.weaponId, expected.weapon);
+    assert.equal(loaded.player.heroId, expected.hero);
+    assert.equal(loaded.fps, expected.fps);
+    samePoint(loaded.player, entryPoint);
+    await click('#start');
+    await worldReady();
+    await click('#interact');
+    await waitState('restored encounter remains enterable', value => value.modal === 'scout' && value.phase === 'scout');
+    await click('#enter-arena');
+    await arenaReady();
+    await goTo({ x: 440, y: 510 });
+    await goTo({ x: 660, y: 510 });
+    const fightEnd = Math.min(deadline, Date.now() + 45000);
+    let value;
+    do {
+      value = await snapshot();
+      if (value.phase === 'result') break;
+      assert.equal(value.phase, 'arena');
+      for (const id of ['ability1', 'ability2']) {
+        if (value.view.cooldowns[id] <= 0.01 && await page.locator('#' + id).isEnabled()) {
+          await click('#' + id);
+          value = await snapshot();
+          if (value.phase === 'result') break;
+        }
+      }
+      await delay(100);
+    } while (Date.now() < fightEnd);
+    value = await snapshot();
+    assert.equal(value.phase, 'result', 'The replay fight did not finish in its budget');
+    assert.equal(value.result?.kind, 'victory');
+    assert.equal(value.result.firstClear, false, 'A saved first clear was awarded again');
+    assert.equal(value.rewardCount, expected.rewardCount);
+    assert.deepEqual(value.restoredIds, expected.restoredIds);
+    assert.deepEqual(value.rewardedIds, expected.rewardedIds);
+    await click('#interact');
+    const after = await worldReady();
+    samePoint(after.player, entryPoint);
+    evidence.observations.persistence = {
+      method: 'Actual page reload in the same browser context, followed by a second played victory',
+      before: expected,
+      after: { rewardCount: after.rewardCount, restoredIds: after.restoredIds, rewardedIds: after.rewardedIds },
+      operatingSystemKill: false, actualDiskDurability: 'not asserted',
+    };
   });
 
   let warmedResources;
