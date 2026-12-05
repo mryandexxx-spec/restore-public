@@ -281,7 +281,8 @@ try {
     await waitState('scout choice', value => value.modal === 'scout');
     await click('#enter-arena');
     await waitState('entered arena', value => value.phase === 'arena' && value.modal === '' && committed(value));
-    await storagePanel();
+    await click('#options');
+    await waitState('arena settings', value => value.modal === 'options');
     release = 'b';
     await click('#pwa-check');
     const waiting = await waitState('real candidate worker is waiting', value => value.pwa.waitingBuildId === candidateId, 25000);
@@ -309,7 +310,8 @@ try {
     assert.equal(await other.evaluate(() => !!navigator.serviceWorker.controller), true);
     assert.equal(await other.evaluate(() => typeof window.restoreFixture), 'undefined', 'Unknown route was replaced by the application navigation fallback');
     await page.bringToFront();
-    await storagePanel();
+    await click('#options');
+    await waitState('world settings', value => value.modal === 'options');
     const before = profile(await snap());
     assert.equal(await page.locator('#pwa-apply').isEnabled(), true);
     await click('#pwa-apply');
@@ -336,15 +338,41 @@ try {
     const active = await world();
     assert.equal(active.pwa.activeBuildId, candidateId);
     assert.equal(active.pwa.waitingBuildId, null);
+    evidence.safeUpdate = { before, after: profile(active), pwa: active.pwa, nextActionCommitted: false };
+  });
+
+  await stage('mock receipt replay and reservation controls use committed transactions', async () => {
+    const before = profile(await world());
     await storagePanel();
     await click('#mock-buy');
-    const credited = await waitState('mock operation commits', value => committed(value) && value.storage.save.balances['test-credits'] > before.balances['test-credits']);
+    const credited = await waitState('mock operation commits', value =>
+      committed(value) && value.storage.save.balances['test-credits'] === before.balances['test-credits'] + 7);
     const balance = credited.storage.save.balances['test-credits'];
     await click('#mock-replay');
     const replayed = await waitState('mock receipt replay completes', value => committed(value));
     assert.equal(replayed.storage.save.balances['test-credits'], balance, 'Mock receipt replay credited twice');
-    evidence.safeUpdate = { before, after: profile(active), pwa: active.pwa, nextActionCommitted: true };
+    await click('#reserve-demo');
+    const reserved = await waitState('reserve debits available credits', value =>
+      committed(value) && value.storage.save.balances['test-credits'] === balance - 3);
+    const firstReservation = Object.values(reserved.storage.save.reservations).find(value => value.status === 'reserved');
+    assert.ok(firstReservation);
+    await click('#refund-demo');
+    await waitState('refund restores the reserved credits', value =>
+      committed(value) && value.storage.save.balances['test-credits'] === balance &&
+      Object.values(value.storage.save.reservations).every(reservation => reservation.status !== 'reserved'));
+    assert.equal(await page.locator('#refund-demo').isDisabled(), true);
+    await click('#reserve-demo');
+    const reservedAgain = await waitState('a new reservation commits', value =>
+      committed(value) && value.storage.save.balances['test-credits'] === balance - 3);
+    await click('#commit-demo');
+    const settled = await waitState('reservation settlement commits without a second debit', value =>
+      committed(value) && value.storage.revision > reservedAgain.storage.revision &&
+      Object.values(value.storage.save.reservations).every(reservation => reservation.status !== 'reserved'));
+    assert.equal(settled.storage.save.balances['test-credits'], balance - 3);
+    assert.equal(await page.locator('#refund-demo').isDisabled(), true, 'A committed reservation offered a refund');
+    evidence.safeUpdate.nextActionCommitted = true;
     evidence.mock = { realPayments: false, balanceAfterBuy: balance, balanceAfterReplay: replayed.storage.save.balances['test-credits'] };
+    evidence.reservations = { balanceBefore: balance, afterReserve: reserved.storage.save.balances['test-credits'], afterRefund: balance, afterCommit: settled.storage.save.balances['test-credits'] };
     await page.screenshot({ path: join(evidenceRoot, 'pwa-updated.png'), fullPage: false, timeout: 5000 });
   });
 
