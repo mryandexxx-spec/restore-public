@@ -26,11 +26,12 @@ jobs:
           LIBGL_ALWAYS_SOFTWARE: '1'
       - uses: actions/upload-artifact@v4
         with:
-          name: restore-lab-r21
+          name: restore-art-r11
           path: lab/
           retention-days: 7
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
-          name: restore-lab-r21-evidence
+          name: restore-art-r11-evidence
           path: evidence/
           retention-days: 7
