@@ -6,3 +6,5 @@ R2 uses a fixed 60 Hz simulation, records RAF intervals including stalls, and ma
 R2.1 freezes the completed/invalid/stopped measurement. GitHub Pages publishes only the lab runtime, generated engine bundles/licenses and exact build SHA from main; configure repository Pages source to GitHub Actions once. No production release.
 
 ART R1: original procedural low-poly environment and articulated character silhouettes, shared geometry with layered Phaser drawing. Use the scene toggle for the R2.1 technical baseline. Experimental artwork, not a production pipeline.
+
+HYBRID R1: original authored 2D cutout characters, finite pose texture cache, depth-tested planes in Babylon/PlayCanvas, layered sprite props in Phaser. Scene cycle retains ART R1 and R2.1. No external assets or new dependencies. Experimental fixed-camera sprite art, not final production pipeline.
