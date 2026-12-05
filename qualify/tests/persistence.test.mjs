@@ -128,9 +128,9 @@ test('reservation debit, commit and refund are mutually exclusive, durable and i
 
 test('canonical payload tolerates object key order but detects changed intent', async t => {
   const f = await fixture(t);
-  const a = { type: 'reserve', reservationId: 'r', resourceId: 'test-credits', amount: 3 };
+  const a = { type: 'reserve', reservationId: 'toString', resourceId: 'test-credits', amount: 3 };
   await f.store.execute(op('canonical', f.save, a));
-  const b = { amount: 3, resourceId: 'test-credits', reservationId: 'r', type: 'reserve' };
+  const b = { amount: 3, resourceId: 'test-credits', reservationId: 'toString', type: 'reserve' };
   const repeated = await f.store.execute(op('canonical', f.save, b));
   assert.equal(repeated.duplicate, true); assert.equal(balance(repeated.save), 17);
   await assert.rejects(f.store.execute(op('canonical', f.save, { ...b, amount: 4 })), errorCode('mismatch'));

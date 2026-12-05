@@ -213,7 +213,7 @@ function applyAction(save: SaveSnapshot, action: SaveAction, content: Content, c
     case 'reserve': {
       checkId(action.reservationId); checkId(action.resourceId);
       if (!own(save.balances, action.resourceId) || !integer(action.amount) || action.amount === 0) fail('invalid', 'Invalid reservation amount or resource');
-      const previous = save.reservations[action.reservationId];
+      const previous = own(save.reservations, action.reservationId) ? save.reservations[action.reservationId] : undefined;
       if (previous) {
         if (previous.resourceId !== action.resourceId || previous.amount !== action.amount) fail('mismatch', 'Reservation ID already has a different payload');
         return 'reservation-' + previous.status;
@@ -226,7 +226,7 @@ function applyAction(save: SaveSnapshot, action: SaveAction, content: Content, c
     case 'settle': {
       checkId(action.reservationId);
       if (action.outcome !== 'commit' && action.outcome !== 'refund') fail('invalid', 'Invalid settlement');
-      const previous = save.reservations[action.reservationId];
+      const previous = own(save.reservations, action.reservationId) ? save.reservations[action.reservationId] : undefined;
       if (!previous) fail('reservation', 'Reservation not found');
       const target = action.outcome === 'commit' ? 'committed' : 'refunded';
       if (previous.status === target) return 'reservation-' + target;
