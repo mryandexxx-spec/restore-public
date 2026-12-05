@@ -1,0 +1,36 @@
+name: Lab smoke
+on:
+  pull_request:
+    branches: [main]
+    paths: ['lab/**','tests/**','scripts/**','package.json','.github/workflows/lab-smoke.yml']
+permissions:
+  contents: read
+jobs:
+  smoke:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --ignore-scripts --omit=optional --no-audit --no-fund
+      - run: npm test
+      - run: npm run vendor
+      - run: npx playwright install --with-deps webkit
+      - run: |
+          python3 -m http.server 8000 > /tmp/restore-http.log 2>&1 &
+          trap 'kill $!' EXIT
+          npm run smoke
+        env:
+          LIBGL_ALWAYS_SOFTWARE: '1'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: restore-lab-r21
+          path: lab/
+          retention-days: 7
+      - uses: actions/upload-artifact@v4
+        with:
+          name: restore-lab-r21-evidence
+          path: evidence/
+          retention-days: 7
