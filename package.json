@@ -1,0 +1,16 @@
+{
+  "name": "restore-lab",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test tests/core.test.mjs",
+    "smoke": "node tests/smoke.mjs",
+    "vendor": "bash scripts/vendor.sh"
+  },
+  "devDependencies": {
+    "playwright": "1.51.1",
+    "babylonjs": "7.54.3",
+    "playcanvas": "2.14.4",
+    "phaser": "3.90.0"
+  }
+}

@@ -1,1 +1,2 @@
-# restore-public
+# RESTORE — experimental rendering lab
+Non-production prototype. Three pinned engines, shared scenario. No external art assets. Run npm install --ignore-scripts --omit=optional, npm run vendor, npm test, then python3 -m http.server 8000 and open /lab/. Browser smoke: npx playwright install --with-deps webkit; npm run smoke. No runtime network after the generated vendor directory is present. Third-party licenses distributed with vendor bundles. Benchmark is a relative frame-interval observation, not GPU timing or physical device temperature. Prototype versions are not production security/compatibility decisions.
