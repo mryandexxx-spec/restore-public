@@ -10,13 +10,14 @@ assert.equal(lock.lockfileVersion, 3);
 const sections = [
   'RESTORE qualification fixture — third-party runtime notices',
   '',
-  'This file contains license and notice files shipped by the installed production dependencies.',
+  'This file contains license and notice files shipped by production dependencies and installed Workbox packages.',
+  'Workbox service-worker code is included in the browser build despite its build-time dependency classification.',
   'Development-only tooling is recorded separately in build-info.json.',
   '',
 ];
 let count = 0;
 for (const [packagePath, entry] of Object.entries(lock.packages).sort(([a], [b]) => a.localeCompare(b))) {
-  if (!packagePath || entry.dev) continue;
+  if (!packagePath || (entry.dev && !/(?:^|\/)node_modules\/workbox-[^/]+$/.test(packagePath))) continue;
   assert.ok(packagePath.startsWith('node_modules/') && !packagePath.includes('..') && !entry.link, 'unsupported package path');
   const installedPath = resolve(packageRoot, packagePath);
   const localPath = relative(modulesRoot, installedPath);
@@ -42,4 +43,4 @@ assert.ok(count > 0, 'no runtime dependencies found');
 const publicDirectory = join(packageRoot, 'public');
 mkdirSync(publicDirectory, { recursive: true });
 writeFileSync(join(publicDirectory, 'THIRD_PARTY_NOTICES.txt'), sections.join('\n') + '\n');
-console.log('Runtime notices collected for ' + count + ' installed production packages.');
+console.log('Runtime notices collected for ' + count + ' installed runtime/Workbox packages.');

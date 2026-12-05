@@ -13,6 +13,10 @@ const expected = {
   typescript: '7.0.2',
   vite: '8.4.1',
   playwright: '1.65.2',
+  idb: '8.0.4',
+  'fake-indexeddb': '6.2.9',
+  'vite-plugin-pwa': '2.0.0',
+  'workbox-build': '7.4.1',
 };
 const git = (...args) => execFileSync('git', args, {
   cwd: repositoryRoot, encoding: 'utf8',
@@ -26,10 +30,13 @@ const lock = JSON.parse(lockBytes);
 
 assert.equal(process.versions.node, expected.node, 'qualification Node version changed');
 assert.equal(pkg.private, true);
-assert.deepEqual(pkg.dependencies, { phaser: expected.phaser });
+assert.equal(process.env.QUALIFY_BUILD_MODE || 'qualification', 'qualification', 'mock commerce fixture is not a commercial build');
+assert.deepEqual(pkg.dependencies, { phaser: expected.phaser, idb: expected.idb });
 assert.deepEqual(pkg.devDependencies, {
   typescript: expected.typescript, vite: expected.vite, playwright: expected.playwright,
+  'fake-indexeddb': expected['fake-indexeddb'], 'vite-plugin-pwa': expected['vite-plugin-pwa'], 'workbox-build': expected['workbox-build'],
 });
+assert.deepEqual(pkg.overrides, { 'workbox-build': '7.4.1', 'workbox-window': '7.4.1' });
 assert.equal(lock.lockfileVersion, 3);
 assert.deepEqual(lock.packages[''].dependencies, pkg.dependencies);
 assert.deepEqual(lock.packages[''].devDependencies, pkg.devDependencies);
@@ -67,10 +74,14 @@ if (process.env.GITHUB_ACTIONS === 'true') {
 
 const result = {
   schema: 1,
+  fixtureVersion: pkg.version,
+  buildMode: 'qualification',
   context: process.env.QUALIFY_BUILD_CONTEXT || 'local-build',
   reportsTestResults: false,
   repository: process.env.GITHUB_REPOSITORY || 'mryandexxx-spec/restore-public',
   sourceSha,
+  pwaBuildId: sourceSha,
+  pwaTestRevision: null,
   sourceTree,
   sourceCommitTime: git('show', '-s', '--format=%cI', 'HEAD'),
   baseSha,

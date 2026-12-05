@@ -176,7 +176,7 @@ export function command(s: GameState, c: Command): boolean {
     s.content.heroes.forEach(h => { s.heroHp[h.id] = h.maxHp; });
     s.player.hp = s.player.maxHp; pose(s.player, 'idle', 0);
     s.phase = 'world'; s.enemies = []; s.effects = []; s.pendingHits = []; s.result = null; s.encounterId = null; s.returnPoint = null; s.cooldowns = cooldowns(); s.invulnerableFor = 0;
-    s.message = 'Вы вернулись к месту входа. Прогресс этого запуска сохранён в памяти.';
+    s.message = 'Вы вернулись к месту входа.';
     event(s, 'return'); return true;
   }
   if (c.type === 'equip') {

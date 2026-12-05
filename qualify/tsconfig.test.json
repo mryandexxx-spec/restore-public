@@ -16,6 +16,9 @@
   "include": [
     "src/core.ts",
     "src/clock.ts",
-    "src/performance.ts"
+    "src/performance.ts",
+    "src/persistence.ts",
+    "src/commerce.ts",
+    "src/mock-commerce.ts"
   ]
 }
