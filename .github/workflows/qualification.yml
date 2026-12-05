@@ -1,0 +1,149 @@
+name: Qualify Phaser PWA
+on:
+  push:
+    branches: ['bootstrap/qualification-b-lock-20261206']
+    paths:
+      - 'qualify/package.json'
+      - '.github/workflows/qualification.yml'
+permissions:
+  contents: read
+concurrency:
+  group: qualification-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+jobs:
+  bootstrap-lock:
+    name: Generate the qualification lockfile once
+    if: github.event_name == 'push' && github.repository == 'mryandexxx-spec/restore-public' && github.ref == 'refs/heads/bootstrap/qualification-b-lock-20261206'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    permissions:
+      contents: write
+    env:
+      BOOTSTRAP_BRANCH: bootstrap/qualification-b-lock-20261206
+      EXPECTED_SOURCE_SHA: ${{ github.sha }}
+      npm_config_registry: https://registry.npmjs.org
+      npm_config_ignore_scripts: 'true'
+      npm_config_audit: 'false'
+      npm_config_fund: 'false'
+    steps:
+      - name: Check out the exact bootstrap source
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: true
+      - name: Use the pinned qualification Node
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '24.23.0'
+      - name: Validate source and the direct dependency allowlist
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$EXPECTED_SOURCE_SHA"
+          test -z "$(git status --porcelain --untracked-files=all)"
+          node --input-type=module <<'NODE'
+          import assert from 'node:assert/strict';
+          import { readFileSync, mkdirSync, writeFileSync } from 'node:fs';
+          import { createHash } from 'node:crypto';
+          import { execFileSync } from 'node:child_process';
+          import { join } from 'node:path';
+          assert.equal(process.versions.node, '24.23.0');
+          const file = readFileSync('qualify/package.json');
+          const sourceFile = execFileSync('git', ['show', process.env.EXPECTED_SOURCE_SHA + ':qualify/package.json']);
+          assert.equal(file.compare(sourceFile), 0, 'package.json differs from the pinned source');
+          const pkg = JSON.parse(file);
+          assert.equal(pkg.private, true);
+          assert.deepEqual(pkg.dependencies, { phaser: '4.2.1' });
+          assert.deepEqual(pkg.devDependencies, { typescript: '7.0.2', vite: '8.4.1', playwright: '1.65.2' });
+          for (const key of ['optionalDependencies', 'peerDependencies', 'bundledDependencies', 'bundleDependencies', 'overrides', 'resolutions', 'workspaces']) {
+            assert.equal(pkg[key], undefined, 'unexpected dependency directive: ' + key);
+          }
+          const sha256 = value => createHash('sha256').update(value).digest('hex');
+          const dir = join(process.env.RUNNER_TEMP, 'qualification-lock');
+          mkdirSync(dir, { recursive: true });
+          writeFileSync(join(dir, 'source.json'), JSON.stringify({
+            schema: 1,
+            purpose: 'lockfile-generation-only',
+            sourceSha: process.env.EXPECTED_SOURCE_SHA,
+            sourceTree: execFileSync('git', ['rev-parse', 'HEAD^{tree}'], { encoding: 'utf8' }).trim(),
+            packageSha256: sha256(file),
+            node: process.version,
+            npm: execFileSync('npm', ['--version'], { encoding: 'utf8' }).trim(),
+            repository: process.env.GITHUB_REPOSITORY,
+            branch: process.env.BOOTSTRAP_BRANCH,
+            runId: process.env.GITHUB_RUN_ID,
+            runAttempt: process.env.GITHUB_RUN_ATTEMPT
+          }, null, 2) + '\n');
+          NODE
+      - name: Resolve only the lockfile without lifecycle scripts
+        working-directory: qualify
+        run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+      - name: Validate and preserve the generated lockfile
+        shell: bash
+        run: |
+          set -euo pipefail
+          git diff --exit-code -- qualify/package.json
+          node --input-type=module <<'NODE'
+          import assert from 'node:assert/strict';
+          import { readFileSync, writeFileSync, copyFileSync } from 'node:fs';
+          import { createHash } from 'node:crypto';
+          import { execFileSync } from 'node:child_process';
+          import { join } from 'node:path';
+          const dir = join(process.env.RUNNER_TEMP, 'qualification-lock');
+          const source = JSON.parse(readFileSync(join(dir, 'source.json'), 'utf8'));
+          const hash = value => createHash('sha256').update(value).digest('hex');
+          assert.equal(hash(readFileSync('qualify/package.json')), source.packageSha256);
+          const pkg = JSON.parse(readFileSync('qualify/package.json', 'utf8'));
+          const bytes = readFileSync('qualify/package-lock.json');
+          const lock = JSON.parse(bytes);
+          assert.equal(lock.lockfileVersion, 3);
+          assert.deepEqual(lock.packages[''].dependencies, pkg.dependencies);
+          assert.deepEqual(lock.packages[''].devDependencies, pkg.devDependencies);
+          for (const [path, entry] of Object.entries(lock.packages)) {
+            if (!path) continue;
+            assert.ok(path.startsWith('node_modules/') && !path.includes('..'), 'unexpected package path: ' + path);
+            assert.ok(!entry.link, 'linked dependency is not allowed');
+            assert.ok(typeof entry.resolved === 'string' && entry.resolved.startsWith('https://registry.npmjs.org/'), 'unexpected registry: ' + path);
+            assert.match(entry.integrity ?? '', /^sha(256|384|512)-/, 'missing strong package integrity: ' + path);
+          }
+          for (const [name, version] of Object.entries({ ...pkg.dependencies, ...pkg.devDependencies })) {
+            assert.equal(lock.packages['node_modules/' + name]?.version, version, 'direct version mismatch: ' + name);
+          }
+          const changes = execFileSync('git', ['status', '--porcelain', '--untracked-files=all'], { encoding: 'utf8' })
+            .split('\n').filter(Boolean).map(line => line.slice(3).trim());
+          assert.deepEqual(changes, ['qualify/package-lock.json'], 'only the lockfile may change');
+          writeFileSync(join(dir, 'lock.json'), JSON.stringify({
+            ...source,
+            packageLockSha256: hash(bytes),
+            resolvedPackageCount: Object.keys(lock.packages).length - 1,
+            buildRun: false,
+            testsRun: false
+          }, null, 2) + '\n');
+          copyFileSync('qualify/package-lock.json', join(dir, 'package-lock.json'));
+          NODE
+      - name: Upload the lockfile and source provenance
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: qualification-lock-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/qualification-lock/
+          retention-days: 7
+          if-no-files-found: error
+      - name: Commit only the lockfile to the fixed bootstrap branch
+        shell: bash
+        run: |
+          set -euo pipefail
+          remote_head="$(git ls-remote origin "refs/heads/$BOOTSTRAP_BRANCH" | cut -f1)"
+          test "$remote_head" = "$EXPECTED_SOURCE_SHA"
+          git add -- qualify/package-lock.json
+          test "$(git diff --cached --name-only)" = 'qualify/package-lock.json'
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'build: lock qualification dependencies'
+          git push origin "HEAD:refs/heads/$BOOTSTRAP_BRANCH"
+          {
+            echo '## Lockfile generated'
+            echo
+            echo "Source: $EXPECTED_SOURCE_SHA"
+            echo "Lock commit: $(git rev-parse HEAD)"
+            echo "Tree: $(git rev-parse HEAD^{tree})"
+            echo
+            echo 'This job generated a lockfile only. It did not build, test, publish, or qualify the fixture.'
+          } >> "$GITHUB_STEP_SUMMARY"

@@ -1,0 +1,25 @@
+{
+  "name": "restore-pwa-qualification",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": "24.23.0"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "tsc -p tsconfig.test.json && node --test tests/*.test.mjs",
+    "build": "node scripts/assets.mjs && node scripts/build-info.mjs && node scripts/notices.mjs && vite build",
+    "dev": "vite --host 0.0.0.0",
+    "preview": "vite preview --host 127.0.0.1 --port 4173",
+    "smoke": "node tests/smoke.mjs"
+  },
+  "dependencies": {
+    "phaser": "4.2.1"
+  },
+  "devDependencies": {
+    "typescript": "7.0.2",
+    "vite": "8.4.1",
+    "playwright": "1.65.2"
+  }
+}
