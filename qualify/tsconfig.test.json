@@ -1,0 +1,21 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
+    "lib": [
+      "ES2022",
+      "DOM"
+    ],
+    "strict": true,
+    "skipLibCheck": true,
+    "rootDir": "src",
+    "outDir": "test-build",
+    "types": []
+  },
+  "include": [
+    "src/core.ts",
+    "src/clock.ts",
+    "src/performance.ts"
+  ]
+}

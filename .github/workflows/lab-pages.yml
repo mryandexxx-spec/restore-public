@@ -2,7 +2,15 @@ name: Publish experimental lab
 on:
   push:
     branches: [main]
-    paths: ['lab/**','scripts/**','package.json','package-lock.json','.github/workflows/lab-pages.yml']
+    paths:
+      - 'lab/**'
+      - 'scripts/**'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'qualify/**'
+      - '!qualify/README.md'
+      - '!qualify/docs/**'
+      - '.github/workflows/lab-pages.yml'
   workflow_dispatch:
 permissions:
   contents: read
@@ -13,27 +21,78 @@ concurrency:
   cancel-in-progress: false
 jobs:
   publish:
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' && github.repository == 'mryandexxx-spec/restore-public'
     runs-on: ubuntu-24.04
-    timeout-minutes: 8
+    timeout-minutes: 12
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
+    env:
+      QUALIFY_SOURCE_SHA: ${{ github.sha }}
+      QUALIFY_BUILD_CONTEXT: pages-build
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - name: Check out the exact publication source
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Keep the historical lab toolchain
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: '22'
-      - run: npm install --ignore-scripts --omit=optional --no-audit --no-fund
-      - run: npm run vendor
-      - run: |
-          mkdir -p site/lab
-          cp -R lab/. site/lab/
-          printf '<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>RESTORE LAB</title><a href="lab/">Open lab</a>' > site/index.html
-          printf '%s\n' "$GITHUB_SHA" > site/lab/build-sha.txt
-      - uses: actions/configure-pages@v5
-      - uses: actions/upload-pages-artifact@v3
+      - name: Install historical lab vendors
+        run: npm install --ignore-scripts --omit=optional --no-audit --no-fund
+      - name: Preserve the historical lab vendor build
+        run: npm run vendor
+      - name: Use the pinned qualification Node
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
+          node-version: '24.23.0'
+      - name: Install the isolated qualification lockfile
+        working-directory: qualify
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Build the qualification fixture
+        working-directory: qualify
+        run: npm run build
+      - name: Assemble both public fixtures
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          mkdir -p site/lab site/qualify
+          cp -R lab/. site/lab/
+          cp -R qualify/dist/. site/qualify/
+          cat > site/index.html <<'HTML'
+          <!doctype html>
+          <html lang="en">
+          <head>
+            <meta charset="utf-8">
+            <meta name="viewport" content="width=device-width,initial-scale=1">
+            <title>RESTORE experiments</title>
+          </head>
+          <body>
+            <main>
+              <h1>RESTORE experiments</h1>
+              <ul>
+                <li><a href="qualify/">Phaser PWA qualification fixture</a></li>
+                <li><a href="lab/">Experimental lab</a></li>
+              </ul>
+            </main>
+          </body>
+          </html>
+          HTML
+          printf '%s\n' "$GITHUB_SHA" > site/lab/build-sha.txt
+          printf '%s\n' "$GITHUB_SHA" > site/qualify/build-sha.txt
+          git diff --exit-code
+      - uses: actions/configure-pages@983d7736d9b0ae728b81ab479565c72886d7745b # v5
+      - name: Upload this run attempt's Pages artifact
+        uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa # v3
+        with:
+          name: github-pages-${{ github.run_id }}-${{ github.run_attempt }}
           path: site
-      - uses: actions/deploy-pages@v4
+          retention-days: 1
+      - name: Deploy that exact Pages artifact
+        uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # v4
         id: deployment
+        with:
+          artifact_name: github-pages-${{ github.run_id }}-${{ github.run_attempt }}

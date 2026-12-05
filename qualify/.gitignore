@@ -1,0 +1,8 @@
+node_modules/
+dist/
+test-build/
+evidence/
+public/build-info.json
+public/third-party-notices.json
+public/third-party-notices.txt
+public/icons/*.png

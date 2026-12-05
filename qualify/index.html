@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="ru"><head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#11282c"><meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="./manifest.webmanifest"><link rel="apple-touch-icon" href="./icons/icon-192.png">
+<title>RESTORE — долина и арена</title>
+</head><body>
+<div id="app">
+  <div id="game" aria-label="Игровая сцена"></div>
+  <header class="topbar">
+    <div class="brand"><b>RESTORE</b><span id="scene-title">Долина</span></div>
+    <div class="hero-status"><span id="hero-name">Путник</span><div class="health-track"><i id="hero-health"></i></div><small id="health-label"></small></div>
+    <button id="options" class="icon-button" aria-label="Настройки">☷</button>
+  </header>
+  <section id="boss-hud" hidden><div><strong>Страж чертога</strong><span id="boss-hp"></span></div><div class="health-track"><i id="boss-health"></i></div></section>
+  <div id="notice" role="status" aria-live="polite"></div>
+  <div id="bench-banner" hidden><span id="bench-status"></span><button id="bench-stop">Остановить</button></div>
+  <div id="game-controls">
+    <div class="move-zone"><div id="joystick" role="group" aria-label="Джойстик движения"><span class="joystick-cross"></span><i id="joystick-thumb"></i></div><span class="control-caption">ДВИЖЕНИЕ</span></div>
+    <div class="action-zone">
+      <button id="interact" class="primary-action">Разведать</button>
+      <button id="ability1" class="ability"><b>Волна</b><small>1</small></button>
+      <button id="ability2" class="ability"><b>Оберег</b><small>2</small></button>
+      <button id="dodge" class="ability"><b>Рывок</b><small>Пробел</small></button>
+      <button id="swap" class="secondary-action">Сменить героя</button>
+    </div>
+  </div>
+  <div class="bottom-caption"><span id="weapon-label"></span><span id="mode-label">60 FPS · цель</span></div>
+  <div id="start-screen" class="scrim">
+    <section class="panel intro" aria-labelledby="intro-title">
+      <span class="eyebrow">RESTORE · ИСПЫТАНИЕ B</span><h1 id="intro-title">Вернуть жизнь<br>долине</h1>
+      <p>Разведай врата, войди на арену и победи стража. Герой атакует сам — двигайся, используй способности и уклоняйся.</p>
+      <p class="muted">Это техническое испытание. Прогресс пока живёт только в текущем сеансе. Для повторного запуска нужен интернет.</p>
+      <button id="start" class="primary-action" disabled>Загрузка…</button><small id="loading-status" role="status">Подготавливаем долину</small>
+    </section>
+  </div>
+  <div id="modal" class="scrim" hidden>
+    <section class="panel" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+      <div class="panel-header"><h2 id="modal-title"></h2><button id="modal-close" class="icon-button" aria-label="Закрыть">×</button></div>
+      <div id="modal-content"></div>
+    </section>
+  </div>
+  <div id="fatal" class="scrim" hidden><section class="panel"><h2>Игра приостановлена</h2><p id="fatal-message"></p><button id="reload" class="primary-action">Перезапустить</button></section></div>
+</div>
+<script type="module" src="./src/main.ts"></script>
+</body></html>
