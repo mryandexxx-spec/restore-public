@@ -14,15 +14,20 @@ let renderer:ReturnType<typeof createRenderer>;
 let savedState:GameState|null=null,lastAudioId=0,lastUi=0,lastMessage='',messageExpires=0,readyMs=0,errors=0;
 let rafId=0,disposed=false,benchmarkEnding=false,lastViewportKey='';
 let benchmarkEnvironment:Record<string,unknown>|null=null;
+let benchmarkRequest:Record<string,unknown>|null=null;
 const clock=new FixedClock({hz:60,maxSteps:5}),run=new PerformanceRun(),sound=new SoundPort();
 const canControl=()=>ready&&started&&!background&&!modalKind&&!failed&&!savedState;
 const controls=new Controls(element('joystick'),element('joystick-thumb'),canControl);
 for(const id of ['ability1','ability2','dodge'] as const)controls.bindAction(button(id),id);
 function isPaused(){return !started||background||!!modalKind||failed;}
 function resetInput(){controls.clear();clock.reset();}
+function blockBackdrop(blocked:boolean){
+  for(const node of [element('game'),element('game-controls'),document.querySelector<HTMLElement>('.topbar')!])node.inert=blocked;
+}
+blockBackdrop(true);
 function syncPause(){
   resetInput();
-  if(!renderer)return;
+  if(!renderer||!ready)return;
   if(isPaused()){renderer.pause();sound.pause();}else{renderer.resume();sound.resume();}
 }
 function notice(text:string,duration=5500){element('notice').textContent=text;messageExpires=performance.now()+duration;}
@@ -56,19 +61,19 @@ function updateUi(force=false){
   }
 }
 function dispatch(c:Command){
-  if(!ready||!started||failed||savedState)return false;
+  if(!ready||!started||background||failed||savedState)return false;
   const changed=command(state,c);
   if(changed){resetInput();updateUi(true);}
   return changed;
 }
 function closeModal(){
   if(modalKind==='scout'&&state.phase==='scout')command(state,{type:'decline'});
-  modalKind='';element('modal').hidden=true;element('modal-content').replaceChildren();syncPause();updateUi(true);
+  modalKind='';element('modal').hidden=true;element('modal-content').replaceChildren();blockBackdrop(!started||failed);syncPause();updateUi(true);
 }
 function openModal(kind:string,title:string,html:string){
   if(savedState)run.invalidate('panel-opened');
   modalKind=kind;element('modal-title').textContent=title;element('modal-content').innerHTML=html;element('modal').hidden=false;
-  syncPause();button('modal-close').focus({preventScroll:true});
+  blockBackdrop(true);syncPause();button('modal-close').focus({preventScroll:true});
 }
 function scoutPanel(){
   const v=getView(state);if(state.phase!=='scout')return;
@@ -108,7 +113,7 @@ function environment(){
     navigationToReadyMs:readyMs,clock:{totalSteps:clock.totalSteps,totalDroppedMs:clock.totalDroppedMs}};
 }
 function report(){
-  return {schema:1,fixture:'PWA-B1',build:__BUILD_INFO__,performance:run.report(),measurementEnvironment:benchmarkEnvironment,
+  return {schema:1,fixture:'PWA-B1',build:__BUILD_INFO__,performance:run.report(),workload:benchmarkRequest,measurementEnvironment:benchmarkEnvironment,
     currentEnvironment:environment(),errors,scope:{persistence:'in-memory only',offline:'not qualified',physicalDevice:'not inferred from browser tests'}};
 }
 function reportPanel(){
@@ -128,7 +133,8 @@ function reportPanel(){
 }
 function beginBenchmark(preset:'normal'|'stress'){
   closeModal();savedState=state;state=createBenchmarkState(preset);lastAudioId=state.eventSerial;lastMessage='';resetInput();
-  benchmarkEnvironment={...environment(),preset,workloadId:'b1-arena-'+preset+'-v1',seed:'fixed-v1',actors:state.enemies.length+1,content:structuredClone(state.content)};
+  benchmarkEnvironment=null;
+  benchmarkRequest={preset,workloadId:'b1-arena-'+preset+'-v1',seed:'fixed-v1',configuredActors:state.enemies.length+1,content:structuredClone(state.content)};
   run.start(performance.now(),{target:fps,preset,workloadId:'b1-arena-'+preset+'-v1'});
   element('bench-banner').hidden=false;element('notice').textContent='';updateUi(true);
 }
@@ -141,12 +147,12 @@ function finishBenchmark(showReport=true){
 }
 function fail(message:string){
   if(failed)return;failed=true;errors++;run.invalidate('runtime-error');finishBenchmark(false);
-  element('fatal-message').textContent=message;element('fatal').hidden=false;syncPause();
+  element('fatal-message').textContent=message;element('fatal').hidden=false;blockBackdrop(true);syncPause();
 }
-button('start').onclick=()=>{if(!ready||failed)return;started=true;element('start-screen').hidden=true;void sound.setEnabled(true);syncPause();updateUi(true);};
-button('options').onclick=()=>optionsPanel();
+button('start').onclick=()=>{if(!ready||failed)return;started=true;element('start-screen').hidden=true;blockBackdrop(false);void sound.setEnabled(true);syncPause();updateUi(true);};
+button('options').onclick=()=>{if(canControl())optionsPanel();};
 button('modal-close').onclick=()=>closeModal();
-button('interact').onclick=()=>{const v=getView(state);if(v.canScout){if(dispatch({type:'scout'}))scoutPanel();}else if(v.canEnter)scoutPanel();else if(v.canReturn)dispatch({type:'return'});};
+button('interact').onclick=()=>{if(!canControl())return;const v=getView(state);if(v.canScout){if(dispatch({type:'scout'}))scoutPanel();}else if(v.canEnter)scoutPanel();else if(v.canReturn)dispatch({type:'return'});};
 button('swap').onclick=()=>{if(canControl())dispatch({type:'swap'});};
 button('bench-stop').onclick=()=>finishBenchmark();
 button('reload').onclick=()=>location.reload();
@@ -184,8 +190,10 @@ try{
         updateUi();
       }catch(e){fail(e instanceof Error?e.message:String(e));}
     },
-    onRender:(time:number)=>{const done=run.observeRender(time);if(done&&savedState)queueMicrotask(()=>finishBenchmark());},
-    onReady:()=>{ready=true;readyMs=performance.now();button('start').disabled=false;button('start').textContent='Начать исследование';element('loading-status').textContent='Долина готова';updateUi(true);},
+    onRender:(time:number)=>{const before=run.status;const done=run.observeRender(time);
+      if(before==='warmup'&&run.status==='running')benchmarkEnvironment={...environment(),phase:'measurement-start',actualActors:state.enemies.length+1,simulationTick:state.tick};
+      if(done&&savedState)queueMicrotask(()=>finishBenchmark());},
+    onReady:()=>{ready=true;readyMs=performance.now();button('start').disabled=false;button('start').textContent='Начать исследование';element('loading-status').textContent='Долина готова';syncPause();updateUi(true);},
     onContextLost:()=>{run.invalidate('webgl-context-lost');fail('Графический контекст потерян. Перезапустите испытание.');},
     onError:(error:Error)=>fail(error.message),
     onViewportChange:(viewport:{width:number;height:number;zoom:number})=>{const key=JSON.stringify(viewport);if(lastViewportKey&&key!==lastViewportKey)run.invalidate('renderer-viewport-changed');lastViewportKey=key;}

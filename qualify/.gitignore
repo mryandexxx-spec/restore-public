@@ -3,6 +3,5 @@ dist/
 test-build/
 evidence/
 public/build-info.json
-public/third-party-notices.json
-public/third-party-notices.txt
+public/THIRD_PARTY_NOTICES.txt
 public/icons/*.png

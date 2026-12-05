@@ -25,3 +25,8 @@ test('a complete ten minute protocol can meet the explicitly provisional budgets
  for(let i=1;i<=36001 && r.active;i++){r.observeSimulation();r.observeRaf();r.observeRender(30000+i*1000/60);}
  const report=r.report();assert.equal(report.status,'completed');assert.equal(report.fullProtocol,true);assert.equal(report.withinProposedBudgets,true);
 });
+test('warmup catch-up is reported separately from the measured interval',()=>{
+ const r=new PerformanceRun();r.start(0,{target:60,preset:'normal',workloadId:'unit'});
+ r.observeSimulation(5,300);assert.equal(r.status,'warmup');r.observeRender(30000);
+ assert.equal(r.status,'running');assert.equal(r.report().droppedMs,0);assert.equal(r.report().warmupDroppedMs,300);
+});

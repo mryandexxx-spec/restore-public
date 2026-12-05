@@ -262,7 +262,9 @@ jobs:
           npm run smoke
       - name: Confirm checked-in sources were not changed by the checks
         id: clean
-        run: git diff --exit-code
+        run: |
+          git diff --exit-code
+          test -z "$(git status --porcelain --untracked-files=all)"
       - name: Record check outcomes and explicit exclusions
         if: always()
         working-directory: .

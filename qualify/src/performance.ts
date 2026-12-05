@@ -21,15 +21,17 @@ export class PerformanceRun {
   private rafCallbacks = 0;
   private simulationTicks = 0;
   private droppedMs = 0;
+  private warmupDroppedMs = 0;
   private frozen: ReturnType<PerformanceRun['buildReport']> | null = null;
   start(now: number, profile: Profile) {
     this.profile={warmupMs:30000,durationMs:600000,...profile};
     this.status='warmup'; this.startAt=now; this.measurementAt=0; this.lastAt=null; this.endAt=now;
-    this.samples=[]; this.rafCallbacks=0; this.simulationTicks=0; this.droppedMs=0; this.reasons=[]; this.frozen=null;
+    this.samples=[]; this.rafCallbacks=0; this.simulationTicks=0; this.droppedMs=0; this.warmupDroppedMs=0; this.reasons=[]; this.frozen=null;
   }
   get active() { return this.status==='warmup'||this.status==='running'; }
   observeRaf() { if(this.status==='running') this.rafCallbacks++; }
   observeSimulation(steps=1,droppedMs=0) {
+    if(this.status==='warmup'){this.warmupDroppedMs+=droppedMs;return;}
     if(this.status==='running') {this.simulationTicks+=steps;this.droppedMs+=droppedMs;}
     if(this.active && droppedMs > .01) this.invalidate('simulation-catchup-dropped');
   }
@@ -78,7 +80,7 @@ export class PerformanceRun {
       metric:'Phaser POST_RENDER intervals; not GPU time or display scan-out',
       profile:{...this.profile},elapsedMs:this.measurementAt?Math.max(0,this.endAt-this.measurementAt):0,
       ...metrics,firstTwoMinutes:first,lastTwoMinutes:last,rafCallbacks:this.rafCallbacks,
-      simulationTicks:this.simulationTicks,droppedMs:this.droppedMs,invalidReasons:[...this.reasons],
+      simulationTicks:this.simulationTicks,droppedMs:this.droppedMs,warmupDroppedMs:this.warmupDroppedMs,invalidReasons:[...this.reasons],
       thresholds:{status:'provisional engineering budget',minFps:this.profile.target*.95,p95Ms:pacing.p95,p99Ms:pacing.p99,maxOver100Fraction:.005,maxP95EndToStart:1.15},
       temperature:'not measured',batteryDrain:'not measured',processMemory:'not measured'};
   }
