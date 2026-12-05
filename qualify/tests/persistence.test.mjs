@@ -13,26 +13,42 @@ import { createMockCommerce } from '../test-build/mock-commerce.js';
 let serial = 0;
 const unique = () => 'persistence-test-' + ++serial;
 const errorCode = code => error => error instanceof PersistenceError && error.code === code;
+const testResources = new WeakMap();
+function resources(t) {
+  let owned = testResources.get(t);
+  if (!owned) {
+    owned = { handles: new Set(), names: new Set() };
+    testResources.set(t, owned);
+    t.after(async () => {
+      // Close every connection before any deletion, independent of hook order
+      // and even when an earlier assertion throws before an explicit close.
+      for (const handle of owned.handles) handle.close();
+      for (const name of owned.names) await deleteDB(name);
+    });
+  }
+  return owned;
+}
+function track(t, handle) { resources(t).handles.add(handle); return handle; }
+function databaseName(t) { const name = unique(); resources(t).names.add(name); return name; }
 async function fixture(t, options = {}) {
-  const name = unique(), stores = [];
+  const name = databaseName(t), stores = [];
   const connect = async extra => {
-    const store = await openPersistence({ buildId: 'build-a', dbName: name, ...options, ...extra });
+    const store = track(t, await openPersistence({ buildId: 'build-a', dbName: name, ...options, ...extra }));
     stores.push(store); return store;
   };
-  t.after(async () => { for (const store of stores) store.close(); await deleteDB(name); });
   const store = await connect(), save = await store.load(1000);
   return { name, stores, store, save, connect };
 }
 const op = (id, save, action) => ({ id, expectedRevision: save.revision, action });
 const balance = save => save.balances['test-credits'];
 async function seed(t, value, { version = 2, control = { activeBuildId: 'build-a', barrier: null } } = {}) {
-  const name = unique(), db = await openDB(name, version, { upgrade(db) {
+  const name = databaseName(t), db = track(t, await openDB(name, version, { upgrade(db) {
     db.createObjectStore('state');
     if (version >= 2) { db.createObjectStore('receipts'); db.createObjectStore('control'); }
-  }});
+  }}));
   await db.put('state', value, 'current');
   if (version >= 2 && control !== undefined) await db.put('control', control, 'current');
-  db.close(); t.after(() => deleteDB(name));
+  db.close();
   return name;
 }
 
@@ -151,7 +167,7 @@ for (const injected of ['QuotaExceededError', 'AbortError']) {
       await assert.rejects(f.store.execute(operation), error => errorCode('storage')(error) && error.cause?.name === injected);
     } finally { IDBObjectStore.prototype.add = original; }
     assert.deepEqual(await f.store.load(), f.save);
-    const raw = await openDB(f.name); assert.equal(await raw.count('receipts'), 0); raw.close();
+    const raw = track(t, await openDB(f.name)); assert.equal(await raw.count('receipts'), 0); raw.close();
     const retry = await f.store.execute(operation);
     assert.equal(retry.duplicate, false); assert.equal(retry.save.rewardCount, 1); assert.equal(balance(retry.save), 25);
   });
@@ -162,31 +178,31 @@ test('schema 1 migration preserves progression, balance and settings without rei
   const legacy = { schema: 1, configId: 'fixture-v1', revision: 7, savedAt: 1234, checkpoint: checkpointFromState(state),
     restoredIds: ['crossing'], rewardedIds: ['crossing'], balance: 31, settings: { fps: 30, sound: false } };
   const name = await seed(t, legacy, { version: 1 });
-  const store = await openPersistence({ buildId: 'build-a', dbName: name }); t.after(() => store.close());
+  const store = track(t, await openPersistence({ buildId: 'build-a', dbName: name }));
   const migrated = await store.load(5000);
   assert.equal(migrated.schema, 2); assert.equal(migrated.revision, 8); assert.equal(migrated.savedAt, 1234);
   assert.equal(balance(migrated), 31); assert.equal(migrated.rewardCount, 1); assert.equal(migrated.settings.fps, 30);
   const replay = await store.execute(op('old-victory', migrated, { type: 'victory', encounterId: 'crossing', checkpoint: migrated.checkpoint }));
   assert.equal(balance(replay.save), 31); assert.equal(replay.receipt.outcome, 'already-claimed');
-  const raw = await openDB(name); assert.equal(raw.version, DATABASE_VERSION); assert.equal((await raw.get('state', 'current')).schema, 2); raw.close();
+  const raw = track(t, await openDB(name)); assert.equal(raw.version, DATABASE_VERSION); assert.equal((await raw.get('state', 'current')).schema, 2); raw.close();
 });
 
 test('corrupt and future-schema records remain untouched instead of silently resetting', async t => {
   const good = (await fixture(t)).save;
   for (const [value, code] of [[{ ...good, balances: { 'test-credits': -1 } }, 'corrupt'], [{ ...good, schema: 99 }, 'future-schema']]) {
-    const name = await seed(t, value), store = await openPersistence({ buildId: 'build-a', dbName: name });
+    const name = await seed(t, value), store = track(t, await openPersistence({ buildId: 'build-a', dbName: name }));
     await assert.rejects(store.load(), errorCode(code)); store.close();
-    const raw = await openDB(name); assert.deepEqual(await raw.get('state', 'current'), value); raw.close();
+    const raw = track(t, await openDB(name)); assert.deepEqual(await raw.get('state', 'current'), value); raw.close();
   }
 });
 
 test('a missing state with an existing journal and a newer database version are not recreated', async t => {
-  const f = await fixture(t), raw = await openDB(f.name);
+  const f = await fixture(t), raw = track(t, await openDB(f.name));
   await raw.delete('state', 'current'); raw.close();
   await assert.rejects(f.store.load(), errorCode('corrupt'));
-  const name = unique(), future = await openDB(name, DATABASE_VERSION + 1);
-  future.close(); t.after(() => deleteDB(name));
-  await assert.rejects(openPersistence({ buildId: 'build-a', dbName: name }), errorCode('future-schema'));
+  const name = databaseName(t), future = track(t, await openDB(name, DATABASE_VERSION + 1));
+  future.close();
+  await assert.rejects(openPersistence({ buildId: 'build-a', dbName: name }).then(store => track(t, store)), errorCode('future-schema'));
 });
 
 test('unknown content or config IDs fail explicitly; additional definitions preserve existing saves', async t => {
@@ -222,14 +238,14 @@ test('wall-clock rollback and large gaps are bounded observations, never offline
 test('versionchange closes the writer and blocked upgrade reports its condition without deleting data', async t => {
   let changed = '';
   const f = await fixture(t, { onVersionChange: reason => { changed = reason; } });
-  const newer = await openDB(f.name, DATABASE_VERSION + 1);
+  const newer = track(t, await openDB(f.name, DATABASE_VERSION + 1));
   assert.equal(changed, 'versionchange'); assert.equal(f.store.diagnostics().closed, true);
   await assert.rejects(f.store.execute(op('closed', f.save, { type: 'settings', settings: { fps: 30, sound: true } })), errorCode('closed'));
   assert.deepEqual(await newer.get('state', 'current'), f.save); newer.close();
-  const name = unique(), old = await openDB(name, 1, { upgrade(db) { db.createObjectStore('state'); } });
+  const name = databaseName(t), old = track(t, await openDB(name, 1, { upgrade(db) { db.createObjectStore('state'); } }));
   let blocked = 0;
-  const upgraded = await openPersistence({ buildId: 'build-a', dbName: name, onBlocked() { blocked++; old.close(); } });
-  assert.equal(blocked, 1); await upgraded.load(); upgraded.close(); t.after(() => deleteDB(name));
+  const upgraded = track(t, await openPersistence({ buildId: 'build-a', dbName: name, onBlocked() { blocked++; old.close(); } }));
+  assert.equal(blocked, 1); await upgraded.load(); upgraded.close();
 });
 
 test('mock commerce is disabled by default and for commercial mode; an allowed receipt grants only once', async t => {
