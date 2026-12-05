@@ -108,10 +108,11 @@ function applySettings(){
   soundPreference=durable.settings.sound;
 }
 async function finishWrite(pending:PendingWrite){
-  if(storageBusy)return false;
+  if(storageBusy||disposed)return false;
   storageBusy=true;pendingWrite=pending;syncPause();updateUi(true);
   try{
     const result=await pending.run();
+    if(disposed){pendingWrite=null;return false;}
     const previousRevision=durable?.revision;
     durable=result.save;
     if(result.duplicate&&(pending.next||result.save.revision!==previousRevision))state=stateFromSave(durable);
@@ -123,8 +124,8 @@ async function finishWrite(pending:PendingWrite){
     pending.accept?.(result);
     lastAudioId=Math.min(lastAudioId,state.eventSerial);
     return true;
-  }catch(error){storageFailure(error);return false;}
-  finally{storageBusy=false;refreshReady();syncPause();updateUi(true);}
+  }catch(error){if(!disposed)storageFailure(error);return false;}
+  finally{storageBusy=false;if(!disposed){refreshReady();syncPause();updateUi(true);}}
 }
 async function write(action:StorageAction,next?:GameState,accept?:(result:CommitResult)=>void,preparing=false){
   if(!storage||!durable||storageBusy||pendingWrite||failed||(!preparing&&(!!updateToken||buildBlocked)))return false;
@@ -387,7 +388,11 @@ Object.defineProperty(window,'restoreFixture',{value:Object.freeze({
     fps,storage:storageSnapshot(),pwa:pwa?.snapshot()??null,input:controls.diagnostics(),renderer:renderer?.diagnostics(),audio:sound.diagnostics(),benchmark:run.status,errors,build:__BUILD_INFO__}),
   report:()=>structuredClone(report())
 }),writable:false,configurable:false});
-window.addEventListener('unload',()=>{disposed=true;pwa?.dispose();storage?.close();cancelAnimationFrame(rafId);controls.destroy();sound.destroy();renderer?.destroy();},{once:true});
+// A persisted pagehide belongs to the back/forward cache and must keep its instance resumable.
+window.addEventListener('pagehide',event=>{
+  if(event.persisted||disposed)return;
+  disposed=true;pwa?.dispose();storage?.close();cancelAnimationFrame(rafId);controls.destroy();sound.destroy();renderer?.destroy();
+});
 
 function storageSnapshot(){
   return {status:storageIssue?'error':buildBlocked||updateToken?'blocked':storageBusy?'saving':storageReady?'ready':'loading',
@@ -399,7 +404,10 @@ async function initializeStorage(){
       onBlocked:()=>storageFailure(new Error('Storage upgrade blocked'),'blocked'),
       onVersionChange:()=>{storageIssue='Хранилище обновляется в другом окне. Перезапустите игру.';storageCode='closed';element('save-error-message').textContent=storageIssue;button('retry-save').hidden=true;element('save-error').hidden=false;refreshReady();syncPause();}
     });
-    durable=await storage.load();lastElapsed=elapsedSince(durable.savedAt);
+    if(disposed){storage.close();return;}
+    durable=await storage.load();
+    if(disposed){storage.close();return;}
+    lastElapsed=elapsedSince(durable.savedAt);
     storageIssue='';storageCode='';element('save-error').hidden=true;
     state=stateFromSave(durable);lastAudioId=0;lastMessage='';storageReady=true;applySettings();
     currentControl=await storage.readControl();buildBlocked=currentControl.activeBuildId!==PWA_BUILD_ID||!!currentControl.barrier;
@@ -407,6 +415,6 @@ async function initializeStorage(){
     pwa=createPwa({onChange:()=>{void syncPlatform();},prepareUpdate,releaseUpdate,gate:storage});
     refreshReady();syncPause();updateUi(true);
     await pwa.start();await syncPlatform();
-  }catch(error){storageFailure(error);}
+  }catch(error){if(!disposed)storageFailure(error);}
 }
 void initializeStorage();

@@ -37,7 +37,7 @@ type Preparation = {token:string;toBuildId:string;ready:Promise<boolean>};
 export function createPwa(options:PwaOptions) {
   let registration:ServiceWorkerRegistration|null=null;
   let preparation:Preparation|null=null;
-  let disposed=false,applying=false,started:Promise<void>|null=null,inspecting=0;
+  let disposed=false,applying=false,reloading=false,started:Promise<void>|null=null,inspecting=0;
   let info:PwaSnapshot={
     buildId:PWA_BUILD_ID,status:'starting',offlineReady:false,controlled:false,
     activeBuildId:null,waitingBuildId:null,updatePhase:'idle',lastError:null,
@@ -163,12 +163,16 @@ export function createPwa(options:PwaOptions) {
     }catch(error){emit({status:'blocked',lastError:errorText(error)});}
   }
   async function reloadPrepared(token:string,toBuildId:string){
-    if(preparation?.token!==token)return;
+    if(reloading||disposed||preparation?.token!==token)return;
     const active=registration?.active;
     if(!active)return;
     try{
       await activated(active);
-      if((await hello(active)).buildId===toBuildId&&preparation?.token===token){
+      const identity=await hello(active);
+      // Three independent activation signals can reach this point after awaiting.
+      // Recheck and claim the navigation in the same turn; only one may reload.
+      if(!reloading&&!disposed&&identity.buildId===toBuildId&&preparation?.token===token&&registration?.active===active){
+        reloading=true;
         location.reload();
       }
     }catch(error){emit({status:'blocked',lastError:errorText(error)});}
