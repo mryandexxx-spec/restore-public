@@ -26,6 +26,11 @@ jobs:
           LIBGL_ALWAYS_SOFTWARE: '1'
       - uses: actions/upload-artifact@v4
         with:
-          name: restore-lab-r1
+          name: restore-lab-r2
           path: lab/
+          retention-days: 7
+      - uses: actions/upload-artifact@v4
+        with:
+          name: restore-lab-r2-evidence
+          path: evidence/
           retention-days: 7
