@@ -32,7 +32,9 @@ The main app must treat a different active build or any barrier as blocked for n
 
 An aborted preparation sends ABORT to all prepared clients. Each may compare-and-clear only its own preparing barrier after verifying that its original worker is still active, then release the paused checkpoint. No barrier is created if a participant refuses before the all-ready step.
 
-An activating gate is never cancelled or expired by wall-clock time. If the initiating document or worker disappears between marking and activation, the saved state stays blocked and the same token/target can retry the bounded protocol. If all clients close, browser-native activation can occur; a later matching bundle may adopt the verified active build and clear the corresponding barrier, including a preparing barrier left by that interruption. Unknown tokens, mismatched targets or stale bundles do not clear it.
+An activating gate is never cancelled or expired by wall-clock time. If the initiating document or worker disappears between marking and activation, the saved state stays blocked and the same token/target can retry the bounded protocol. If all clients close, browser-native activation can occur; a later matching bundle may adopt the verified active build and clear the corresponding barrier, including a preparing barrier left by that interruption. Unknown tokens or stale bundles do not clear it. Ordinary adoption retains the exact prepared target check.
+
+A later deployment can replace a waiting worker while the old barrier survives. For this interrupted-update case, the manager can reconcile an already-active superseding bundle: the active worker and controller, if present, must identify the current bundle, with no installing or waiting worker before or after the handshake. The active/controller references must remain the observed objects. The store compares the entire previously observed control record (owner and barrier token/from/target/phase) in one transaction, then aligns only activeBuildId and clears that obsolete barrier. Save and receipts are unchanged. This path does not force worker activation, expire a gate, or accept a merely waiting candidate. A concurrent change invalidates the control proof. If another worker is pending, reconciliation stays blocked until the browser has settled its worker lifecycle.
 
 A noninitiating document whose worker is killed without delivering an abort can remain paused until restart. This is a conservative availability limitation, not permission to drop a save or force another active battle to reload. No expiry lease assumes that a mobile background page remains responsive.
 
@@ -42,7 +44,7 @@ The protocol is cooperative and scoped to this application's clients. It is not 
 
 ## Integration API
 
-src/pwa.ts exports PWA_BUILD_ID and createPwa(options). Options supply gate.readControl, beginUpdate(token,toBuildId), markUpdateActivating(token), cancelUpdate(token), adoptActivatedBuild(expectedActiveBuildId), prepareUpdate(token), releaseUpdate(token), and optional onChange(snapshot).
+src/pwa.ts exports PWA_BUILD_ID and createPwa(options). Options supply gate.readControl, beginUpdate(token,toBuildId), markUpdateActivating(token), cancelUpdate(token), adoptActivatedBuild(expectedActiveBuildId), reconcileActivatedBuild(expectedControl), prepareUpdate(token), releaseUpdate(token), and optional onChange(snapshot).
 
 Methods: start(), check(), apply(), verifyActiveBuild(), snapshot(), dispose(). apply() returns false for a refusal/error and true once activation was requested successfully; the expected document reload then completes the user-visible update. start() catches platform failures and publishes them. No diagnostics function mutates state.
 
@@ -54,7 +56,7 @@ For retry after an interrupted barrier, prepareUpdate must refuse a dirty checkp
 
 The real worker test serves two actual Vite builds from the same exact checkout. Production output is unchanged. Only public Actions may set QUALIFY_SW_TEST_REVISION=candidate-a or candidate-b; that changes PWA_BUILD_ID and build-info-sw.js while preserving the original source SHA and adding the explicit pwaTestRevision field to inlined metadata. The test records output hashes and the test identity.
 
-Required coverage: first install; cache scope; fresh offline document and saved profile; uncached negative control; an update left waiting during combat; a real unresponsive second window veto; explicit safe activation; the profile and a subsequent real mutation after reload. Chromium service-worker evidence and WebKit game/storage evidence are reported separately. Physical iPhone Safari/standalone/offline/lifecycle acceptance remains separate.
+Required coverage: first install; cache scope; fresh offline document and saved profile; uncached negative control; an update left waiting during combat; a real unresponsive second window veto; explicit safe activation; the profile and a subsequent real mutation after reload. Chromium service-worker evidence and WebKit game/storage evidence are reported separately. A separate fault-seeded startup case may insert an obsolete barrier into the actual test IndexedDB while retaining the actual current worker, then verify recovery and unchanged saves/receipts. That is a synthetic interrupted-control fixture, not evidence that a real third release replaced a waiting worker. Physical iPhone Safari/standalone/offline/lifecycle acceptance remains separate.
 
 ## Source decisions
 
@@ -65,5 +67,7 @@ Primary references reviewed for this integration:
 - https://github.com/vite-pwa/vite-plugin-pwa/blob/v2.0.0/src/types.ts
 - https://github.com/GoogleChrome/workbox/blob/v7.4.1/packages/workbox-build/src/templates/sw-template.ts
 - https://developer.chrome.com/docs/workbox/modules/workbox-build
+- https://w3c.github.io/ServiceWorker/#register-algorithm
+- https://w3c.github.io/ServiceWorker/#installation-algorithm
 
 Dependency versions and license text belong in the committed lockfile and generated notices. Since generated worker code is shipped, notices include installed Workbox packages even when their npm role is development tooling.

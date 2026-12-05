@@ -80,6 +80,8 @@ const result = {
   reportsTestResults: false,
   repository: process.env.GITHUB_REPOSITORY || 'mryandexxx-spec/restore-public',
   sourceSha,
+  pwaBuildId: sourceSha,
+  pwaTestRevision: null,
   sourceTree,
   sourceCommitTime: git('show', '-s', '--format=%cI', 'HEAD'),
   baseSha,

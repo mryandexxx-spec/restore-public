@@ -35,7 +35,7 @@ The sequence is:
 5. Run `npm run build`: generate fixture assets, build metadata and runtime notices, then invoke Vite.
 6. Install the pinned WebKit browser and Chromium headless shell.
 7. Start the production preview on port 4173 and run the affected WebKit game journey, including durable reload and a played first-clear replay.
-8. Run one bounded Chromium platform smoke: real SW install, new-document offline navigation, arena update refusal, an unresponsive second client, explicit safe activation, and mock/reservation controls. It builds a second release identity from the same exact source into a temporary directory, preserving the original production `dist`.
+8. Run one bounded Chromium platform smoke: real SW install, new-document offline navigation, arena update refusal, an unresponsive second client, explicit safe activation, and mock/reservation controls. It builds a second release identity from the same exact source into a temporary directory, preserving the original production `dist`. One separately labelled fault case seeds an obsolete control record in real browser IndexedDB, then verifies recovery under the already active worker without changing state or receipts; it does not simulate three actual worker releases.
 9. Check that tracked sources were not changed and preserve bounded evidence.
 
 The job does not test an implicit GitHub merge reference. Before integration, the reviewer must verify the latest PR head, current base, and resulting merge tree. A result for an earlier source or base does not qualify a changed integration.

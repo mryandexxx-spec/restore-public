@@ -374,6 +374,23 @@ export class FixtureStore {
       control.activeBuildId = this.options.buildId; control.barrier = null;
     });
   }
+  /** Recovery for an obsolete barrier after a later worker supplanted its target.
+   * The PWA adapter must verify the actual active/controller worker is this
+   * bundle and that no installing/waiting worker exists before AND after its
+   * handshake. This does not authorize or initiate worker activation.
+   * Full control CAS prevents stale worker observations from clearing a gate. */
+  reconcileActivatedBuild(expectedControl: UpdateControl): Promise<UpdateControl> {
+    validateControl(expectedControl);
+    // Capture the complete proof before the first async transaction request.
+    const expected = canonical(structuredClone(expectedControl));
+    return this.changeControl(control => {
+      if (canonical(control) !== expected) fail('stale-build', 'Update control changed during worker verification');
+      if (!control.barrier || control.activeBuildId === this.options.buildId || control.barrier.toBuildId === this.options.buildId) {
+        fail('invalid', 'Recovery requires an obsolete barrier for a different build');
+      }
+      control.activeBuildId = this.options.buildId; control.barrier = null;
+    });
+  }
 }
 export async function openPersistence(options: StoreOptions): Promise<FixtureStore> {
   checkId(options.buildId);
