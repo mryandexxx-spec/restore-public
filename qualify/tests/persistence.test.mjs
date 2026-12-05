@@ -293,6 +293,39 @@ test('activated build adoption fences old writers; opening a new bundle never ad
   assert.equal(committed.save.revision, 1);
 });
 
+test('obsolete update recovery uses full control CAS, preserves save and receipts, and fences old writers', async t => {
+  const f = await fixture(t), next = await f.connect({ buildId: 'build-c' }), normalTarget = await f.connect({ buildId: 'build-b' });
+  const granted = await f.store.execute(op('before-obsolete-update', f.save, { type: 'reserve', reservationId: 'keep-this', resourceId: 'test-credits', amount: 3 }), 2000);
+  const noBarrier = await next.readControl();
+  await assert.rejects(next.reconcileActivatedBuild(noBarrier), errorCode('invalid'));
+  const preparing = await f.store.beginUpdate('a-to-b', 'build-b');
+  await assert.rejects(normalTarget.reconcileActivatedBuild(preparing), errorCode('invalid'));
+  await assert.rejects(f.store.reconcileActivatedBuild(preparing), errorCode('invalid'));
+  await f.store.markUpdateActivating('a-to-b');
+  await assert.rejects(next.reconcileActivatedBuild(preparing), errorCode('stale-build')); // Real stale phase.
+  const proof = await next.readControl();
+  for (const stale of [
+    { ...proof, activeBuildId: 'different-owner', barrier: { ...proof.barrier, fromBuildId: 'different-owner' } },
+    { ...proof, barrier: { ...proof.barrier, token: 'different-token' } },
+    { ...proof, barrier: { ...proof.barrier, toBuildId: 'different-target' } }
+  ]) await assert.rejects(next.reconcileActivatedBuild(stale), errorCode('stale-build'));
+  await assert.rejects(next.adoptActivatedBuild('build-a'), errorCode('stale-build')); // Ordinary adoption remains strict.
+  const raw = track(t, await openDB(f.name));
+  const before = { save: await raw.get('state', 'current'), receipts: await raw.getAll('receipts') };
+  assert.equal(before.receipts.length, 1);
+  // Synthetic worker authority boundary: actual browser smoke verifies active
+  // worker identity and no competing installation before calling recovery.
+  const recovered = await next.reconcileActivatedBuild(proof);
+  assert.deepEqual(recovered, { activeBuildId: 'build-c', barrier: null });
+  assert.deepEqual({ save: await raw.get('state', 'current'), receipts: await raw.getAll('receipts') }, before);
+  await assert.rejects(next.reconcileActivatedBuild(proof), errorCode('stale-build'));
+  await assert.rejects(f.store.execute(op('old-writer-after-recovery', granted.save, { type: 'settings', settings: { fps: 30, sound: true } })), errorCode('stale-build'));
+  const progress = await next.execute(op('new-writer-after-recovery', granted.save, { type: 'settings', settings: { fps: 30, sound: true } }));
+  assert.equal(progress.save.revision, granted.save.revision + 1);
+  assert.equal(balance(progress.save), 17);
+  raw.close();
+});
+
 test('reset starts an explicit new generation while old operation retries cannot roll it back', async t => {
   const f = await fixture(t), victory = { type: 'victory', encounterId: 'crossing', checkpoint: f.save.checkpoint };
   const won = await f.store.execute(op('victory-before-reset', f.save, victory));
