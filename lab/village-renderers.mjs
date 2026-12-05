@@ -66,12 +66,12 @@ export async function makeVillageRenderer(id,cv){
  await load(id);
  if(id==='phaser'){
   const P=window.Phaser;let scene,game;await new Promise((ok,no)=>{game=new P.Game({type:P.WEBGL,canvas:cv,width:W,height:H,backgroundColor:'#496351',render:{antialias:true},audio:{noAudio:true},scene:{create(){scene=this;ok();}}});setTimeout(()=>{if(!scene)no(Error('Phaser initialization timed out'));},15000);});
-  const ground=scene.add.image(0,0,'__WHITE').setOrigin(0).setDepth(-1000),props=[],actors=new Map(),shadows=scene.add.graphics().setDepth(-20),effects=scene.add.graphics().setDepth(-10),water=scene.add.graphics().setDepth(-100),textures=new Set();
+  const ground=scene.add.image(0,0,'__WHITE').setOrigin(0).setDepth(-1000),props=[],actors=new Map(),shadows=scene.add.graphics().setDepth(-20),effects=scene.add.graphics().setDepth(-10),water=scene.add.graphics().setDepth(-100),propTextures=[];
   let current='',wheel=null,worldTex=null;
-  function texture(key,img){if(!scene.textures.exists(key)){scene.textures.addCanvas(key,img);textures.add(key);}return key;}
-  function rebuild(l){if(current===l.key)return;for(const p of props)p.destroy();props.length=0;if(wheel){wheel.destroy();wheel=null;}if(worldTex){ground.setTexture('__WHITE');scene.textures.remove(worldTex);}
+  function texture(key,img){if(!scene.textures.exists(key)){scene.textures.addCanvas(key,img);}return key;}
+  function rebuild(l){if(current===l.key)return;for(const p of props)p.destroy();props.length=0;for(const key of propTextures)scene.textures.remove(key);propTextures.length=0;if(wheel){wheel.destroy();wheel=null;}if(worldTex){ground.setTexture('__WHITE');scene.textures.remove(worldTex);}
    worldTex='village-ground:'+l.key;ground.setTexture(texture(worldTex,groundPaint(l))).setDisplaySize(W,H);
-   for(const p of l.props){const key='prop:'+l.key+':'+p.id,[x,y]=px(p.x,p.y,p.z);const o=scene.add.image(x,y,texture(key,propPaint(p))).setOrigin(.5,244/300).setDepth(y);props.push(o);
+   for(const p of l.props){const key='prop:'+l.key+':'+p.id,[x,y]=px(p.x,p.y,p.z);const o=scene.add.image(x,y,texture(key,propPaint(p))).setOrigin(.5,244/300).setDepth(y);props.push(o);propTextures.push(key);
      if(p.type==='mill'){const q=px(p.x+1.05,p.y+.68,p.z-.81);wheel=scene.add.image(q[0],q[1],texture('mill-wheel',wheelPaint())).setDisplaySize(51,48).setDepth(y+3);}
    }current=l.key;
   }
@@ -86,20 +86,20 @@ export async function makeVillageRenderer(id,cv){
  const P=window.pc,device=await P.createGraphicsDevice(cv,{deviceTypes:[P.DEVICETYPE_WEBGL2],antialias:false});const app=new P.Application(cv,{graphicsDevice:device});
  app.setCanvasFillMode(P.FILLMODE_NONE);app.setCanvasResolution(P.RESOLUTION_FIXED,W,H);app.scene.ambientLight=new P.Color(.47,.52,.48);
  const cam=new P.Entity('camera');cam.addComponent('camera',{projection:P.PROJECTION_ORTHOGRAPHIC,orthoHeight:5.625,clearColor:new P.Color(.26,.37,.31)});cam.setPosition(0,15.4,18);cam.lookAt(0,.4,0);app.root.addChild(cam);
- const sun=new P.Entity('sun');sun.addComponent('light',{type:'directional',color:new P.Color(1,.87,.7),intensity:1.04,castShadows:true,shadowResolution:512,shadowDistance:38,shadowBias:.22,normalOffsetBias:.035});sun.setEulerAngles(47,-34,0);app.root.addChild(sun);
+ const sun=new P.Entity('sun');sun.addComponent('light',{type:'directional',color:new P.Color(1,.87,.7),intensity:1.04,castShadows:true,shadowResolution:512,shadowDistance:38,shadowBias:.05,normalOffsetBias:.035});sun.setEulerAngles(47,-34,0);app.root.addChild(sun);
  const fill=new P.Entity('fill');fill.addComponent('light',{type:'directional',color:new P.Color(.61,.77,.93),intensity:.24});fill.setEulerAngles(-20,140,0);app.root.addChild(fill);
- const mats=new Map(),spriteMats=new Map(),dynamic=new Map();let staticRoot=null,current='',wheel=null,staticMeshes=[];
+ const mats=new Map(),spriteMats=new Map(),dynamic=new Map();let staticRoot=null,current='',wheel=null;const terrainMat=new P.StandardMaterial();terrainMat.diffuse=new P.Color(1,1,1);terrainMat.diffuseVertexColor=true;terrainMat.gloss=0;terrainMat.update();
  function material(n,unlit=false){const key=n+':'+unlit;if(!mats.has(key)){const m=new P.StandardMaterial();m.diffuse=new P.Color(...rgb(n));m.gloss=.12;if(unlit){m.useLighting=false;m.diffuse=new P.Color(0,0,0);m.emissive=new P.Color(...rgb(n));}m.update();mats.set(key,m);}return mats.get(key);}
  function primitive(parent,id,a,cast=true){const m=new P.Entity(id);m.addComponent('render',{type:a.kind,castShadows:cast,receiveShadows:true});parent.addChild(m);m.render.material=material(a.color);m.setLocalPosition(a.x,a.y,-a.z);m.setLocalScale(a.sx,a.sy,a.sz);m.setLocalEulerAngles((a.rx||0)*180/Math.PI,0,(a.rz||0)*180/Math.PI);return m;}
- function meshEntity(parent,id,pos,indices,colors,co=null){const mesh=new P.Mesh(device);mesh.setPositions(pos);mesh.setIndices(indices);mesh.setNormals(P.calculateNormals(pos,indices));if(colors)mesh.setColors(colors);mesh.update(P.PRIMITIVE_TRIANGLES);staticMeshes.push(mesh);
-  const m=co===null?new P.StandardMaterial():material(co);if(colors){m.diffuse=new P.Color(1,1,1);m.diffuseVertexColor=true;m.gloss=0;m.update();}
+ function meshEntity(parent,id,pos,indices,colors,co=null){const mesh=new P.Mesh(device);mesh.setPositions(pos);mesh.setIndices(indices);mesh.setNormals(P.calculateNormals(pos,indices));if(colors)mesh.setColors(colors);mesh.update(P.PRIMITIVE_TRIANGLES);
+  const m=co===null?terrainMat:material(co);
   const e=new P.Entity(id),mi=new P.MeshInstance(mesh,m,e);e.addComponent('render',{meshInstances:[mi],castShadows:false,receiveShadows:true});parent.addChild(e);return e;
  }
  function terrain(l){const pos=[],colors=[],idx=[],nx=44,nz=32;for(let iz=0;iz<=nz;iz++)for(let ix=0;ix<=nx;ix++){const x=-11+ix*.5,z=-8+iz*.5;pos.push(x,height(l.scene,x,z),-z);colors.push(...rgb(groundColor(l.scene,l.restored,x,z)),1);}
   for(let iz=0;iz<nz;iz++)for(let ix=0;ix<nx;ix++){const a=iz*(nx+1)+ix,b=a+1,c=a+nx+1,d=c+1;idx.push(a,b,c,b,d,c);}meshEntity(staticRoot,'relief',pos,idx,colors);
   if(l.restored){const p=[],i=[];for(let k=0;k<=64;k++){const z=-8+k*.25,x=riverX(z);p.push(x-.85,-.13,-z,x+.85,-.13,-z);if(k<64){const j=k*2;i.push(j,j+1,j+2,j+1,j+3,j+2);}}meshEntity(staticRoot,'river surface',p,i,null,0x4b9ba0);}
  }
- function rebuild(l){if(current===l.key)return;if(staticRoot){staticRoot.destroy();for(const m of staticMeshes)m.destroy();staticMeshes=[];}staticRoot=new P.Entity('landscape:'+l.key);app.root.addChild(staticRoot);terrain(l);wheel=null;
+ function rebuild(l){if(current===l.key)return;if(staticRoot){staticRoot.destroy();}staticRoot=new P.Entity('landscape:'+l.key);app.root.addChild(staticRoot);terrain(l);wheel=null;
   for(const a of l.ground)primitive(staticRoot,a.id,a,false);
   for(const p of l.props){const group=new P.Entity(p.id);group.setLocalPosition(p.x,p.y,-p.z);staticRoot.addChild(group);p.parts.forEach((a,i)=>primitive(group,p.id+':'+i,a,p.type==='tree'||p.type==='house'||p.type==='mill'||p.type==='pillar'||p.type==='gate'));
     if(p.type==='mill'){wheel=new P.Entity('wheel');group.addChild(wheel);wheel.setLocalPosition(1.05,.68,.86);primitive(wheel,'hub',{kind:'cylinder',x:0,y:0,z:0,sx:.92,sy:.18,sz:.92,color:0x684a34,rx:Math.PI/2},false);

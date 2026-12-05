@@ -22,38 +22,24 @@ jobs:
       - name: Determine affected browser scope
         id: scope
         run: |
-          if git diff --name-only HEAD^1 HEAD | grep -vE '^(lab/village(-main|-scene|-renderers)?\.(mjs|html|css)|tests/village(-smoke)?\.(test\.)?mjs|README\.md|\.github/workflows/lab-smoke\.yml)
+          git diff --name-only HEAD^1 HEAD > "$RUNNER_TEMP/lab-changed.txt"
+          legacy=true
+          village=true
+          if grep -q '^lab/village' "$RUNNER_TEMP/lab-changed.txt" && ! grep -qvE '^(lab/village(-main|-scene|-renderers)?\.(mjs|html|css)|tests/village(-smoke)?\.(test\.)?mjs|README\.md|\.github/workflows/lab-smoke\.yml)$' "$RUNNER_TEMP/lab-changed.txt"; then
+            legacy=false
+          elif grep -qE '^(lab/(index\.html|main\.mjs|renderers\.mjs)|tests/smoke\.mjs)$' "$RUNNER_TEMP/lab-changed.txt" && ! grep -qvE '^(lab/(index\.html|main\.mjs|renderers\.mjs)|tests/smoke\.mjs|README\.md)$' "$RUNNER_TEMP/lab-changed.txt"; then
+            village=false
+          fi
+          echo "legacy=$legacy" >> "$GITHUB_OUTPUT"
+          echo "village=$village" >> "$GITHUB_OUTPUT"
+          echo "Legacy browser: $legacy, village browser: $village"
       - run: npm run vendor
       - run: npx playwright install --with-deps webkit
       - run: |
           python3 -m http.server 8000 > /tmp/restore-http.log 2>&1 &
           trap 'kill $!' EXIT
           if [ '${{ steps.scope.outputs.legacy }}' != 'false' ]; then npm run smoke; fi
-          node tests/village-smoke.mjs
-        env:
-          LIBGL_ALWAYS_SOFTWARE: '1'
-      - uses: actions/upload-artifact@v4
-        with:
-          name: restore-village-r1
-          path: lab/
-          retention-days: 7
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: restore-village-r1-evidence
-          path: evidence/
-          retention-days: 7
- | grep -q .; then
-            echo 'legacy=true' >> "$GITHUB_OUTPUT"
-          else
-            echo 'legacy=false' >> "$GITHUB_OUTPUT"
-          fi
-      - run: npm run vendor
-      - run: npx playwright install --with-deps webkit
-      - run: |
-          python3 -m http.server 8000 > /tmp/restore-http.log 2>&1 &
-          trap 'kill $!' EXIT
-          npm run smoke
+          if [ '${{ steps.scope.outputs.village }}' != 'false' ]; then node tests/village-smoke.mjs; fi
         env:
           LIBGL_ALWAYS_SOFTWARE: '1'
       - uses: actions/upload-artifact@v4
