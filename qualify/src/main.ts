@@ -43,7 +43,7 @@ function updateUi(force=false){
   element('boss-hud').hidden=!arena||!v.boss;
   element('boss-hp').textContent=Math.ceil(v.bossHp)+' / '+v.maxBossHp;
   element('boss-health').style.width=(v.maxBossHp?100*v.bossHp/v.maxBossHp:0)+'%';
-  button('interact').textContent=v.canReturn?'Вернуться в долину':v.canEnter?'Войти на арену':v.canScout?'Разведать':'Подойдите к вратам';
+  button('interact').textContent=v.canReturn?'Вернуться в долину':state.phase==='arena'?'Бой идёт':v.canEnter?'Войти на арену':v.canScout?'Разведать':'Подойдите к вратам';
   button('interact').disabled=!(v.canScout||v.canEnter||v.canReturn)||!!savedState||!started;
   button('swap').disabled=!v.canSwap||!!savedState||!started;
   button('options').disabled=!!savedState||!ready||!started;
