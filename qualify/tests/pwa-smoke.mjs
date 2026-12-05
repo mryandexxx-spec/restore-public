@@ -139,6 +139,29 @@ function attach(target) {
   });
   target.on('crash', () => evidence.pageErrors.push('Chromium page crashed'));
 }
+
+async function journal(controlToWrite = null) {
+  return bounded(page.evaluate(control => new Promise((resolveRead, rejectRead) => {
+    const request = indexedDB.open('restore-qualification', 2);
+    request.onerror = () => rejectRead(request.error);
+    request.onupgradeneeded = () => request.transaction.abort();
+    request.onsuccess = () => {
+      const db = request.result;
+      const tx = db.transaction(['state', 'receipts', 'control'], control ? 'readwrite' : 'readonly');
+      const result = {};
+      const state = tx.objectStore('state').get('current');
+      const receipts = tx.objectStore('receipts').getAll();
+      if (control) tx.objectStore('control').put(control, 'current');
+      const gate = tx.objectStore('control').get('current');
+      state.onsuccess = () => { result.state = state.result; };
+      receipts.onsuccess = () => { result.receipts = receipts.result; };
+      gate.onsuccess = () => { result.control = gate.result; };
+      tx.oncomplete = () => { db.close(); resolveRead(result); };
+      tx.onabort = () => { db.close(); rejectRead(tx.error || new Error('Journal transaction aborted')); };
+    };
+  }), controlToWrite), 5000, 'Actual IndexedDB journal inspection');
+}
+
 function profile(value) {
   const save = value.storage.save;
   return {
@@ -341,6 +364,50 @@ try {
     evidence.safeUpdate = { before, after: profile(active), pwa: active.pwa, nextActionCommitted: false };
   });
 
+
+  await stage('verified active worker recovers an obsolete update barrier without changing the journal', async () => {
+    const before = await journal();
+    assert.ok(before.state && before.receipts.length > 0, 'Recovery needs a nonempty committed journal');
+    assert.equal(before.control.activeBuildId, candidateId);
+    assert.equal(before.control.barrier, null);
+    const obsolete = {
+      activeBuildId: expected.sourceSha,
+      barrier: {
+        token: 'synthetic-abandoned-update',
+        fromBuildId: expected.sourceSha,
+        toBuildId: expected.sourceSha + ':abandoned-c',
+        phase: 'activating',
+      },
+    };
+    const seeded = await journal(obsolete);
+    assert.deepEqual(seeded.state, before.state);
+    assert.deepEqual(seeded.receipts, before.receipts);
+    assert.deepEqual(seeded.control, obsolete);
+    await page.reload({ waitUntil: 'domcontentloaded', timeout: 20000 });
+    const recovered = await waitState('verified active candidate reconciles obsolete control', value =>
+      value.ready && !value.started && committed(value) && value.pwa?.buildId === candidateId &&
+      value.storage.control?.activeBuildId === candidateId && value.storage.control?.barrier === null, 25000, true);
+    assert.equal(recovered.pwa.activeBuildId, candidateId);
+    const after = await journal();
+    assert.deepEqual(after.state, before.state, 'Recovery changed the canonical save');
+    assert.deepEqual(after.receipts, before.receipts, 'Recovery changed the receipt journal');
+    assert.deepEqual(after.control, { activeBuildId: candidateId, barrier: null });
+    await click('#start');
+    await world();
+    evidence.obsoleteBarrierRecovery = {
+      method: 'Synthetic fault: direct test-driver write of the control record in actual browser IndexedDB, then a real reload under the already active candidate-b worker. No application setter or worker API is mocked.',
+      notTested: 'This does not simulate three actual worker releases replacing each other.',
+      seededControl: obsolete,
+      recoveredControl: after.control,
+      stateSha256Before: sha256(JSON.stringify(before.state)),
+      stateSha256After: sha256(JSON.stringify(after.state)),
+      receiptsSha256Before: sha256(JSON.stringify(before.receipts)),
+      receiptsSha256After: sha256(JSON.stringify(after.receipts)),
+      receiptCount: after.receipts.length,
+      nextActionCommitted: false,
+    };
+  });
+
   await stage('mock receipt replay and reservation controls use committed transactions', async () => {
     const before = profile(await world());
     await storagePanel();
@@ -371,6 +438,7 @@ try {
     assert.equal(settled.storage.save.balances['test-credits'], balance - 3);
     assert.equal(await page.locator('#refund-demo').isDisabled(), true, 'A committed reservation offered a refund');
     evidence.safeUpdate.nextActionCommitted = true;
+    evidence.obsoleteBarrierRecovery.nextActionCommitted = true;
     evidence.mock = { realPayments: false, balanceAfterBuy: balance, balanceAfterReplay: replayed.storage.save.balances['test-credits'] };
     evidence.reservations = { balanceBefore: balance, afterReserve: reserved.storage.save.balances['test-credits'], afterRefund: balance, afterCommit: settled.storage.save.balances['test-credits'] };
     await page.screenshot({ path: join(evidenceRoot, 'pwa-updated.png'), fullPage: false, timeout: 5000 });
