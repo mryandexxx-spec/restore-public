@@ -26,13 +26,13 @@
       <button id="swap" class="secondary-action">Сменить героя</button>
     </div>
   </div>
-  <div class="bottom-caption"><span id="weapon-label"></span><span id="mode-label">60 FPS · цель</span></div>
+  <div class="bottom-caption"><span id="weapon-label"></span><span id="save-status" role="status" aria-live="polite"></span><span id="mode-label">60 FPS · цель</span></div>
   <div id="start-screen" class="scrim">
     <section class="panel intro" aria-labelledby="intro-title">
-      <span class="eyebrow">RESTORE · ИСПЫТАНИЕ B</span><h1 id="intro-title">Вернуть жизнь<br>долине</h1>
+      <span class="eyebrow">RESTORE · ИСПЫТАНИЕ C</span><h1 id="intro-title">Вернуть жизнь<br>долине</h1>
       <p>Разведай врата, войди на арену и победи стража. Герой атакует сам — двигайся, используй способности и уклоняйся.</p>
-      <p class="muted">Это техническое испытание. Прогресс пока живёт только в текущем сеансе. Для повторного запуска нужен интернет.</p>
-      <button id="start" class="primary-action" disabled>Загрузка…</button><small id="loading-status" role="status">Подготавливаем долину</small>
+      <p class="muted">Это техническое испытание. Прогресс сохраняется в этом браузере. После подготовки игра запускается без сети; её состояние видно в настройках.</p>
+      <button id="start" class="primary-action" disabled>Загрузка…</button><small id="loading-status" role="status">Подготавливаем долину</small><button id="update-recovery" class="wide" hidden>Проверить обновление</button>
     </section>
   </div>
   <div id="modal" class="scrim" hidden>
@@ -41,6 +41,7 @@
       <div id="modal-content"></div>
     </section>
   </div>
+  <div id="save-error" class="scrim" hidden><section class="panel" role="alertdialog" aria-modal="true" aria-labelledby="save-error-title"><h2 id="save-error-title">Запись приостановлена</h2><p id="save-error-message"></p><button id="retry-save" class="primary-action wide">Повторить запись</button><button id="reload-save" class="wide">Открыть сохранённый прогресс</button></section></div>
   <div id="fatal" class="scrim" hidden><section class="panel"><h2>Игра приостановлена</h2><p id="fatal-message"></p><button id="reload" class="primary-action">Перезапустить</button></section></div>
 </div>
 <script type="module" src="./src/main.ts"></script>
