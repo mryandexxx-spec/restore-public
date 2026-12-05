@@ -12,11 +12,15 @@ The fixture is built at `/restore-public/qualify/`. The historical experiment re
 | Phaser | 4.2.1 | Browser game runtime |
 | TypeScript | 7.0.2 | Application and test compilation |
 | Vite | 8.4.1 | Production build and preview |
-| Playwright | 1.65.2 | WebKit browser smoke |
+| Playwright | 1.65.2 | WebKit journey and bounded Chromium SW smoke |
+| idb | 8.0.4 | Transactional IndexedDB adapter |
+| fake-indexeddb | 6.2.9 | Development-only transaction tests |
+| vite-plugin-pwa | 2.0.0 | Generate the scoped service worker |
+| Workbox build/window and modules | 7.4.1 | Pinned build/runtime worker dependencies |
 
 `qualify/package.json` and its committed `package-lock.json` are independent of the historical root package. CI uses `npm ci --ignore-scripts --no-audit --no-fund`. Optional platform packages are retained because the build toolchain needs its platform binaries. Browser installation is an explicit later step using the locked Playwright package.
 
-`scripts/build-info.mjs` verifies the installed direct versions against the source package and lock. `scripts/notices.mjs` collects the license and notice files of installed production dependencies into the public build. The generated `THIRD_PARTY_NOTICES.txt` accompanies the runtime; development tools are listed in build provenance.
+`scripts/build-info.mjs` verifies the installed direct versions against the source package and lock. `scripts/notices.mjs` collects the license and notice files of installed production dependencies and installed Workbox packages into the public build. The generated `THIRD_PARTY_NOTICES.txt` accompanies the runtime; development tools are listed in build provenance.
 
 ## What the qualification workflow checks
 
@@ -29,9 +33,10 @@ The sequence is:
 3. Run `npm run typecheck`.
 4. Run `npm test`: compile the test target and execute `tests/*.test.mjs` with Node's built-in test runner.
 5. Run `npm run build`: generate fixture assets, build metadata and runtime notices, then invoke Vite.
-6. Install only the pinned Playwright WebKit browser.
-7. Start the production preview on port 4173, wait for the fixture URL, and run `npm run smoke` against a mobile WebKit viewport.
-8. Check that tracked sources were not changed and preserve bounded evidence.
+6. Install the pinned WebKit browser and Chromium headless shell.
+7. Start the production preview on port 4173 and run the affected WebKit game journey, including durable reload and a played first-clear replay.
+8. Run one bounded Chromium platform smoke: real SW install, new-document offline navigation, arena update refusal, an unresponsive second client, explicit safe activation, and mock/reservation controls. It builds a second release identity from the same exact source into a temporary directory, preserving the original production `dist`.
+9. Check that tracked sources were not changed and preserve bounded evidence.
 
 The job does not test an implicit GitHub merge reference. Before integration, the reviewer must verify the latest PR head, current base, and resulting merge tree. A result for an earlier source or base does not qualify a changed integration.
 
@@ -50,18 +55,33 @@ The artifact `qualification-<run-id>-<attempt>` contains only the qualification 
 | Source and lock review | Exact intended inputs and dependency resolution | Successful installation or execution |
 | Typecheck, unit tests and build | Those checks passed for the recorded source and tool versions | Browser interaction and physical-device behavior |
 | WebKit mobile-viewport smoke | The production build passed the scripted browser interaction contract | Installed iOS standalone behavior, hardware performance and device memory limits |
+| Chromium platform smoke | Real service worker cache, waiting/activation and coordinated update for two identities of the same source | Physical iOS SW/lifecycle, OS process kill, disk eviction, future incompatible schemas |
 | Physical iPhone acceptance | Only observations made on that physical device and OS | Other devices or operating-system versions |
 
-This fixture has an install shell, but this phase does not implement an application service worker, offline update policy, or durable save storage. Cached assets, when added later, will not establish durable saves. No trusted server clock is provided. This qualification also excludes native builds, simulators, signing, IPA/APK, real payments, production readiness, gameplay approval, and measured device frame-rate claims.
+## Persistence and offline behavior
+
+The fixture now uses schema-2 IndexedDB saves with atomic state/receipt commits. Selected hero, equipment, settings, restoration, first-clear rewards and the technical transaction ledger survive a normal reload. An unfinished battle resumes at its committed world entry point, with no offline battle simulation. World movement is checkpointed at significant commands and best-effort lifecycle suspension; it is not written every frame. The app pauses important actions until their transaction commits.
+
+A retry with the same operation ID cannot credit a reward or debit a reservation again. A new operation from an obsolete revision fails rather than overwriting another tab's work. Storage errors pause the app and preserve the previous committed state; corrupt or future-schema records are never silently reset. Schema 1 in the tests is a synthetic migration predecessor: the previous online-only fixture never wrote a durable save.
+
+The service worker caches only the complete qualification fixture after a successful first online preparation. The settings panel reports readiness. Its scope is `/restore-public/qualify/`; it does not control the historical LAB. The application cache and the save database are separate. Browser storage clearing, quota/eviction and device disk failures remain limits of local storage.
+
+Updates wait for an explicit action at a safe world checkpoint. Every open fixture window must acknowledge preparation; an arena or unresponsive window prevents activation. A persistent barrier and build fencing prevent later clients from writing during activation. An interrupted activation stays blocked until recovered, without a clock-based forced unlock. See [PWA-CONTRACT.md](PWA-CONTRACT.md) for the exact cooperative protocol and recovery limits, and [PERSISTENCE-CONTRACT.md](PERSISTENCE-CONTRACT.md) for storage, receipts and migration.
+
+The separate transaction panel uses **test credits and mock offers only**. It supports reserve/commit/refund and replaying the same mock receipt. No payment SDK, account, server or payment request exists. Both normal build commands and Vite configuration reject `QUALIFY_BUILD_MODE=commercial`; a future commercial entry point must exclude the mock adapter and implement real receipt reconciliation.
+
+The read-only `restoreFixture.snapshot()` and `report()` expose save/platform status, actual bundle identity and measurement context; they provide no gameplay setters. Diagnostic benchmarks never write their temporary state.
+
+No trusted server clock is provided. This qualification excludes native builds, simulators, signing, IPA/APK, real payments, production readiness, gameplay approval, physical storage durability, and measured device frame-rate claims.
 
 ## One-time lockfile bootstrap
 
-The workflow's push job is restricted to the exact branch `bootstrap/qualification-b-lock-20261206` in this public repository. Ordinary implementation branches do not start this job.
+The workflow's push job is restricted to the exact branch `bootstrap/qualification-c-lock-20261206` in this public repository. Ordinary implementation branches do not start this job.
 
 The bootstrap:
 
 - Pins the checkout to the triggering source SHA and verifies the source `package.json` bytes and hash.
-- Allows only the four exact direct dependency versions listed above and rejects extra dependency directives.
+- Allows only the eight exact direct dependency versions and the two exact Workbox overrides; it rejects other dependency directives.
 - Runs `npm install --package-lock-only --ignore-scripts --no-audit --no-fund`.
 - Verifies package integrity entries, registry URLs, direct resolved versions, and that only `qualify/package-lock.json` changed.
 - Uploads the generated lock and source provenance before attempting the branch write.
@@ -87,7 +107,7 @@ npm ci --ignore-scripts --no-audit --no-fund
 npm run typecheck
 npm test
 npm run build
-npm exec -- playwright install --with-deps webkit
+npm exec -- playwright install --with-deps webkit chromium --only-shell
 npm exec -- vite preview --host 127.0.0.1 --port 4173 --strictPort
 ```
 
@@ -96,6 +116,8 @@ With the preview running, the smoke command uses:
 ```sh
 QUALIFY_BASE_URL=http://127.0.0.1:4173/restore-public/qualify/ npm run smoke
 ```
+
+The platform update fixture uses `npm run smoke:pwa` in the public PR workflow. Its second-release identity is deliberately restricted to that CI context. It records this limitation instead of posing as a separate production release.
 
 The browser smoke should write its machine-readable observations and small screenshots under `evidence/`. The workflow preserves those files even when a check fails, provided the artifact bound is satisfied.
 

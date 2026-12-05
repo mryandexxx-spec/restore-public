@@ -80,13 +80,15 @@ function updateUi(force=false){
 }
 function refreshReady(){
   ready=renderReady&&storageReady&&!storageIssue&&!buildBlocked;
+  if(ready&&!readyMs)readyMs=performance.now();
   button('start').disabled=!ready;
   button('start').textContent=ready?(durable&&durable.revision>0?'Продолжить исследование':'Начать исследование'):'Подготавливаем…';
   element('loading-status').textContent=storageIssue?'Не удалось открыть сохранение':buildBlocked?'Подготавливаем обновление':ready?'Долина и сохранение готовы':'Подготавливаем долину и сохранение';
 }
-function storageFailure(error:unknown){
-  storageCode=error instanceof PersistenceError?error.code:'storage';
+function storageFailure(error:unknown,code?:string){
+  storageCode=code??(error instanceof PersistenceError?error.code:'storage');
   const messages:Record<string,string>={
+    blocked:'Сохранение открыто старой версией в другом окне. Закройте то окно; загрузка продолжится автоматически.',
     conflict:'Прогресс изменился в другом окне. Откройте актуальное сохранение, чтобы продолжить.',
     'stale-build':'В другом окне уже открыта новая версия. Перезагрузите игру.',
     'update-pending':'Обновление подготовлено в другом окне. Завершите его или перезапустите игру.',
@@ -110,8 +112,9 @@ async function finishWrite(pending:PendingWrite){
   storageBusy=true;pendingWrite=pending;syncPause();updateUi(true);
   try{
     const result=await pending.run();
+    const previousRevision=durable?.revision;
     durable=result.save;
-    if(result.duplicate)state=stateFromSave(durable);
+    if(result.duplicate&&(pending.next||result.save.revision!==previousRevision))state=stateFromSave(durable);
     else if(pending.next)state=pending.next;
     applySaveProgress(state,durable);applySettings();
     storageIssue='';storageCode='';pendingWrite=null;
@@ -193,6 +196,9 @@ function paintPlatform(){
   if(apply)apply.disabled=!pwa?.snapshot().waitingBuildId||state.phase!=='world'||storageBusy||!!pendingWrite||!!savedState||!!updateToken||!!storageIssue;
   button('update-recovery').hidden=!buildBlocked&&!pwa?.snapshot().waitingBuildId;
   button('update-recovery').textContent=pwa?.snapshot().waitingBuildId?'Завершить обновление':'Проверить обновление';
+  const recovery=started&&((!!updateToken&&pwa?.snapshot().status==='blocked')||(buildBlocked&&!updateToken));
+  element('update-hold').hidden=!recovery;
+  button('continue-update').textContent=pwa?.snapshot().waitingBuildId?'Завершить обновление':'Перезапустить';
   element('save-status').textContent=storageBusy?'Сохранение…':storageIssue?'Запись приостановлена':updateToken||buildBlocked?'Обновление…':storageReady?'Сохранено':'';
 }
 async function syncPlatform(){
@@ -325,7 +331,9 @@ button('bench-stop').onclick=()=>finishBenchmark();
 button('reload').onclick=()=>location.reload();
 button('retry-save').onclick=()=>{if(pendingWrite&&!storageBusy)void finishWrite(pendingWrite);};
 button('reload-save').onclick=()=>location.reload();
-button('update-recovery').onclick=async()=>{await pwa?.check();if(pwa?.snapshot().waitingBuildId)await pwa.apply();else location.reload();};
+async function recoverUpdate(){await pwa?.check();if(pwa?.snapshot().waitingBuildId)await pwa.apply();else location.reload();}
+button('update-recovery').onclick=()=>{void recoverUpdate();};
+button('continue-update').onclick=()=>{void recoverUpdate();};
 window.addEventListener('keydown',e=>{if(e.key==='Escape'&&modalKind)closeModal();if(e.key.toLowerCase()==='q'&&!e.repeat&&canControl())void dispatch({type:'swap'});});
 document.addEventListener('contextmenu',e=>{if(!(e.target instanceof HTMLTextAreaElement))e.preventDefault();});
 function suspend(reason:string){
@@ -366,7 +374,7 @@ try{
     onRender:(time:number)=>{const before=run.status;const done=run.observeRender(time);
       if(before==='warmup'&&run.status==='running')benchmarkEnvironment={...environment(),phase:'measurement-start',actualActors:state.enemies.length+1,simulationTick:state.tick};
       if(done&&savedState)queueMicrotask(()=>finishBenchmark());},
-    onReady:()=>{renderReady=true;readyMs=performance.now();refreshReady();syncPause();updateUi(true);},
+    onReady:()=>{renderReady=true;refreshReady();syncPause();updateUi(true);},
     onContextLost:()=>{run.invalidate('webgl-context-lost');fail('Графический контекст потерян. Перезапустите испытание.');},
     onError:(error:Error)=>fail(error.message),
     onViewportChange:(viewport:{width:number;height:number;zoom:number})=>{const key=JSON.stringify(viewport);if(lastViewportKey&&key!==lastViewportKey)run.invalidate('renderer-viewport-changed');lastViewportKey=key;}
@@ -388,10 +396,11 @@ function storageSnapshot(){
 async function initializeStorage(){
   try{
     storage=await openPersistence({buildId:PWA_BUILD_ID,allowMockCommerce:true,
-      onBlocked:()=>storageFailure(new Error('Хранилище занято другим окном. Закройте старое окно и повторите запуск.')),
+      onBlocked:()=>storageFailure(new Error('Storage upgrade blocked'),'blocked'),
       onVersionChange:()=>{storageIssue='Хранилище обновляется в другом окне. Перезапустите игру.';storageCode='closed';element('save-error-message').textContent=storageIssue;button('retry-save').hidden=true;element('save-error').hidden=false;refreshReady();syncPause();}
     });
     durable=await storage.load();lastElapsed=elapsedSince(durable.savedAt);
+    storageIssue='';storageCode='';element('save-error').hidden=true;
     state=stateFromSave(durable);lastAudioId=0;lastMessage='';storageReady=true;applySettings();
     currentControl=await storage.readControl();buildBlocked=currentControl.activeBuildId!==PWA_BUILD_ID||!!currentControl.barrier;
     commerce=createMockCommerce(storage,'qualification');

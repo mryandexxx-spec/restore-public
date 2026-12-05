@@ -32,3 +32,5 @@ button.secondary-action{background:#153034d9;font-size:12px;min-height:40px}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 
 #save-error,#fatal{z-index:20}#save-status{max-width:45%;text-align:center}.button-row{margin-top:8px}#storage-action{min-height:1.5em}
+
+#update-hold{z-index:15}
