@@ -1,0 +1,101 @@
+{
+  "schema": 1,
+  "assets": [
+    {
+      "id": "bridge-ready",
+      "file": "world/bridge-ready.png",
+      "sha256": "1eb287bb7d2d95e72f88ba5ebe309126becee81997c2ed7e9908c1821f4a097a",
+      "bytes": 858557,
+      "width": 1254,
+      "height": 1254,
+      "source": {
+        "type": "generated",
+        "tool": "native-imagegen",
+        "date": "2026-12-06",
+        "attempts": 1,
+        "origin": "Original game production asset; no third-party source art",
+        "variantOf": null
+      }
+    },
+    {
+      "id": "bridge-ruined",
+      "file": "world/bridge-ruined.png",
+      "sha256": "ba9f808f44cb7d901d2f1a1482c49a5f2d374204a0961e1e465a5e6f2a816d18",
+      "bytes": 681701,
+      "width": 1254,
+      "height": 1254,
+      "source": {
+        "type": "generated",
+        "tool": "native-imagegen",
+        "date": "2026-12-06",
+        "attempts": 1,
+        "origin": "Original game production asset; no third-party source art",
+        "variantOf": "bridge-ready"
+      }
+    },
+    {
+      "id": "forge-ready",
+      "file": "world/forge-ready.png",
+      "sha256": "67f501159e982cb325d73c1ddefda967b70b9175df08647f159b475ed7317128",
+      "bytes": 1443948,
+      "width": 1254,
+      "height": 1254,
+      "source": {
+        "type": "generated",
+        "tool": "native-imagegen",
+        "date": "2026-12-06",
+        "attempts": 1,
+        "origin": "Original game production asset; no third-party source art",
+        "variantOf": null
+      }
+    },
+    {
+      "id": "forge-ruined",
+      "file": "world/forge-ruined.png",
+      "sha256": "014e5561163707ea342a42459bf594884b2ab2d136260da1bd93336ffbcfdf44",
+      "bytes": 1616947,
+      "width": 1254,
+      "height": 1254,
+      "source": {
+        "type": "generated",
+        "tool": "native-imagegen",
+        "date": "2026-12-06",
+        "attempts": 1,
+        "origin": "Original game production asset; no third-party source art",
+        "variantOf": "forge-ready"
+      }
+    },
+    {
+      "id": "pine",
+      "file": "world/pine.png",
+      "sha256": "a3c47ffb98264af539aee3d4fbc0fdd0abf359839ec360f88b0e62b19e4c49fa",
+      "bytes": 923311,
+      "width": 1254,
+      "height": 1254,
+      "source": {
+        "type": "generated",
+        "tool": "native-imagegen",
+        "date": "2026-12-06",
+        "attempts": 1,
+        "origin": "Original game production asset; no third-party source art",
+        "variantOf": null
+      }
+    },
+    {
+      "id": "rock",
+      "file": "world/rock.png",
+      "sha256": "a5d5605c02e554b6aa5c82f2944450c9cb907cdf6b416ee344c726c002ed09f8",
+      "bytes": 1242541,
+      "width": 1254,
+      "height": 1254,
+      "source": {
+        "type": "generated",
+        "tool": "native-imagegen",
+        "date": "2026-12-06",
+        "attempts": 1,
+        "origin": "Original game production asset; no third-party source art",
+        "variantOf": null
+      }
+    }
+  ]
+}

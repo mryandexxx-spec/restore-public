@@ -15,6 +15,7 @@
   },
   "include": [
     "src/content.ts",
+    "src/world-assets.ts",
     "src/core.ts",
     "src/clock.ts",
     "src/progression.ts",
@@ -23,3 +24,4 @@
     "src/mock-commerce.ts"
   ]
 }
+
