@@ -11,6 +11,7 @@ import { DEMO_LEDGER } from '../test-build/progression.js';
 import { WORLD_ASSETS } from '../test-build/world-assets.js';
 import { ACTOR_ART_ASSETS } from '../test-build/actor-assets.js';
 import { assertActorArt } from './actor-render-check.mjs';
+import { assertMeadowArt } from './meadow-render-check.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const evidenceRoot = join(root, 'evidence');
@@ -127,6 +128,7 @@ function assertPilotArt(value) {
   assert.equal(art.bridge, value.progress.restoredIds.includes('old-bridge') ? 'restored' : 'ruined');
   assert.equal(art.workshop, value.progress.restoredIds.includes('old-forge') ? 'restored' : 'ruined');
   assertActorArt(value);
+  assertMeadowArt(value);
   return art;
 }
 async function resume(target = page) {

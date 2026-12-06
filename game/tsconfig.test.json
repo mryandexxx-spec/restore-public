@@ -16,6 +16,8 @@
   "include": [
     "src/content.ts",
     "src/world-assets.ts",
+    "src/grass-assets.ts",
+    "src/meadow-layout.ts",
     "src/actor-assets.ts",
     "src/core.ts",
     "src/clock.ts",

@@ -3,12 +3,15 @@ import type { GameState } from './core.js';
 import { getDefinition, type Rect, type Vec2 } from './content.js';
 import { project } from './assets.js';
 import { getWorldAsset } from './world-assets.js';
+import { worldMeadowPlan, type MeadowTrail } from './meadow-layout.js';
+import { buildMeadowArt, type MeadowDiagnostics } from './meadow-art.js';
 
 /** Presentation only. The existing zone and committed progress remain authoritative. */
 export interface WorldArtLayer {
   objects: Phaser.GameObjects.GameObject[];
   bridge: 'ruined' | 'restored' | null;
   workshop: 'ruined' | 'restored' | null;
+  meadowDiagnostics(): MeadowDiagnostics;
   update(state: GameState): void;
 }
 
@@ -45,7 +48,7 @@ export function paintGroundPatch(g: Phaser.GameObjects.Graphics, centre: Vec2, r
 /** Shared material vocabulary for the traversable meadow and fighting clearing. */
 export function paintNaturalGround(g: Phaser.GameObjects.Graphics, bounds: Rect, seed: number): void {
   const random=seeded(seed),outline=corners(bounds);
-  polygon(g,outline.map(p=>({x:p.x,y:p.y+17})),0x172b24);
+  polygon(g,outline.map(p=>({x:p.x,y:p.y+9})),0x1b3027);
   polygon(g,outline,0x53634b);
   // Soft overlapping fields replace the earlier angular camouflage pattern.
   for(let i=0;i<58;i++) {
@@ -53,14 +56,13 @@ export function paintNaturalGround(g: Phaser.GameObjects.Graphics, bounds: Rect,
     const radius=50+random()*110;
     paintGroundPatch(g,centre,radius,radius*.7,[0x8e9769,0x2d4938,0xafa174,0x667c51][i%4]!,seed+i*173,.12+random()*.1,bounds);
   }
-  // Static leaf/grass marks are small enough to stay subordinate to silhouettes.
-  for(let i=0;i<420;i++) {
+  // Fine ground grain supports the separate painted tufts rather than imitating them.
+  for(let i=0;i<140;i++) {
     const x=bounds.x+8+random()*(bounds.width-16),y=bounds.y+8+random()*(bounds.height-16),p=project(x,y);
     const edge=Math.min(x-bounds.x,bounds.x+bounds.width-x,y-bounds.y,bounds.y+bounds.height-y);
     if(edge>145&&random()>.32)continue;
-    const length=3+random()*4,shade=i%3===0?0xa9b17a:i%3===1?0x3e593c:0x73845b;
-    g.lineStyle(1,shade,.32+random()*.2).lineBetween(p.x,p.y,p.x-2,p.y-length).lineBetween(p.x+1,p.y,p.x+3,p.y-length*.75);
-    if(i%4===0)g.fillStyle(0xc8bc87,.23).fillEllipse(p.x+5,p.y-1,4,1.8);
+    const shade=i%3===0?0xa9b17a:i%3===1?0x3e593c:0x73845b;
+    g.fillStyle(shade,.2+random()*.12).fillEllipse(p.x,p.y,3+random()*4,1+random());
   }
   // Uneven exposed turf along the physical edge; no extra walkable-looking land.
   for(let side=0;side<4;side++) {
@@ -68,24 +70,11 @@ export function paintNaturalGround(g: Phaser.GameObjects.Graphics, bounds: Rect,
     for(let i=0;i<count;i++) {
       const t=i/count,x=a.x+(b.x-a.x)*t,y=a.y+(b.y-a.y)*t;
       g.lineStyle(1.5,i%3?0x8a9567:0x3c563c,.3).lineBetween(x,y,x+(b.x-a.x)/count*.7,y+(b.y-a.y)/count*.7-1);
-      if(side===1||side===2)g.lineStyle(1,0x2d4230,.35).lineBetween(x,y+3,x+1,y+8+random()*6);
+      if(side===1||side===2)g.lineStyle(1,0x2d4230,.28).lineBetween(x,y+2,x+1,y+4+random()*4);
     }
   }
 }
 
-function smoothPath(points:readonly Vec2[]):Vec2[] {
-  const result:Vec2[]=[];
-  for(let i=0;i<points.length-1;i++) {
-    const p0=points[Math.max(0,i-1)]!,p1=points[i]!,p2=points[i+1]!,p3=points[Math.min(points.length-1,i+2)]!;
-    for(let step=0;step<8;step++) {
-      const t=step/8,t2=t*t,t3=t2*t;
-      const axis=(key:'x'|'y')=>.5*((2*p1[key])+(-p0[key]+p2[key])*t+(2*p0[key]-5*p1[key]+4*p2[key]-p3[key])*t2+(-p0[key]+3*p1[key]-3*p2[key]+p3[key])*t3);
-      result.push({x:axis('x'),y:axis('y')});
-    }
-  }
-  if(points.length)result.push(points[points.length-1]!);
-  return result;
-}
 function ribbon(g:Phaser.GameObjects.Graphics,points:readonly Vec2[],width:number,color:number,alpha:number):void {
   const left:Vec2[]=[],right:Vec2[]=[];
   points.forEach((point,i)=>{
@@ -97,12 +86,12 @@ function ribbon(g:Phaser.GameObjects.Graphics,points:readonly Vec2[],width:numbe
   });
   worldPolygon(g,[...left,...right.reverse()],color,alpha);
 }
-export function paintTrail(g:Phaser.GameObjects.Graphics,control:readonly Vec2[],width:number,seed:number):void {
-  if(control.length<2)return;
-  const path=smoothPath(control),random=seeded(seed);
-  ribbon(g,path,width*1.2,0x344c39,.2);
-  ribbon(g,path,width,0x958363,.52);
-  ribbon(g,path,width*.7,0xb5a17a,.23);
+export function paintTrail(g:Phaser.GameObjects.Graphics,trail:MeadowTrail,seed:number):void {
+  if(trail.points.length<2)return;
+  const {points:path,width}=trail,random=seeded(seed);
+  ribbon(g,path,width*1.2,0x7d7a55,.22);
+  ribbon(g,path,width,0x9d8b63,.42);
+  ribbon(g,path,width*.72,0xb5a17a,.18);
   // Small worn patches break up the road without creating a repeated centre seam.
   for(let i=1;i<path.length;i+=2) {
     const a=path[i-1]!,b=path[i]!,length=Math.hypot(b.x-a.x,b.y-a.y)||1,offset=(random()-.5)*width*.7;
@@ -114,6 +103,7 @@ export function paintTrail(g:Phaser.GameObjects.Graphics,control:readonly Vec2[]
 
 export function buildWorldArt(scene: Phaser.Scene, ground: Phaser.GameObjects.Graphics, state: GameState): WorldArtLayer {
   const region=getDefinition(state.content.regions,state.regionId),bounds=region.zone.bounds;
+  const meadowPlan=worldMeadowPlan(state.content,state.regionId);
   const encounters=state.content.encounters.filter(e=>e.regionId===region.id);
   const restorations=state.content.restorations.filter(r=>r.regionId===region.id);
   const gate=region.gates.find(g=>restorations.some(r=>r.id===g.restorationId&&r.kind==='route'));
@@ -133,26 +123,13 @@ export function buildWorldArt(scene: Phaser.Scene, ground: Phaser.GameObjects.Gr
   paintNaturalGround(ground,bounds,70931);
   const random=seeded(70931);
 
-  const crossing=gate?encounters.find(e=>e.restorationId===gate.restorationId):undefined;
   const bridgePoint=gate?{x:gate.wall.x+gate.wall.width/2,y:gate.wall.y+gate.wall.height/2}:null;
-  const path:Vec2[]=[{x:Math.max(bounds.x+40,region.zone.spawn.x-140),y:region.zone.spawn.y+35},region.zone.spawn];
-  if(crossing)path.push({x:(region.zone.spawn.x+crossing.x)/2,y:crossing.y-24},crossing);
-  if(bridgePoint&&gate)path.push({x:gate.wall.x-45,y:bridgePoint.y},bridgePoint,{x:gate.wall.x+gate.wall.width+45,y:bridgePoint.y});
-  if(forge)path.push({x:forge.point.x-130,y:forge.point.y+25},forge.point);
-  paintTrail(ground,path,84,701);
+  meadowPlan.trails.forEach((trail,index)=>paintTrail(ground,trail,701+index*17));
 
   // Water occupies the existing collision barrier, not a new unwalkable region.
   // Its ends stop exactly where the original upper/lower bypasses start.
-  let river:Rect|null=null;
-  if(gate) {
-    const aligned=region.zone.walls.filter(r=>r.x===gate.wall.x&&r.width===gate.wall.width);
-    const start=Math.min(gate.wall.y,...aligned.map(r=>r.y));
-    const end=Math.max(gate.wall.y+gate.wall.height,...aligned.map(r=>r.y+r.height));
-    river={x:gate.wall.x,y:start,width:gate.wall.width,height:end-start};
-    for(const y of [bounds.y+(river.y-bounds.y)/2,river.y+river.height+(bounds.y+bounds.height-river.y-river.height)/2]) {
-      const trail=[{x:river.x-145,y:Math.min(bounds.y+bounds.height-45,Math.max(bounds.y+45,y+(y<bridgePoint!.y?85:-85)))},{x:river.x-45,y},{x:river.x+river.width+45,y},{x:river.x+river.width+145,y:Math.min(bounds.y+bounds.height-45,Math.max(bounds.y+45,y+(y<bridgePoint!.y?85:-85)))}];
-      paintTrail(ground,trail,27,Math.round(y)*17);
-    }
+  const river=meadowPlan.water[0]??null;
+  if(gate&&river) {
     polygon(ground,corners(river),0x1f3a3b);
     const inset={x:river.x+7,y:river.y+6,width:river.width-14,height:river.height-12};
     polygon(ground,corners(inset),0x365958);
@@ -164,13 +141,6 @@ export function buildWorldArt(scene: Phaser.Scene, ground: Phaser.GameObjects.Gr
         ground.lineStyle(6,0x293d36,.88).lineBetween(a.x,a.y,b.x,b.y);
         ground.lineStyle(1.5,0xa4a681,.42).lineBetween(a.x,a.y-1,b.x,b.y-1);
       }
-    }
-    // Bank reeds are decorative only and remain inside the blocked strips.
-    for(let i=0;i<20;i++) {
-      const y=river.y+18+i*(river.height-36)/19;
-      if(y>gate.wall.y-12&&y<gate.wall.y+gate.wall.height+12)continue;
-      const p=project(i%2?river.x+5:river.x+river.width-5,y);
-      ground.lineStyle(1.5,bridgeRestored?0xa4ad6a:0x958868,.75).lineBetween(p.x,p.y,p.x-4,p.y-10).lineBetween(p.x,p.y,p.x+3,p.y-14);
     }
   }
 
@@ -223,6 +193,7 @@ export function buildWorldArt(scene: Phaser.Scene, ground: Phaser.GameObjects.Gr
     forgeSprite=sprite(forgeRestored?'forge-ready':'forge-ruined',forge.point,forgePoint.y+14);
   }
   const warmth=own(scene.add.graphics().setDepth(-4500).setName('world-art-forge-light'));
+  const meadow=buildMeadowArt(scene,meadowPlan);objects.push(...meadow.objects);
 
   // Keep the actual scouting positions readable. The physical bridge is separate.
   for(const encounter of encounters) {
@@ -238,6 +209,7 @@ export function buildWorldArt(scene: Phaser.Scene, ground: Phaser.GameObjects.Gr
   }
 
   const layer:WorldArtLayer={objects,bridge:gate?(bridgeRestored?'restored':'ruined'):null,workshop:forge?(forgeRestored?'restored':'ruined'):null,
+    meadowDiagnostics:()=>meadow.diagnostics(),
     update(s) {
       // Cosmetic motion uses simulation time: modal/visibility pauses cannot advance it.
       water.clear();

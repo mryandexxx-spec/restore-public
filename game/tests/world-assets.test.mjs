@@ -5,6 +5,7 @@ import { dirname, join, matchesGlob } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import { WORLD_ASSETS } from '../test-build/world-assets.js';
+import { GRASS_FRAMES, GRASS_TEXTURE } from '../test-build/grass-assets.js';
 import { pwaOptions } from '../pwa.config.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -66,4 +67,25 @@ test('shipped world modules match actual PNG bytes, pivots, provenance and offli
   assert.deepEqual(provenance.assets.map(record => record.id).sort(), [...ids].sort(), 'Provenance must cover exactly the shipped world modules');
   const pngFiles = readdirSync(join(publicRoot, 'world')).filter(file => file.endsWith('.png')).map(file => 'world/' + file).sort();
   assert.deepEqual(pngFiles, [...files].sort(), 'Unused or untracked world PNG would enter the release/precache');
+});
+
+test('grass atlas frames use distinct authored regions and valid grounded pivots', () => {
+  const atlas = WORLD_ASSETS.find(asset => asset.key === GRASS_TEXTURE);
+  assert.ok(atlas, 'Grass atlas is absent from the shipped/preloaded world modules');
+  const png = pngInfo(readFileSync(join(publicRoot, atlas.file)), atlas.id);
+  assert.ok(Array.isArray(GRASS_FRAMES));
+  assert.deepEqual(GRASS_FRAMES.map(frame => frame.id).sort(), ['bank-grass', 'tuft-dry', 'tuft-low', 'tuft-tall', 'tuft-wide', 'tuft-wild']);
+  for (const [index, frame] of GRASS_FRAMES.entries()) {
+    const rect = frame.rect;
+    for (const coordinate of ['x', 'y', 'width', 'height']) assert.ok(Number.isInteger(rect[coordinate]), 'Non-integer grass crop: ' + frame.id + '/' + coordinate);
+    assert.ok(rect.x >= 0 && rect.y >= 0 && rect.width > 0 && rect.height > 0, 'Invalid grass crop: ' + frame.id);
+    assert.ok(rect.x + rect.width <= png.width && rect.y + rect.height <= png.height, 'Grass crop extends beyond actual atlas bytes: ' + frame.id);
+    for (const coordinate of ['anchorX', 'anchorY']) assert.ok(Number.isFinite(frame[coordinate]) && frame[coordinate] >= 0 && frame[coordinate] <= 1, 'Invalid frame ground anchor: ' + frame.id + '/' + coordinate);
+    assert.ok(Number.isFinite(frame.width) && frame.width > 0, 'Invalid projected grass width: ' + frame.id);
+    for (const earlier of GRASS_FRAMES.slice(0, index)) {
+      const other = earlier.rect;
+      const overlaps = rect.x < other.x + other.width && rect.x + rect.width > other.x && rect.y < other.y + other.height && rect.y + rect.height > other.y;
+      assert.equal(overlaps, false, 'Grass frames share authored pixels: ' + earlier.id + '/' + frame.id);
+    }
+  }
 });
