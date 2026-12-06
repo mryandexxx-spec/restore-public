@@ -1,0 +1,120 @@
+import type Phaser from 'phaser';
+import { project } from './assets.js';
+import type { Rect, Vec2 } from './content.js';
+import type { MeadowPlan } from './meadow-layout.js';
+import { LANDSCAPE_TEXTURE, landscapeFrame, registerLandscapeFrames, type LandscapeFrameId } from './landscape-assets.js';
+import { terrainMaterial, terrainNoise, riverOutline, riverSection } from './terrain-layout.js';
+
+export interface TerrainDiagnostics {
+  texture:string; width:number; height:number; active:boolean; river:Vec2[][];
+  materials:readonly string[]; textureCount:number;
+}
+const SURFACE_KEY='world-landscape-surface';
+const mix=(a:readonly number[],b:readonly number[],t:number)=>a.map((v,i)=>v*(1-t)+b[i]!*t);
+const css=(c:readonly number[])=>'rgb('+c.map(Math.round).join(',')+')';
+const inverse=(x:number,y:number):Vec2=>({x:x/1.44+y/.72,y:y/.72-x/1.44});
+
+/** Bake the existing meadow geography once. Never a per-frame render target. */
+export function buildWorldTerrain(scene:Phaser.Scene,plan:MeadowPlan,courtyard?:Vec2):{
+  objects:Phaser.GameObjects.GameObject[]; diagnostics():TerrainDiagnostics;
+} {
+  registerLandscapeFrames(scene);
+  const b=plan.bounds,map=[project(b.x,b.y),project(b.x+b.width,b.y),project(b.x+b.width,b.y+b.height),project(b.x,b.y+b.height)];
+  const left=Math.floor(Math.min(...map.map(p=>p.x))-200),top=Math.floor(Math.min(...map.map(p=>p.y))-130);
+  const width=Math.ceil(Math.max(...map.map(p=>p.x))-left+200),height=Math.ceil(Math.max(...map.map(p=>p.y))-top+130);
+  // Future larger regions must use chunks, not silently allocate a giant canvas.
+  if(width>2048||height>2048)throw new Error('Landscape surface requires a bounded chunk');
+  if(scene.textures.exists(SURFACE_KEY))throw new Error('Previous landscape surface was not released');
+  const texture=scene.textures.createCanvas(SURFACE_KEY,width,height);
+  if(!texture)throw new Error('Cannot create landscape surface');
+  const ctx=texture.getContext(),coarse=document.createElement('canvas');
+  coarse.width=Math.ceil(width/4);coarse.height=Math.ceil(height/4);
+  const low=coarse.getContext('2d')!;
+  const weights:{earth:number;litter:number;moss:number;fade:number;water:boolean}[]=[];
+  for(let y=0;y<coarse.height;y++)for(let x=0;x<coarse.width;x++) {
+    const at=inverse(left+(x+.5)*4,top+(y+.5)*4),m=terrainMaterial(plan,at,courtyard);weights.push(m);
+    const n=terrainNoise(at.x,at.y,130),fine=terrainNoise(at.x,at.y,35);
+    let c=mix([66,86,53],[88,105,66],n);
+    c=mix(c,[84+fine*10,74+fine*8,49+fine*7],m.litter);
+    c=mix(c,[141+fine*14,123+fine*12,89+fine*9],m.earth);
+    low.globalAlpha=m.fade;low.fillStyle=css(c);low.fillRect(x,y,1,1);
+  }
+  ctx.imageSmoothingEnabled=true;ctx.drawImage(coarse,0,0,width,height);
+  const source=scene.textures.get(LANDSCAPE_TEXTURE).getSourceImage() as HTMLImageElement;
+  // Reuse three authored materials through overlapping small footprints. A shared
+  // continuous material mask prevents an array of isolated round "carpet tiles".
+  for(const [index,id] of (['moss','litter','earth'] as const).entries()) {
+    const frame=landscapeFrame(id),detail=document.createElement('canvas'),mask=document.createElement('canvas');
+    detail.width=width;detail.height=height;mask.width=coarse.width;mask.height=coarse.height;
+    const dc=detail.getContext('2d')!,mc=mask.getContext('2d')!,pixels=mc.createImageData(mask.width,mask.height);
+    weights.forEach((m,i)=>{const weight=m.water?0:m[id]*m.fade;pixels.data[i*4]=pixels.data[i*4+1]=pixels.data[i*4+2]=255;pixels.data[i*4+3]=Math.round(weight*190);});
+    mc.putImageData(pixels,0,0);
+    for(let wy=b.y-220;wy<b.y+b.height+220;wy+=78)for(let wx=b.x-220;wx<b.x+b.width+220;wx+=90) {
+      const n=terrainNoise(wx+index*211,wy,39),at=project(wx+(n-.5)*95,wy+(terrainNoise(wx,wy+319,43)-.5)*75);
+      const w=170+n*100,h=w*frame.height/frame.width;
+      dc.globalAlpha=.68;
+      dc.drawImage(source,frame.x,frame.y,frame.width,frame.height,at.x-left-w/2,at.y-top-h/2,w,h);
+    }
+    dc.globalAlpha=1;dc.globalCompositeOperation='destination-in';dc.drawImage(mask,0,0,width,height);
+    ctx.drawImage(detail,0,0);
+  }
+  const rivers=plan.water.map(r=>riverOutline(r));
+  const path=(points:readonly Vec2[])=>{
+    ctx.beginPath();points.forEach((point,i)=>{const p=project(point.x,point.y);if(i)ctx.lineTo(p.x-left,p.y-top);else ctx.moveTo(p.x-left,p.y-top);});ctx.closePath();
+  };
+  for(const [index,r] of plan.water.entries()) {
+    // The full collider is a visibly cut bank. The water meanders INSIDE it.
+    path([{x:r.x,y:r.y},{x:r.x+r.width,y:r.y},{x:r.x+r.width,y:r.y+r.height},{x:r.x,y:r.y+r.height}]);
+    ctx.fillStyle='#504d35';ctx.fill();
+    path(rivers[index]!);ctx.fillStyle='#315451';ctx.fill();
+    ctx.save();path(rivers[index]!);ctx.clip();
+    for(let y=r.y;y<r.y+r.height;y+=6) {
+      const s=riverSection(r,y),a=project(s.left,y),c=project(s.right,y+7),v=terrainNoise(41,y,42);
+      ctx.strokeStyle=css(mix([36,66,65],[68,102,87],v));ctx.lineWidth=7;
+      ctx.beginPath();ctx.moveTo(a.x-left,a.y-top);ctx.lineTo(c.x-left,c.y-top);ctx.stroke();
+    }
+    // Muted irregular shallows at both banks; centre stays distinctly deeper.
+    for(const side of ['left','right'] as const)for(let y=r.y+3;y<r.y+r.height-3;y+=5) {
+      const s=riverSection(r,y),p=project(s[side],y),q=project(s[side]+(side==='left'?7:-7),y+6);
+      ctx.strokeStyle=side==='left'?'rgba(130,149,101,.36)':'rgba(20,46,43,.5)';ctx.lineWidth=4;
+      ctx.beginPath();ctx.moveTo(p.x-left,p.y-top);ctx.lineTo(q.x-left,q.y-top);ctx.stroke();
+    }
+    ctx.restore();
+    // Broken rock/soil faces at the real stop; no bright continuous rectangle.
+    for(let y=r.y+6;y<r.y+r.height-5;y+=13)for(const side of ['left','right'] as const) {
+      const s=riverSection(r,y),p=project(side==='left'?r.x:r.x+r.width,y),q=project(s[side],y+9);
+      ctx.strokeStyle=y%3?'#646449':'#434b36';ctx.lineWidth=3;
+      ctx.beginPath();ctx.moveTo(p.x-left,p.y-top-2);ctx.lineTo(q.x-left,q.y-top+1);ctx.stroke();
+    }
+  }
+  texture.refresh();
+  const image=scene.add.image(left,top,SURFACE_KEY).setOrigin(0,0).setDepth(-9600).setName('world-landscape-surface');
+  image.once('destroy',()=>{if(scene.textures.exists(SURFACE_KEY))scene.textures.remove(SURFACE_KEY);});
+  const objects:Phaser.GameObjects.GameObject[]=[image];
+  return{objects,diagnostics:()=>({texture:SURFACE_KEY,width,height,active:image.active&&scene.textures.exists(SURFACE_KEY),river:rivers.map(points=>points.map(p=>({...p}))),materials:['moss','litter','earth'],textureCount:scene.textures.getTextureKeys().filter(key=>key===SURFACE_KEY).length})};
+}
+
+/** Small secondary silhouettes live beyond the existing physical stop. */
+export function buildForestDetails(scene:Phaser.Scene,bounds:Rect):Phaser.GameObjects.GameObject[] {
+  registerLandscapeFrames(scene);
+  const objects:Phaser.GameObjects.GameObject[]=[];
+  const place=(id:LandscapeFrameId,at:Vec2,width:number)=>{
+    const f=landscapeFrame(id),p=project(at.x,at.y);
+    const image=scene.add.image(p.x,p.y,LANDSCAPE_TEXTURE,id).setOrigin(f.anchorX,f.anchorY)
+      .setScale(width/f.width).setDepth(p.y).setTint(0xb9c59e).setName('landscape-detail-'+id);
+    objects.push(image);
+  };
+  for(let side=0;side<4;side++) {
+    const length=side%2?bounds.height:bounds.width,count=Math.ceil(length/122);
+    for(let i=0;i<count;i++) {
+      const along=(i+.45)*length/count,n=terrainNoise(i*87,side*229,41),out=38+n*24;
+      const at=side===0?{x:bounds.x+along,y:bounds.y-out}:side===1?{x:bounds.x+bounds.width+out,y:bounds.y+along}:
+        side===2?{x:bounds.x+bounds.width-along,y:bounds.y+bounds.height+out}:{x:bounds.x-out,y:bounds.y+bounds.height-along};
+      // Low ground-cover, not a trunk standing in passable meadow. Foreground
+      // plants stay short; the current actor depth order keeps the hero visible.
+      const foreground=side===1||side===2;
+      place(i%4===2?'stump':'thicket',at,foreground?55+n*24:72+n*34);
+    }
+  }
+  return objects;
+}

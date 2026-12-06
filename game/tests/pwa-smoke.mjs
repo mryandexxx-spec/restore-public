@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 import { DEMO_LEDGER } from '../test-build/progression.js';
 import { WORLD_ASSETS } from '../test-build/world-assets.js';
+import { assertTerrainArt } from './terrain-render-check.mjs';
 import { ACTOR_ART_ASSETS } from '../test-build/actor-assets.js';
 import { assertActorArt } from './actor-render-check.mjs';
 import { assertMeadowArt } from './meadow-render-check.mjs';
@@ -128,7 +129,7 @@ async function ready(target = page, allowNavigation = false) {
 function assertPilotArt(value) {
   const art = value.renderer?.art;
   assert.ok(art, 'World art diagnostics missing');
-  assert.equal(art.mode, 'pilot'); assert.equal(art.ready, true);
+  assert.equal(art.mode, 'pilot'); assert.equal(art.ready, true); assertTerrainArt(value);
   assert.deepEqual([...art.loaded].sort(), moduleIds); assert.deepEqual(art.missing, []);
   assert.equal(art.bridge, value.progress.restoredIds.includes('old-bridge') ? 'restored' : 'ruined');
   assert.equal(art.workshop, value.progress.restoredIds.includes('old-forge') ? 'restored' : 'ruined');

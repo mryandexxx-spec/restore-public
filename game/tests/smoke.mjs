@@ -5,6 +5,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { webkit } from 'playwright';
 import { WORLD_ASSETS } from '../test-build/world-assets.js';
+import { assertTerrainArt } from './terrain-render-check.mjs';
 import { DEFAULT_CONTENT } from '../test-build/content.js';
 import { assertActorArt, assertActorAttachment } from './actor-render-check.mjs';
 import { assertMeadowArt } from './meadow-render-check.mjs';
@@ -73,7 +74,7 @@ async function snapshot() {
   if (value.renderer) assert.equal(value.renderer.contextLost, false, 'WebGL context was lost');
   if (value.ready && value.renderer?.art?.mode === 'pilot') {
     const art = assertActorArt(value); actorSnapshots++;
-    assertMeadowArt(value);
+    assertMeadowArt(value); assertTerrainArt(value);
     for (const sample of [...art.views, ...art.observed]) {
       const key = [sample.actorId, sample.bodyId, sample.pose, sample.weaponId, sample.mirrored, sample.weaponFront].join('/');
       if (!actorSamples.has(key)) actorSamples.set(key, { ...sample, errors: assertActorAttachment(sample) });

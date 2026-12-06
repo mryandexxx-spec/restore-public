@@ -7,6 +7,9 @@ import { worldMeadowPlan, type MeadowTrail } from './meadow-layout.js';
 import { buildMeadowArt, type MeadowDiagnostics } from './meadow-art.js';
 import { createSceneryShadow } from './scenery-light.js';
 import { paintLandscapeBackdrop, buildLandscapeMargin, buildLandscapeDepth } from './landscape-edge.js';
+import { LANDSCAPE_TEXTURE, landscapeFrame } from './landscape-assets.js';
+import { buildWorldTerrain, buildForestDetails, type TerrainDiagnostics } from './terrain-art.js';
+import { riverSection } from './terrain-layout.js';
 
 /** Presentation only. The existing zone and committed progress remain authoritative. */
 export interface WorldArtLayer {
@@ -14,6 +17,7 @@ export interface WorldArtLayer {
   bridge: 'ruined' | 'restored' | null;
   workshop: 'ruined' | 'restored' | null;
   meadowDiagnostics(): MeadowDiagnostics;
+  terrainDiagnostics(): TerrainDiagnostics;
   update(state: GameState): void;
 }
 
@@ -121,45 +125,20 @@ export function buildWorldArt(scene: Phaser.Scene, ground: Phaser.GameObjects.Gr
   const own=<T extends Phaser.GameObjects.GameObject>(object:T):T=>{objects.push(object);return object;};
   const shadows=own(scene.add.graphics().setDepth(-5800).setName('world-ground-shadows'));
   const sprite=(id:string,at:Vec2,depth:number,scale=1):Phaser.GameObjects.Image=>{
-    const asset=getWorldAsset(id),p=project(at.x,at.y);
-    const image=own(scene.add.image(p.x,p.y,asset.key).setOrigin(asset.anchorX,asset.anchorY).setDepth(depth).setName('world-art-'+id));
-    image.setScale(asset.width*scale/image.width);
-    own(createSceneryShadow(scene,shadows,image,id==='pine'?'pine':id==='rock'?'rock':id.startsWith('forge')?'forge':'bridge'));
+    const young=id==='sapling',frame=landscapeFrame('sapling'),asset=young?null:getWorldAsset(id),p=project(at.x,at.y);
+    const image=own(scene.add.image(p.x,p.y,young?LANDSCAPE_TEXTURE:asset!.key,young?'sapling':undefined)
+      .setOrigin(young?frame.anchorX:asset!.anchorX,young?frame.anchorY:asset!.anchorY).setDepth(depth).setName('world-art-'+id));
+    image.setScale((young?148:asset!.width)*scale/image.width);
+    own(createSceneryShadow(scene,shadows,image,id==='pine'||id==='sapling'?'pine':id==='rock'?'rock':id.startsWith('forge')?'forge':'bridge'));
     return image;
   };
 
   paintLandscapeBackdrop(ground,bounds,70930);
-  paintNaturalGround(ground,bounds,70931);
   objects.push(...buildLandscapeDepth(scene,bounds,70929));
-  const random=seeded(70931);
 
   const bridgePoint=gate?{x:gate.wall.x+gate.wall.width/2,y:gate.wall.y+gate.wall.height/2}:null;
-  meadowPlan.trails.forEach((trail,index)=>paintTrail(ground,trail,701+index*17));
-
-  // Water occupies the existing collision barrier, not a new unwalkable region.
-  // Its ends stop exactly where the original upper/lower bypasses start.
+  const terrain=buildWorldTerrain(scene,meadowPlan,forge?.point);objects.push(...terrain.objects);
   const river=meadowPlan.water[0]??null;
-  if(gate&&river) {
-    polygon(ground,corners(river),0x1f3a3b);
-    const inset={x:river.x+7,y:river.y+6,width:river.width-14,height:river.height-12};
-    polygon(ground,corners(inset),0x365958);
-    for(const x of [river.x,river.x+river.width]) {
-      // Short irregular rock lips stay within the blocked rectangle.
-      for(let y=river.y;y<river.y+river.height;y+=18) {
-        const inward=x===river.x?1:-1;
-        const a=project(x+inward*(2+random()*3),y),b=project(x+inward*(2+random()*3),Math.min(y+19,river.y+river.height));
-        ground.lineStyle(6,0x293d36,.88).lineBetween(a.x,a.y,b.x,b.y);
-        ground.lineStyle(1.5,0xa4a681,.42).lineBetween(a.x,a.y-1,b.x,b.y-1);
-      }
-    }
-  }
-
-  // Scattered small flat stones decorate the ground without advertising blockers.
-  for(let i=0;i<65;i++) {
-    const x=bounds.x+20+random()*(bounds.width-40),y=bounds.y+20+random()*(bounds.height-40);
-    if(river&&x>river.x-12&&x<river.x+river.width+12&&y>river.y-12&&y<river.y+river.height+12)continue;
-    const p=project(x,y);ground.fillStyle(i%2?0xa0a087:0x3f5546,.36).fillEllipse(p.x,p.y,3+random()*8,2+random()*3);
-  }
   const water=own(scene.add.graphics().setDepth(-7000).setName('world-art-water'));
   if(bridgePoint) {
     // The full low bridge deck stays below feet. No tall baked rails hide the hero.
@@ -183,7 +162,7 @@ export function buildWorldArt(scene: Phaser.Scene, ground: Phaser.GameObjects.Gr
   ];
   border.forEach(({at,scale,tint},index)=>{
     paintGroundPatch(ground,at,95*scale,63*scale,0x263e2e,7900+index*17,.52);
-    const p=project(at.x,at.y);treeOccluders.push(sprite('pine',at,p.y,scale).setTint(tint));
+    const p=project(at.x,at.y);treeOccluders.push(sprite(index%3===1?'sapling':'pine',at,p.y,scale).setTint(tint));
   });
   for(const [index,at] of [
     {x:bounds.x-28,y:bounds.y+330},{x:bounds.x+bounds.width+30,y:bounds.y+290},
@@ -196,17 +175,12 @@ export function buildWorldArt(scene: Phaser.Scene, ground: Phaser.GameObjects.Gr
   }
 
   objects.push(...buildLandscapeMargin(scene,bounds,7917,{rock(at,scale){const p=project(at.x,at.y);sprite('rock',at,p.y,scale);}}));
+  objects.push(...buildForestDetails(scene,bounds));
 
   let forgeSprite:Phaser.GameObjects.Image|null=null;
   let forgePoint:Vec2|null=null;
   if(forge) {
     forgePoint=project(forge.point.x,forge.point.y);
-    // An open working courtyard uses the existing passable interaction area.
-    paintGroundPatch(ground,forge.point,125,105,forgeRestored?0xb09b70:0x8c8d75,715,.7,bounds);
-    for(let i=0;i<18;i++) {
-      const angle=i*2.3999,radius=38+random()*60,p=project(forge.point.x+Math.cos(angle)*radius,forge.point.y+Math.sin(angle)*radius*.7);
-      ground.fillStyle(forgeRestored?0xb7aa86:0x9b9b80,.4).fillEllipse(p.x,p.y,8+random()*10,4+random()*4);
-    }
     forgeSprite=sprite(forgeRestored?'forge-ready':'forge-ruined',forge.point,forgePoint.y+14);
   }
   const warmth=own(scene.add.graphics().setDepth(-4500).setName('world-art-forge-light'));
@@ -226,13 +200,13 @@ export function buildWorldArt(scene: Phaser.Scene, ground: Phaser.GameObjects.Gr
   }
 
   const layer:WorldArtLayer={objects,bridge:gate?(bridgeRestored?'restored':'ruined'):null,workshop:forge?(forgeRestored?'restored':'ruined'):null,
-    meadowDiagnostics:()=>meadow.diagnostics(),
+    meadowDiagnostics:()=>meadow.diagnostics(),terrainDiagnostics:()=>terrain.diagnostics(),
     update(s) {
       // Cosmetic motion uses simulation time: modal/visibility pauses cannot advance it.
       water.clear();
       if(river)for(let i=0;i<12;i++) {
         const y=river.y+12+((i*43+s.time*9)%(river.height-24));
-        const x=river.x+16+(i%3)*11,a=project(x,y),b=project(x+13,y+3);
+        const section=riverSection(river,y),x=section.left+8+(i%3)*7,a=project(x,y),b=project(Math.min(section.right-4,x+11),y+3);
         water.lineStyle(1.3,0xb9d1b3,.16+.08*Math.sin(s.time+i)).lineBetween(a.x,a.y,b.x,b.y);
       }
       warmth.clear();
