@@ -4,10 +4,13 @@ import { getDefinition, type Rect, type Vec2 } from './content.js';
 import { project } from './assets.js';
 import { getWorldAsset } from './world-assets.js';
 import { paintGroundPatch, paintNaturalGround, paintTrail } from './world-art.js';
+import { arenaMeadowPlan } from './meadow-layout.js';
+import { buildMeadowArt, type MeadowDiagnostics } from './meadow-art.js';
 
 export interface ArenaArtLayer {
   objects: Phaser.GameObjects.GameObject[];
   arenaId: string;
+  meadowDiagnostics(): MeadowDiagnostics;
   update(state: GameState): void;
 }
 const corners=(r:Rect):Vec2[]=>[project(r.x,r.y),project(r.x+r.width,r.y),project(r.x+r.width,r.y+r.height),project(r.x,r.y+r.height)];
@@ -26,6 +29,7 @@ function seeded(seed:number):()=>number {
 export function buildArenaArt(scene:Phaser.Scene,ground:Phaser.GameObjects.Graphics,state:GameState):ArenaArtLayer {
   const encounter=getDefinition(state.content.encounters,state.encounterId??'');
   const zone=getZone(state),bounds=zone.bounds;
+  const meadowPlan=arenaMeadowPlan(state.content,encounter.id);
   const route=getDefinition(state.content.restorations,encounter.restorationId).kind==='route';
   const seed=route?7181:7182,random=seeded(seed);
   const objects:Phaser.GameObjects.GameObject[]=[],trees:Phaser.GameObjects.Image[]=[];
@@ -37,7 +41,7 @@ export function buildArenaArt(scene:Phaser.Scene,ground:Phaser.GameObjects.Graph
   };
 
   // The river is outside the playable bounds. No new water blocker is invented.
-  const river:Rect|null=route?{x:bounds.x+bounds.width,y:bounds.y-40,width:120,height:bounds.height+80}:null;
+  const river=meadowPlan.water[0]??null;
   if(river) {
     polygon(ground,corners(river),0x203e3e);
     polygon(ground,corners({x:river.x+30,y:river.y,width:river.width-30,height:river.height}),0x264a49,.8);
@@ -48,8 +52,7 @@ export function buildArenaArt(scene:Phaser.Scene,ground:Phaser.GameObjects.Graph
   // There is no decorative target ring competing with actual attack warnings.
   paintGroundPatch(ground,centre,bounds.width*.46,bounds.height*.46,route?0x9b8e6d:0xa09174,seed+7,.65,bounds);
   paintGroundPatch(ground,{x:centre.x+100,y:centre.y+35},bounds.width*.29,bounds.height*.29,0xb5a481,seed+9,.2,bounds);
-  const entry=[{x:bounds.x+35,y:zone.spawn.y+35},zone.spawn,{x:centre.x-65,y:zone.spawn.y+22},{x:centre.x+130,y:centre.y+20}];
-  paintTrail(ground,entry,72,seed+10);
+  meadowPlan.trails.forEach((trail,index)=>paintTrail(ground,trail,seed+10+index));
 
   // Flat gravel and leaf litter imply material, never additional obstacles.
   for(let i=0;i<190;i++) {
@@ -63,18 +66,22 @@ export function buildArenaArt(scene:Phaser.Scene,ground:Phaser.GameObjects.Graph
   // Every existing wall receives the same exact footprint, with low painted rocks.
   // Only the presentation height changes; Arcade still receives the original rects.
   for(const [index,wall] of zone.walls.entries()) {
-    const feet=corners(wall),roof=feet.map(p=>({x:p.x,y:p.y-20})),depth=feet[2]!.y;
+    const feet=corners(wall),roof=feet.map(p=>({x:p.x,y:p.y-8})),depth=feet[2]!.y;
     const ledge=own(scene.add.graphics().setDepth(depth).setName('arena-art-wall-'+index));
-    polygon(ledge,[feet[1]!,feet[2]!,roof[2]!,roof[1]!],0x526259);
-    polygon(ledge,[feet[2]!,feet[3]!,roof[3]!,roof[2]!],0x384c43);
-    polygon(ledge,roof,0x77836a);
-    ledge.lineStyle(2,0xa9ac85,.55);
-    for(let i=0;i<roof.length;i++) {const p=roof[i]!,q=roof[(i+1)%roof.length]!;ledge.lineBetween(p.x,p.y,q.x,q.y);}
+    polygon(ledge,[feet[1]!,feet[2]!,roof[2]!,roof[1]!],0x4c5d4c);
+    polygon(ledge,[feet[2]!,feet[3]!,roof[3]!,roof[2]!],0x354b3c);
+    polygon(ledge,roof,0x60705a);
+    // Broken stone/moss marks soften the former raised rectangular plinth while
+    // the whole original blocker footprint remains visibly rock-covered.
+    for(let i=0;i<15;i++) {
+      const p=project(wall.x+5+random()*(wall.width-10),wall.y+5+random()*(wall.height-10));
+      ledge.fillStyle(i%3?0x899277:0x3a523b,.4).fillEllipse(p.x,p.y-8,5+random()*6,3+random()*3);
+    }
     const columns=Math.max(1,Math.ceil(wall.width/72)),rows=Math.max(1,Math.ceil(wall.height/65));
     for(let row=0;row<rows;row++)for(let column=0;column<columns;column++) {
       const at={x:wall.x+wall.width*(column+.5)/columns,y:wall.y+wall.height*(row+.5)/rows};
-      const rock=sprite('rock',at,.58+(row+column)%2*.07,depth+.5);
-      rock.y-=17;
+      const rock=sprite('rock',at,.7+(row+column)%2*.05,depth+.5);
+      rock.y-=5;
     }
   }
 
@@ -96,7 +103,9 @@ export function buildArenaArt(scene:Phaser.Scene,ground:Phaser.GameObjects.Graph
   for(const at of [{x:bounds.x-20,y:bounds.y+405},{x:bounds.x+640,y:bounds.y-22},{x:bounds.x+645,y:bounds.y+bounds.height+23}])sprite('rock',at,.65);
 
   const water=own(scene.add.graphics().setDepth(-8500).setName('arena-art-water'));
+  const meadow=buildMeadowArt(scene,meadowPlan);objects.push(...meadow.objects);
   const layer:ArenaArtLayer={objects,arenaId:encounter.arenaId,
+    meadowDiagnostics:()=>meadow.diagnostics(),
     update(s) {
       water.clear();
       if(river)for(let i=0;i<10;i++) {

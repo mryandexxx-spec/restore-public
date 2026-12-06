@@ -96,6 +96,24 @@
         "origin": "Original game production asset; no third-party source art",
         "variantOf": null
       }
+    },
+    {
+      "id": "meadow-grass",
+      "file": "world/meadow-grass.png",
+      "sha256": "b5a5ea37c239b5a7d5c39dad868ba364311ae8ce250b756d658a6268fc83ca9a",
+      "bytes": 1079601,
+      "width": 1254,
+      "height": 1254,
+      "source": {
+        "type": "generated",
+        "tool": "native-imagegen",
+        "date": "2026-12-06",
+        "attempts": 1,
+        "origin": "Original six-variant grass atlas; no third-party source art",
+        "variantOf": null
+      },
+      "usage": "atlas",
+      "frameMetadata": "src/grass-assets.ts"
     }
   ]
 }

@@ -1,4 +1,5 @@
 import type Phaser from 'phaser';
+import { GRASS_TEXTURE } from './grass-assets.js';
 
 /** Small modular world pilot. Width is the full untrimmed image width in projected pixels.
  * Anchors are measured ground-contact points, not automatic image centres.
@@ -7,6 +8,8 @@ import type Phaser from 'phaser';
 export interface WorldAsset {
   readonly id: string; readonly key: string; readonly file: string;
   readonly anchorX: number; readonly anchorY: number; readonly width: number;
+  /** Atlas textures use measured named frames instead of the full-image pivot/width. */
+  readonly usage?: 'atlas';
 }
 export const WORLD_ASSETS: readonly WorldAsset[] = [
   { id: 'bridge-ready', key: 'world-bridge-ready', file: 'world/bridge-ready.png', anchorX: .5, anchorY: .485, width: 310 },
@@ -14,7 +17,8 @@ export const WORLD_ASSETS: readonly WorldAsset[] = [
   { id: 'forge-ready', key: 'world-forge-ready', file: 'world/forge-ready.png', anchorX: .5, anchorY: .82, width: 275 },
   { id: 'forge-ruined', key: 'world-forge-ruined', file: 'world/forge-ruined.png', anchorX: .5, anchorY: .82, width: 275 },
   { id: 'pine', key: 'world-pine', file: 'world/pine.png', anchorX: .5, anchorY: .92, width: 245 },
-  { id: 'rock', key: 'world-rock', file: 'world/rock.png', anchorX: .5, anchorY: .835, width: 95 }
+  { id: 'rock', key: 'world-rock', file: 'world/rock.png', anchorX: .5, anchorY: .835, width: 95 },
+  { id: 'meadow-grass', key: GRASS_TEXTURE, file: 'world/meadow-grass.png', anchorX: .5, anchorY: 1, width: 64, usage: 'atlas' }
 ];
 
 export function getWorldAsset(id: string): WorldAsset {
