@@ -49,3 +49,12 @@ Review the existing real journey captures at matching camera/position/state: bri
 
 - [Phaser Image](https://docs.phaser.io/phaser/concepts/gameobjects/image)
 - [Phaser Loader](https://docs.phaser.io/phaser/concepts/loader)
+
+
+## Continuous landscape and grounded light refinement
+
+The pilot now treats the playable clearing as part of a larger forest floor. The far material matches the scene background, and broad unbounded meadow brushes replace the opaque bounds-shaped floor. A shared, deterministic low root bank, underbrush and small stones indicate the actual movement stop. Its outer shape varies; existing rectangular physics remains the authoritative traversal limit, so this is not an irregular collision or navigation implementation. World river bypasses remain open. The complete projected plant rectangle is kept outside the movement limit, with smaller low foreground plants. Arena water is painted after broad ground brushes. All margin objects belong to the existing scene lifecycle.
+
+Ground shadows reuse each original image alpha with a fixed screen-right/down ground projection, matching the painted upper-left light. A factored affine transform keeps the ground pivot in place; low bridge decks keep their footprint. Small contact shading remains at roots and stone bases. This is lightweight 2D ground projection, not dynamic/self-shadowed3D light, and no performance improvement is claimed without device measurement.
+
+The existing journey retains matched bridge/workshop states in both layouts and adds real joystick contact with the north-west boundary followed by landscape/portrait captures. Actor attachment screenshots are bounded crops; complete scene captures remain for composition review. Original12PNG bytes, collision, saves, restoration authority, dependencies and workflows are unchanged.

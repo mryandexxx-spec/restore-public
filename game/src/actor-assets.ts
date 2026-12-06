@@ -1,6 +1,6 @@
 import type Phaser from 'phaser';
 import type { Actor } from './core.js';
-import { actorFiles, bodyDefinitions, weaponDefinitions } from './actor-art-data.js';
+import { actorFiles, bodyDefinitions, weaponDefinitions, walkDefinitions } from './actor-art-data.js';
 
 export type ActorPoseId = 'idle' | 'walk-a' | 'walk-b' | 'windup' | 'strike' | 'cast' | 'dodge' | 'recoil' | 'defeated';
 export type BodyArtId = 'guardian' | 'guardian-variant' | 'shadow-guardian';
@@ -25,6 +25,11 @@ export interface BodyArt {
   readonly scale: number;
   readonly frames: Readonly<Record<ActorPoseId, BodyArtFrame>>;
 }
+export type WalkLegId = 'near' | 'far';
+export interface WalkLegArt { readonly rect: ArtRect; readonly hip: ArtPoint; readonly sole: ArtPoint }
+export interface WalkArt { readonly torsoBottom: number; readonly near: WalkLegArt; readonly far: WalkLegArt }
+export interface WalkStep { readonly phase: number; readonly travel: number; readonly lift: number; readonly planted: boolean }
+export interface WalkCycle { readonly phase: number; readonly blend: number; readonly near: WalkStep; readonly far: WalkStep }
 export interface WeaponArt extends ArtFrame {
   readonly id: 'blade' | 'staff'; readonly texture: string; readonly frame: string;
   readonly grip: ArtPoint; readonly scale: number;
@@ -39,6 +44,20 @@ export const ACTOR_ART_ASSETS: readonly ActorArtAsset[] = actorFiles;
 export const ACTOR_TEXTURE_ASSETS = ACTOR_ART_ASSETS.filter(asset => asset.usage === 'sprite');
 export const BODY_ART = bodyDefinitions as Readonly<Record<BodyArtId, BodyArt>>;
 export const WEAPON_ART = weaponDefinitions as Readonly<Record<'blade' | 'staff', WeaponArt>>;
+export const WALK_ART: Readonly<Partial<Record<BodyArtId, WalkArt>>> = walkDefinitions;
+
+/** One complete left/right cycle in simulation seconds, including double support. */
+export const WALK_PERIOD = .68;
+export function sampleWalkCycle(time: number): WalkCycle {
+  const elapsed = Math.max(0, Number.isFinite(time) ? time : 0), phase = (elapsed / WALK_PERIOD) % 1;
+  const step = (value: number): WalkStep => {
+    const p = value % 1, planted = p < .6;
+    if (planted) return { phase: p, travel: 1 - 2 * p / .6, lift: 0, planted };
+    const swing = (p - .6) / .4, eased = swing * swing * (3 - 2 * swing);
+    return { phase: p, travel: -1 + 2 * eased, lift: Math.sin(swing * Math.PI) * 4.2, planted };
+  };
+  return { phase, blend: Math.min(1, elapsed / .12), near: step(phase), far: step(phase + .5) };
+}
 
 /** Representative bodies only. The existing roster and its rules remain data-driven. */
 export function bodyForActor(heroId?: string, enemy = false): BodyArt {
@@ -48,7 +67,7 @@ export function bodyForActor(heroId?: string, enemy = false): BodyArt {
 /** Every key follows simulation pose time, including pause and slow frames. */
 export function selectActorPose(actor: Pick<Actor, 'pose' | 'poseTime'>, windup: number, enemy = false, weaponKind: 'blade' | 'staff' = 'blade'): ActorPoseId {
   switch (actor.pose) {
-    case 'walk': return Math.floor(actor.poseTime / 0.18) % 2 ? 'walk-b' : 'walk-a';
+    case 'walk': return enemy ? (Math.floor(actor.poseTime / .18) % 2 ? 'walk-b' : 'walk-a') : sampleWalkCycle(actor.poseTime).phase < .5 ? 'walk-a' : 'walk-b';
     // Enemy damage happens when its warning ends. Never add a second windup here.
     case 'attack': return enemy ? 'strike' : actor.poseTime < windup ? 'windup' : weaponKind === 'staff' ? 'cast' : 'strike';
     case 'skill': return enemy ? 'windup' : 'cast';
@@ -84,6 +103,15 @@ export function registerActorFrames(scene: Phaser.Scene): void {
       addFrame(texture, pose, frame);
       const hand = frame.handRect;
       if (!texture.add('hand-' + pose, 0, hand.x, hand.y, hand.width, hand.height)) throw new Error('Duplicate actor hand: ' + pose);
+    }
+    const walk = WALK_ART[body.id];
+    if (walk) {
+      const idle = body.frames.idle, height = walk.torsoBottom - idle.rect.y;
+      addFrame(texture, 'walk-torso', { ...idle, rect: { ...idle.rect, height }, trim: { ...idle.trim, height } });
+      for (const id of ['near', 'far'] as const) {
+        const rect = walk[id].rect;
+        if (!texture.add('walk-' + id, 0, rect.x, rect.y, rect.width, rect.height)) throw new Error('Duplicate walk leg: ' + id);
+      }
     }
   }
   for (const weapon of Object.values(WEAPON_ART)) addFrame(scene.textures.get(weapon.texture), weapon.frame, weapon);

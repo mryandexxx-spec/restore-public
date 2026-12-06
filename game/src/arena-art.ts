@@ -3,10 +3,11 @@ import { getZone, type GameState } from './core.js';
 import { getDefinition, type Rect, type Vec2 } from './content.js';
 import { project } from './assets.js';
 import { getWorldAsset } from './world-assets.js';
-import { paintGroundPatch, paintNaturalGround, paintTrail, paintWoodlandEdge } from './world-art.js';
+import { paintGroundPatch, paintNaturalGround, paintTrail } from './world-art.js';
 import { arenaMeadowPlan } from './meadow-layout.js';
 import { buildMeadowArt, type MeadowDiagnostics } from './meadow-art.js';
-import { paintSceneryShadow } from './scenery-light.js';
+import { createSceneryShadow } from './scenery-light.js';
+import { paintLandscapeBackdrop, buildLandscapeMargin } from './landscape-edge.js';
 
 export interface ArenaArtLayer {
   objects: Phaser.GameObjects.GameObject[];
@@ -40,17 +41,13 @@ export function buildArenaArt(scene:Phaser.Scene,ground:Phaser.GameObjects.Graph
     const asset=getWorldAsset(id),p=project(at.x,at.y);
     const image=own(scene.add.image(p.x,p.y,asset.key).setOrigin(asset.anchorX,asset.anchorY).setDepth(depth??p.y).setName('arena-art-'+id));
     image.setScale(asset.width*scale/image.width);
-    paintSceneryShadow(shadows,p,image.displayWidth,image.displayHeight,id==='pine'?'pine':'rock');
+    own(createSceneryShadow(scene,shadows,image,id==='pine'?'pine':'rock'));
     return image;
   };
 
   // The river is outside the playable bounds. No new water blocker is invented.
   const river=meadowPlan.water[0]??null;
-  paintWoodlandEdge(ground,bounds,seed-1,!!river);
-  if(river) {
-    polygon(ground,corners(river),0x203e3e);
-    polygon(ground,corners({x:river.x+30,y:river.y,width:river.width-30,height:river.height}),0x264a49,.8);
-  }
+  paintLandscapeBackdrop(ground,bounds,seed-1);
   paintNaturalGround(ground,bounds,seed);
   const centre={x:bounds.x+bounds.width*.54,y:bounds.y+bounds.height*.55};
   // A quiet irregular clearing leaves room for silhouettes and danger telegraphs.
@@ -58,6 +55,12 @@ export function buildArenaArt(scene:Phaser.Scene,ground:Phaser.GameObjects.Graph
   paintGroundPatch(ground,centre,bounds.width*.46,bounds.height*.46,route?0x9b8e6d:0xa09174,seed+7,.65,bounds);
   paintGroundPatch(ground,{x:centre.x+100,y:centre.y+35},bounds.width*.29,bounds.height*.29,0xb5a481,seed+9,.2,bounds);
   meadowPlan.trails.forEach((trail,index)=>paintTrail(ground,trail,seed+10+index));
+
+  // Water is painted after every broad meadow brush so its bank remains legible.
+  if(river) {
+    polygon(ground,corners(river),0x203e3e);
+    polygon(ground,corners({x:river.x+30,y:river.y,width:river.width-30,height:river.height}),0x264a49,.8);
+  }
 
   // Flat gravel and leaf litter imply material, never additional obstacles.
   for(let i=0;i<190;i++) {
@@ -115,6 +118,8 @@ export function buildArenaArt(scene:Phaser.Scene,ground:Phaser.GameObjects.Graph
     sprite('rock',at,.62+(i%3)*.08);
   }
   for(const at of [{x:bounds.x-20,y:bounds.y+405},{x:bounds.x+640,y:bounds.y-22},{x:bounds.x+645,y:bounds.y+bounds.height+23}])sprite('rock',at,.65);
+
+  objects.push(...buildLandscapeMargin(scene,bounds,seed+500,{waterRight:!!river,rock(at,scale){sprite('rock',at,scale);}}));
 
   const water=own(scene.add.graphics().setDepth(-8500).setName('arena-art-water'));
   const meadow=buildMeadowArt(scene,meadowPlan);objects.push(...meadow.objects);

@@ -1,72 +1,119 @@
-import type Phaser from 'phaser';
+import Phaser from 'phaser';
 
 export type SceneryShadowKind = 'pine' | 'rock' | 'forge' | 'bridge';
 type Point = { x: number; y: number };
+export interface ShadowFoot extends Point { weight: number }
 
-// The painted modules are lit from the upper left. This direction is in projected
-// screen space, so neither actor facing nor world orientation changes the light.
-const LIGHT_ANGLE = 0.54;
-const SHADOW_COLOR = 0x142b22;
+// Every painted module uses the same upper-left light. These are projected
+// screen-space coordinates, independent of world travel and actor facing.
+const LIGHT_ANGLE = .54;
+const SHADOW_COLOR = 0x101f1b;
+const SHADOW_DEPTH = -5800;
 
-/** Four nested low-opacity shapes approximate a soft edge without a blur target. */
-function softEllipse(g: Phaser.GameObjects.Graphics, at: Point, width: number, height: number, opacity: number, angle = 0): void {
-  const c = Math.cos(angle), s = Math.sin(angle);
-  for (let layer = 0; layer < 4; layer++) {
+/** Small soft contacts only; the object's actual alpha supplies the cast shape. */
+function softContact(g: Phaser.GameObjects.Graphics, at: Point, width: number, height: number, opacity: number): void {
+  for (let layer = 0; layer < 3; layer++) {
     const scale = 1 - layer * .13;
-    g.fillStyle(SHADOW_COLOR, opacity / 4).beginPath();
-    for (let step = 0; step < 24; step++) {
-      const theta = step * Math.PI * 2 / 24;
-      const x = Math.cos(theta) * width * scale / 2;
-      const y = Math.sin(theta) * height * scale / 2;
-      const px = at.x + x * c - y * s, py = at.y + x * s + y * c;
-      if (step === 0) g.moveTo(px, py);
-      else g.lineTo(px, py);
-    }
-    g.closePath().fillPath();
+    g.fillStyle(SHADOW_COLOR, opacity / 3).fillEllipse(at.x, at.y, width * scale, height * scale);
   }
 }
 
 /**
- * Static ground shading, painted once into the scene owner's shared Graphics.
- * Dimensions are the actual untrimmed sprite display dimensions. No texture,
- * mask, collision, light simulation or per-frame redraw is created here.
+ * Factor the fixed affine projection into two ordinary Container transforms.
+ * (x,y) -> (x - cos(light) * reach * y, -sin(light) * reach * y).
+ * Ground-level x stays unchanged; height above the foot projects right/down.
+ * A rotated flattened sprite alone would rotate the feet away from their contact.
+ * No mesh, render target, shader, mask or new texture is needed.
  */
-export function paintSceneryShadow(g: Phaser.GameObjects.Graphics, at: Point, width: number, height: number, kind: SceneryShadowKind): void {
-  let length: number, spread: number, contactWidth: number, contactHeight: number;
-  let castOpacity: number, contactOpacity: number;
-  switch (kind) {
-    case 'pine':
-      length = Math.min(height * .30, 140); spread = width * .23;
-      contactWidth = width * .17; contactHeight = width * .055;
-      castOpacity = .19; contactOpacity = .29;
-      break;
-    case 'forge':
-      length = height * .20; spread = width * .35;
-      contactWidth = width * .63; contactHeight = width * .14;
-      castOpacity = .13; contactOpacity = .21;
-      break;
-    case 'bridge':
-      // The deck is low and broad: shade the support, not a tall building shape.
-      length = width * .07; spread = width * .30;
-      contactWidth = width * .66; contactHeight = width * .13;
-      castOpacity = .09; contactOpacity = .17;
-      break;
-    case 'rock':
-      length = height * .16; spread = width * .31;
-      contactWidth = width * .54; contactHeight = width * .16;
-      castOpacity = .16; contactOpacity = .27;
-      break;
-  }
-  const direction = { x: Math.cos(LIGHT_ANGLE), y: Math.sin(LIGHT_ANGLE) };
-  const castCentre = { x: at.x + direction.x * length * .47, y: at.y + direction.y * length * .47 };
-  softEllipse(g, castCentre, length * 1.16, spread, castOpacity, LIGHT_ANGLE);
-  // The compact contact is darker than the distant cast and stays at the root.
-  softEllipse(g, { x: at.x, y: at.y + 2 }, contactWidth, contactHeight, contactOpacity);
+function projectedPlane(scene: Phaser.Scene, reach: number): { root: Phaser.GameObjects.Container; contents: Phaser.GameObjects.Container } {
+  const a = -Math.cos(LIGHT_ANGLE) * reach, b = -Math.sin(LIGHT_ANGLE) * reach;
+  const xx = 1 + a * a, xy = a * b, yy = b * b;
+  const angle = .5 * Math.atan2(2 * xy, xx - yy);
+  const largest = (xx + yy + Math.hypot(xx - yy, 2 * xy)) / 2;
+  const scaleX = Math.sqrt(largest), scaleY = b / scaleX;
+  const innerAngle = Math.atan2(-Math.sin(angle) / scaleY, Math.cos(angle) / scaleX);
+  const contents = scene.add.container(0, 0).setRotation(innerAngle);
+  const root = scene.add.container(0, 0, [contents]).setRotation(angle).setScale(scaleX, scaleY);
+  return { root, contents };
 }
 
-/** Painted once per actor, outside its mirrored body/weapon puppet. */
-export function paintActorGroundShadow(g: Phaser.GameObjects.Graphics): void {
-  softEllipse(g, { x: 14, y: 8 }, 46, 17, .18, LIGHT_ANGLE);
-  softEllipse(g, { x: 0, y: 2 }, 48, 17, .25);
-  softEllipse(g, { x: 0, y: 2 }, 25, 8, .22);
+function silhouette(scene: Phaser.Scene, source: Phaser.GameObjects.Image): Phaser.GameObjects.Image {
+  // Phaser 4 separates tint colour from mode; setTintFill is a deprecated no-op.
+  return scene.add.image(0, 0, source.texture.key, source.frame.name)
+    .setTint(SHADOW_COLOR).setTintMode(Phaser.TintModes.FILL);
+}
+
+/** Reuse one original alpha silhouette, anchored to the same measured root. */
+export function createSceneryShadow(scene: Phaser.Scene, contacts: Phaser.GameObjects.Graphics, source: Phaser.GameObjects.Image, kind: SceneryShadowKind): Phaser.GameObjects.Container {
+  const width = source.displayWidth;
+  const at = { x: source.x, y: source.y };
+  const contactWidth = width * (kind === 'pine' ? .16 : kind === 'rock' ? .55 : .65);
+  const contactHeight = width * (kind === 'pine' ? .045 : kind === 'rock' ? .13 : .12);
+  softContact(contacts, at, contactWidth, contactHeight, kind === 'pine' ? .36 : .28);
+  const cast = silhouette(scene, source)
+    .setOrigin(source.originX, source.originY).setScale(source.scaleX, source.scaleY);
+  if (kind === 'bridge') {
+    // A low deck is mostly ground-plane area: preserve its footprint and displace
+    // it a few pixels. Projecting it like an upright tree would collapse the deck.
+    cast.setPosition(Math.cos(LIGHT_ANGLE) * 13, Math.sin(LIGHT_ANGLE) * 13);
+    return scene.add.container(at.x, at.y, [cast]).setDepth(SHADOW_DEPTH).setAlpha(.25)
+      .setName('scenery-cast-' + kind);
+  }
+  const reach = kind === 'pine' ? .63 : kind === 'forge' ? .48 : .45;
+  const plane = projectedPlane(scene, reach);
+  plane.contents.add(cast);
+  return plane.root.setPosition(at.x, at.y).setDepth(SHADOW_DEPTH)
+    .setAlpha(kind === 'pine' ? .34 : kind === 'forge' ? .29 : .3)
+    .setName('scenery-cast-' + kind);
+}
+
+const RESTING_FEET: readonly ShadowFoot[] = [{ x: -7, y: 1, weight: 1 }, { x: 8, y: 0, weight: 1 }];
+
+/** Feet are already in root-local screen coordinates; never mirror the light. */
+export function paintActorGroundShadow(g: Phaser.GameObjects.Graphics, feet: readonly ShadowFoot[] = RESTING_FEET): void {
+  g.clear();
+  for (const foot of feet) {
+    const weight = Math.max(0, Math.min(1, foot.weight));
+    if (weight <= .05) continue;
+    softContact(g, foot, 14, 5, .36 * weight);
+  }
+}
+
+/**
+ * The current body, separated walking legs and equipped weapon share one fixed
+ * ground projection. Original images/frames are reused; there is no image bake
+ * or per-frame texture generation. The parent actor owns this entire root.
+ */
+export class ActorGroundShadow {
+  readonly root: Phaser.GameObjects.Container;
+  private readonly contacts: Phaser.GameObjects.Graphics;
+  private readonly puppet: Phaser.GameObjects.Container;
+  private readonly images: Phaser.GameObjects.Image[] = [];
+
+  constructor(private readonly scene: Phaser.Scene) {
+    this.contacts = scene.add.graphics().setName('actor-foot-contacts');
+    const plane = projectedPlane(scene, .48);
+    plane.root.setAlpha(.29).setName('actor-cast-shadow');
+    this.puppet = scene.add.container(0, 0);
+    plane.contents.add(this.puppet);
+    this.root = scene.add.container(0, 0, [this.contacts, plane.root]).setName('actor-ground-shadow');
+  }
+
+  update(sources: readonly Phaser.GameObjects.Image[], mirrored: boolean, feet: readonly ShadowFoot[] = RESTING_FEET): void {
+    this.puppet.setScale(mirrored ? -1 : 1, 1);
+    sources.forEach((source, index) => {
+      let cast = this.images[index];
+      if (!cast) {
+        cast = silhouette(this.scene, source);
+        this.images.push(cast);
+        this.puppet.add(cast);
+      }
+      cast.setTexture(source.texture.key, source.frame.name)
+        .setOrigin(source.originX, source.originY).setPosition(source.x, source.y)
+        .setScale(source.scaleX, source.scaleY).setRotation(source.rotation)
+        .setFlip(source.flipX, source.flipY).setVisible(source.visible).setAlpha(source.alpha);
+    });
+    for (let index = sources.length; index < this.images.length; index++) this.images[index]!.setVisible(false);
+    paintActorGroundShadow(this.contacts, feet);
+  }
 }
