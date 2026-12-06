@@ -27,6 +27,7 @@ let renderer: RendererHandle | null = null, platform: PlatformHandle | null = nu
 let ready = false, disposed = false, saving = false, userPaused = false, modal: Modal = null;
 let pending: Pending | null = null, error: { code: string; message: string } | null = null;
 let queuedHeroId: string | null = null;
+let queuedScoutAction: 'scout' | 'decline' | null = null;
 let lastCommit: { id: string; outcome: string; duplicate: boolean } | null = null;
 let lastUI = 0, lastSoundEvent = 0, rosterSignature = '', upgradeSignature = '', squadSignature = '';
 let noticeTimer: ReturnType<typeof setTimeout> | null = null;
@@ -82,6 +83,7 @@ function fail(cause: unknown): void {
 }
 function canAct(): boolean { return ready && !saving && !pending && !error && !disposed; }
 function canQueueHero(): boolean { return ready && !error && !disposed && backgroundCheckpoint(); }
+function canQueueScout(): boolean { return ready && !error && !disposed && saving && pending?.operation.action.type === 'checkpoint' && !!state && (state.phase === 'world' || state.phase === 'scout'); }
 function applyCommitted(result: CommitResult): void {
   if (state && (state.phase === 'world' || state.phase === 'scout') && result.save.session) throw new ProgressionError('conflict', 'Another window started a battle before this acknowledgement');
   save = result.save; lastCommit = { id: result.receipt.id, outcome: result.receipt.outcome, duplicate: result.duplicate };
@@ -104,6 +106,7 @@ async function executePending(): Promise<void> {
   } catch (cause) {
     // The operation ID and payload survive a retry; a committed-but-unseen result is replay-safe.
     queuedHeroId = null;
+    queuedScoutAction = null;
     fail(cause);
   } finally {
     saving = false; if (!background) clock.reset(); syncAudio(); updateUI();
@@ -111,6 +114,8 @@ async function executePending(): Promise<void> {
     // current ACK, through the ordinary guarded transaction with its new revision.
     const heroId = queuedHeroId; queuedHeroId = null;
     if (heroId && !error && !disposed && state?.phase === 'world') swap(heroId);
+    const scoutAction=queuedScoutAction;queuedScoutAction=null;
+    if(scoutAction&&!error&&!disposed)navigateScout(scoutAction);
   }
 }
 function perform(action: SaveAction, after: (result: CommitResult) => void = applyCommitted, purchase = false): void {
@@ -149,7 +154,15 @@ function returnToWorld(): void {
   if (!canAct() || !state || !command(state, { type: 'return' })) return;
   modal = null; resetInputs(); saveWorld(); updateUI();
 }
-function scout(): void { if (canAct() && state && !paused() && command(state, { type: 'scout' })) { resetInputs(); updateUI(); } }
+function navigateScout(action:'scout'|'decline'):void {
+  if(!state||userPaused||modal||document.hidden)return;
+  // A checkpoint may begin between native pointer-down and click. Keep this
+  // non-durable navigation intent until its ACK; never enter a battle or grant
+  // anything here. Other pending operation types keep the existing guard.
+  if(canQueueScout()){queuedScoutAction=action;return;}
+  if(canAct()&&command(state,{type:action})){resetInputs();updateUI();}
+}
+function scout(): void { navigateScout('scout'); }
 function swap(heroId: string): void {
   if (!state || (userPaused && modal !== 'collection')) return;
   if (canQueueHero()) { if (state.progress.squad.includes(heroId)) queuedHeroId = heroId; return; }
@@ -278,7 +291,7 @@ function updateUI(): void {
   text('objective-hint', next ? (view.canScout && view.encounter?.id === next.id ? 'Разведайте угрозу и решите, готовы ли войти.' : next.objective) : 'Используйте мастерскую и попробуйте другой стиль боя.');
   element('objective').parentElement!.hidden = combat || state.phase === 'result'; show('battle-top', combat); text('battle-name', view.encounter?.name ?? '');
   show('combat-actions', combat); show('world-help', !combat); show('explore', state.phase === 'world' && (view.canScout || !view.service));
-  button('explore').disabled = !view.canScout || !canAct() || userPaused || !!modal;
+  button('explore').disabled = !view.canScout || !(canAct()||canQueueScout()) || userPaused || !!modal;
   text('explore', view.canScout ? 'Разведать' + (state.progress.rewardedIds.includes(view.encounter!.rewardId) ? ' · повтор' : '') : 'Подойдите к цели');
   show('workshop-open', state.phase === 'world' && !!view.service); button('workshop-open').disabled = !canAct() || userPaused || !!modal;
   show('cancel-aim', !!view.aim); button('retreat').disabled = !canAct() || !!modal || userPaused;
@@ -297,7 +310,7 @@ function updateUI(): void {
     text('scout-title', encounter.name); text('scout-enemies', 'Противники: ' + encounter.enemySpawns.map(e => getDefinition(DEFAULT_CONTENT.enemies, e.enemyId).name).join(', '));
     text('scout-threat', encounter.threat); text('scout-objective', encounter.objective);
     text('scout-reward', save.rewardedIds.includes(encounter.rewardId) ? 'Повторный бой без награды первого освобождения.' : 'Первое освобождение: +' + (reward.resources.supplies ?? 0) + ' припасов и восстановление места.');
-    button('enter').disabled = !canAct(); button('decline').disabled = !canAct(); button('scout-prepare').disabled = !canAct();
+    button('enter').disabled = !canAct(); button('decline').disabled = !(canAct()||canQueueScout()); button('scout-prepare').disabled = !canAct();
   }
   show('result-panel', state.phase === 'result' && !currentError && !modal && !userPaused);
   if (state.result) {
@@ -321,7 +334,7 @@ function updateUI(): void {
 }
 
 button('explore').addEventListener('click', scout);
-button('decline').addEventListener('click', () => { if (canAct() && state) { command(state, { type: 'decline' }); resetInputs(); updateUI(); } });
+button('decline').addEventListener('click', () => navigateScout('decline'));
 button('enter').addEventListener('click', startEncounter);
 button('return').addEventListener('click', returnToWorld);
 button('retreat').addEventListener('click', () => { if (canAct() && state && command(state, { type: 'retreat' })) { resetInputs(); finishEncounter(); updateUI(); } });

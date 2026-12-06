@@ -393,6 +393,33 @@ async function scoutEncounter(encounterId) {
   await click('#explore');
   return waitState('voluntary scout ' + encounterId, value => value.phase === 'scout' && value.view.encounter?.id === encounterId && !value.saving);
 }
+async function checkCheckpointNavigation() {
+  const probes=[];
+  for(const [target,phase]of [['explore','scout'],['decline','world']]) {
+    const before=await snapshot();
+    // Controlled timing probe: the real hero handler starts an ordinary durable
+    // checkpoint at native pointer-down. No core/state/save mutation or forced
+    // browser activation. The single native click must survive the pending ACK.
+    await page.evaluate(id=>{
+      document.getElementById(id).addEventListener('pointerdown',()=>{
+        const before=window.restoreGame.snapshot();
+        document.getElementById('hero-'+before.player.heroId).click();
+        const during=window.restoreGame.snapshot();
+        window.checkpointNavigationProbe={saving:during.saving,enabled:!document.getElementById(id).disabled,phase:during.phase};
+      },{once:true,capture:true});
+    },target);
+    await click('#'+target);
+    const after=await waitState('native '+target+' across checkpoint ACK',v=>v.phase===phase&&!v.saving);
+    const probe=await page.evaluate(()=>window.checkpointNavigationProbe);
+    assert.equal(probe.saving,true);assert.equal(probe.enabled,true);
+    assert.equal(after.progress.revision,before.progress.revision+1);
+    assert.equal(after.lastCommit.outcome,'checkpoint');assert.equal(after.progress.session,null);
+    samePoint(after.player,before.player);
+    for(const key of ['balances','rewardedIds','restoredIds','items','equipment'])assert.deepEqual(after.progress[key],before.progress[key]);
+    probes.push({target,phase,beforeRevision:before.progress.revision,afterRevision:after.progress.revision,...probe});
+  }
+  evidence.observations.checkpointNavigation={method:'single native clicks plus labelled synthetic competing checkpoint through real production handler',probes};
+}
 async function enterEncounter(encounterId) {
   const before = await snapshot(); assert.equal(before.phase, 'scout'); const entry = point(before.player);
   await click('#enter'); const arena = await arenaReady();
@@ -578,6 +605,7 @@ async function run() {
     await click('#decline'); const after = await worldReady();
     samePoint(after.player, before.player); assert.equal(after.progress.session, null); assert.deepEqual(after.progress.rewardedIds, []); assert.equal(after.progress.balances.supplies, 0);
     evidence.observations.worldBeforeRestore = { blockedAt: point(blocked.player), staticBodies: blocked.renderer.staticBodies, declinedWithoutReward: true, itemId: after.progress.equipment.vanguard };
+    await checkCheckpointNavigation();
     bridgeBefore = await captureRestoration('bridge', 'ruined');
   });
 
