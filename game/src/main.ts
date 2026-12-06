@@ -119,6 +119,8 @@ function startEncounter(): void {
     if (!state || result.save.session?.id !== sessionId || result.save.session.encounterId !== encounterId) throw new ProgressionError('session', 'Encounter changed before entry acknowledgement');
     applyProgress(state, toProgressView(result.save));
     if (!command(state, { type: 'enter' })) throw new ProgressionError('session', 'Committed encounter could not be entered');
+    if (noticeTimer) { clearTimeout(noticeTimer); noticeTimer = null; }
+    text('notice', '');
     modal = null; lastSoundEvent = state.eventSerial; clock.reset();
   });
 }

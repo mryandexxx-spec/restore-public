@@ -376,10 +376,57 @@ try {
   });
 
   await stage('native activation after old windows close preserves the save and permits the next action', async () => {
-    await page.close();
-    await second.close(); second = null;
-    page = null;
-    const activated = await waitWorkers('native candidate activation with only out-of-scope observer', value => value.activeId === candidateId && value.waitingId === null && value.activeState === 'activated', keeper);
+    // Keep the exact waiting object, then observe its state without dispatching messages.
+    // Repeated identity requests can keep the outgoing worker busy and obstruct native activation.
+    const transition = await keeper.evaluateHandle(async scope => {
+      const registration = await navigator.serviceWorker.getRegistration(scope);
+      if (!registration?.active || !registration.waiting) throw new Error('Expected old active and new waiting workers');
+      return { registration, candidate: registration.waiting };
+    }, basePath);
+    try {
+      await page.close();
+      await second.close(); second = null;
+      page = null;
+      const remainingPages = context.pages();
+      assert.equal(remainingPages.length, 1, 'An unexpected page still retains a game client');
+      assert.equal(remainingPages[0], keeper);
+      assert.equal(await keeper.evaluate(() => Boolean(navigator.serviceWorker.controller)), false);
+      const observation = await transition.evaluate(({ registration, candidate }) => new Promise(resolveObservation => {
+        const started = Date.now();
+        const states = [];
+        let settled = false, timer;
+        const state = () => ({
+          activeState: registration.active?.state ?? null,
+          waitingState: registration.waiting?.state ?? null,
+          candidateState: candidate.state,
+          activeIsCandidate: registration.active === candidate,
+        });
+        const finish = outcome => {
+          if (settled) return;
+          settled = true;
+          clearTimeout(timer);
+          candidate.removeEventListener('statechange', check);
+          resolveObservation({ outcome, elapsedMs: Date.now() - started, states, final: state() });
+        };
+        const check = () => {
+          states.push(state());
+          if (candidate.state === 'redundant') finish('candidate-redundant');
+          else if (registration.active === candidate && registration.waiting === null && candidate.state === 'activated') finish('activated');
+        };
+        candidate.addEventListener('statechange', check);
+        timer = setTimeout(() => finish('timeout'), 25000);
+        // Activation may have completed while Playwright was closing the old pages.
+        check();
+      }));
+      evidence.nativeActivationObservation = { ...observation, remainingPages: remainingPages.map(value => value.url()), observerUncontrolled: true };
+      assert.equal(observation.outcome, 'activated', 'Passive native activation failed: ' + JSON.stringify(observation));
+    } finally { await transition.dispose(); }
+    // The browser has completed activation; one identity query can now prove the exact build.
+    const activated = await workers(keeper);
+    assert.equal(activated.activeId, candidateId);
+    assert.equal(activated.waitingId, null);
+    assert.equal(activated.activeState, 'activated');
+    assert.equal(activated.controllerId, null);
     const before = await journal(keeper);
     assert.equal(before.control.activeBuildId, source.sourceSha, 'Worker itself modified storage ownership');
     assert.deepEqual(durable(before.save), profile);

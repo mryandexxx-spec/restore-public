@@ -105,7 +105,9 @@ export function createRenderer(host: HTMLElement, options: RendererOptions): Ren
       const left = Math.min(...points.map(p => p.x)) - 90, top = Math.min(...points.map(p => p.y)) - 155;
       const width = Math.max(...points.map(p => p.x)) - left + 90, height = Math.max(...points.map(p => p.y)) - top + 90;
       const fit = Math.min(this.scale.width / width, this.scale.height / height);
-      this.cameras.main.setZoom(Math.max(0.65, Math.min(1.05, fit))).setBounds(left, top, width, height);
+      // A portrait viewport can be taller than the projected map; keep follow centred.
+      // Actor movement remains bounded by the independent Arcade world bounds.
+      this.cameras.main.setZoom(Math.max(0.65, Math.min(1.05, fit))).removeBounds();
     }
     private wall(rect: Rect, color: number, height = 50): void {
       const g = this.add.graphics(), feet = corners(rect), roof = feet.map(p => ({ x: p.x, y: p.y - height }));
