@@ -11,7 +11,7 @@ presentation does not grant items, reset restoration or create a separate profil
   opponent, a portrait, and a separate equipment texture containing blade/staff.
 - Nine authored keyposes per body: idle, two walk keys, windup, strike, cast,
   dodge, recoil and defeated. Pose selection follows fixed-step simulation time.
-  The two human bodies use independently moving lower-leg crops during walking;
+  The two human bodies use articulated thigh and shin/boot crops during walking;
   the stone opponent retains its authored walk keys.
 - The existing vanguard and ranger reuse the representative guardian body. The
   warden uses the alternate costume. Both existing encounters reuse the same
@@ -26,8 +26,10 @@ presentation does not grant items, reset restoration or create a separate profil
   pulse and hit effects are compact cosmetic feedback; they do not invent a
   projectile or claim to reproduce every underlying skill hit shape.
 
-The battle core, content definitions, collision, economy, durable save, rewards and
-service interfaces are unchanged. Existing procedural sound remains in use.
+Battle movement, attack timing, content definitions, collision, economy, durable
+save, rewards and service interfaces are retained. Free exploration movement is
+1.5 times the previous pace, with proportional analogue control. Existing
+procedural sound remains in use.
 
 ## Atlas and attachment contract
 
@@ -47,10 +49,13 @@ Phaser `Texture.add` addresses the measured crop and `Frame.setTrim` restores th
 original cell dimensions. Image origins therefore use foot/source dimensions.
 Every authored pose of a body uses one uniform scale; crouched and defeated poses
 are not enlarged to the standing height. Frames are set before explicit origins.
-The human walk adds three runtime sampling frames from the original idle cell:
-an overlapping tunic/torso and two separate legs. Hips, soles and crop bounds are
-measured separately for each costume. Leg length and rotation follow its sole
-trajectory; shoe width stays fixed. No source PNG is rewritten or repacked.
+The human walk adds five runtime sampling frames from the original idle cell:
+an overlapping tunic/torso and separate thigh and shin/boot regions for each leg.
+Hip, knee, sole and crop coordinates are recorded separately for each costume.
+The hidden hip pivots lie above the visible crops. Each segment retains the
+body's uniform scale; its length and shoe width do not stretch during a step.
+Small rotations are relative to each leg's own authored angle. No source PNG is
+rewritten or repacked.
 
 An inner puppet container mirrors around the foot root with signed X scale. This
 avoids `flipX` reflecting an off-centre anchor around the texture centre. A separate
@@ -71,19 +76,27 @@ enemy `attack` starts its strike immediately, when the existing core resolves th
 warning. A second player-style windup is not added after damage.
 
 The authored walk keys both retain the same leading leg. Changing their timing
-cannot create the missing opposite step. The human bodies therefore reuse the
-separate original idle legs in a 0.68-second alternating plant/swing cycle, with
-brief double support and a lifted returning foot. The movement plane determines
-the foot trajectory, while the torso, facing and gripping hand retain their
-original orientation. This is a bounded sprite-part pilot, not a fully authored
-animation set. It uses no new source pixels, whole-body half-cycle flipping,
-external rigging dependency or changes to combat timing. The original walk frames
-remain available, and the enemy uses them until its own gait is authored.
+cannot create the missing opposite step. The human bodies therefore articulate
+separate original idle parts in opposed contact/swing phases. Actual simulation
+displacement drives the cycle, with a calmer small-stick walk and quicker full-
+pace motion. Blocked movement stops the cycle and the limbs settle back to the
+original idle pose. Small coherent torso motion also moves the gripping hand and
+independent equipment. The shadow follows those actual part transforms.
 
-There is one idle key and two mirrored side views. The torso remains a single
-painted view; eight directions, bent-knee articulation, production-quality gait
-and individual animation sets for each skill are not claimed. Actual paired
-walking frames require visual review in addition to the matrix checks.
+The joint angles and lift stay deliberately restrained. A single painted 3/4 view
+cannot supply the changing leg length seen in depth projection. A source-only
+world-pinned IK candidate was rejected because it required extreme boot angles
+or rapid shuffling in some directions. This bounded animation allows foot slip:
+its contact phase is relative to the moving actor, not a stationary world anchor.
+Recorded sole drift is an observation, not a claim of perfect ground contact.
+
+This remains a sprite-part pilot with one painted torso view and its mirror.
+It does not provide rear views, eight authored directions, cloth or arm counter-
+swing, or individual animation sets for each skill. A consistently authored
+sequence of contact, passing and recovery poses has a higher quality ceiling.
+The original walk frames remain available and the enemy uses them. There is no
+new rigging dependency or change to combat timing. Review continuous motion as
+well as joint matrices and selected contact frames.
 
 Five included PNGs came from six native generation/edit calls: initial hero,
 targeted hero walk edit, equipment, enemy, alternate costume and portrait. The
@@ -105,10 +118,18 @@ The existing game workflow remains the delivery gate; no dependency, workflow or
 shared publisher change is needed. The unit contract checks real PNG bytes and
 source bounds, trim/anchor consistency, independent texture identity, PWA coverage
 and actual pose-selection timing.
-The walk contract checks continuous opposite support phases and that measured
-leg crops remain inside the original source. During the browser journey actual
-leg image matrices are checked against planted or lifted sole targets; the body
-foot/root and independent weapon/grip checks remain in force.
+The walk contract checks opposite contact phases, fixed segment lengths, bounded
+joint angles, source crop bounds and movement/stop/reset response. During the
+browser journey the actual thigh and shin image matrices establish connected
+knees and uniform scales. The weapon/grip check remains strict; the original
+body-foot/root check applies to non-rig poses because the torso moves during gait.
+
+The same journey records bounded continuous video for each representative body,
+landscape and portrait respectively, including real full/.4-stick movement and
+opposite contacts. Video is finalized with dimensions, duration, codec and hash;
+world-space foot slip is recorded explicitly. Full-scene art evidence uses JPEG92
+while actor crops remain PNG, within the existing artifact limit. This changes
+neither original texture bytes nor dependencies/workflow count.
 
 The existing WebKit journey adds short real joystick movement in four directions
 with each weapon, actual inventory equipment changes, matched weapon screenshots

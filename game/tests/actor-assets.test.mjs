@@ -4,7 +4,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, join, matchesGlob } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
-import { ACTOR_ART_ASSETS, ACTOR_TEXTURE_ASSETS, BODY_ART, WEAPON_ART, WALK_ART, WALK_PERIOD, bodyForActor, sampleWalkCycle, selectActorPose } from '../test-build/actor-assets.js';
+import { ACTOR_ART_ASSETS, ACTOR_TEXTURE_ASSETS, BODY_ART, WEAPON_ART, WALK_ART, advanceLocomotion, bodyForActor, locomotionProfile, sampleWalkCycle, sampleWalkLeg, selectActorPose } from '../test-build/actor-assets.js';
 import { pwaOptions } from '../pwa.config.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..'), publicRoot = join(root, 'public');
@@ -94,12 +94,15 @@ test('painted actor assets match byte provenance, atlas bounds and the offline s
     assert.ok(walk.torsoBottom < idle.rect.y + idle.rect.height && walk.torsoBottom > idle.rect.y);
     for (const legId of ['near', 'far']) {
       const leg = walk[legId], label = id + '/walk-' + legId;
-      rectInside(leg.rect, png, label + ' original crop');
-      pointInside(leg.hip, leg.rect, label + ' hip'); pointInside(leg.sole, leg.rect, label + ' sole');
-      assert.ok(leg.rect.y < walk.torsoBottom && leg.hip.y < walk.torsoBottom, 'Tunic must cover the moving crop seam: ' + label);
+      rectInside(leg.upper, png, label + ' upper crop'); rectInside(leg.lower, png, label + ' lower crop');
+      pointInside(leg.hip, idle.rect, label + ' hidden hip');
+      pointInside(leg.knee, leg.upper, label + ' upper knee'); pointInside(leg.knee, leg.lower, label + ' lower knee');
+      pointInside(leg.sole, leg.lower, label + ' sole');
+      assert.ok(leg.upper.y < walk.torsoBottom && leg.hip.y < leg.upper.y, 'Tunic must cover the hidden hip and upper crop seam: ' + label);
+      assert.ok(leg.upper.y + leg.upper.height > leg.lower.y, 'Knee crops need overlap: ' + label);
       assert.ok(leg.sole.y > walk.torsoBottom, 'The independently moving sole must extend below the torso: ' + label);
     }
-    assert.ok(walk.near.rect.x + walk.near.rect.width <= walk.far.rect.x, 'Separate leg crops must not duplicate the other leg');
+    for (const part of ['upper', 'lower']) assert.ok(walk.near[part].x + walk.near[part].width <= walk.far[part].x, 'Separate leg crops must not duplicate the other leg');
   }
   assert.deepEqual(Object.keys(WEAPON_ART).sort(), ['blade', 'staff']);
   for (const [id, weapon] of Object.entries(WEAPON_ART)) {
@@ -111,27 +114,62 @@ test('painted actor assets match byte provenance, atlas bounds and the offline s
   }
 });
 
-test('walking plants alternating feet continuously on the simulation clock', () => {
-  for (const rate of [30, 60]) {
-    const contacts = { near: 0, far: 0 }, before = { near: false, far: false };
-    for (let tick = 0; tick <= Math.ceil(WALK_PERIOD * rate * 3); tick++) {
-      const time = tick / rate, cycle = sampleWalkCycle(time);
-      assert.ok(cycle.near.planted || cycle.far.planted, 'A walk cannot put both feet into flight');
-      assert.ok(cycle.blend >= 0 && cycle.blend <= 1);
+test('bounded gait alternates contact phases without a large boot swing', () => {
+  for (const speed of [96, 160, 262.5]) {
+    const profile = locomotionProfile(speed), contacts = { near: 0, far: 0 }, before = { near: false, far: false };
+    for (let tick = 0; tick <= 360; tick++) {
+      const phase = tick / 120, cycle = sampleWalkCycle(phase, profile.stance, 2 + profile.run);
+      if (profile.run <= .5) assert.ok(cycle.near.planted || cycle.far.planted, 'Slow walking needs overlapping apparent contacts');
       for (const id of ['near', 'far']) {
         const step = cycle[id];
-        assert.ok(step.travel >= -1 && step.travel <= 1 && step.lift >= 0 && step.lift <= 4.2 + 1e-9);
-        if (step.planted) assert.equal(step.lift, 0, 'Planted foot must stay on ground');
+        assert.ok(step.travel >= -1 && step.travel <= 1 && step.lift >= 0 && step.lift <= 3 + 1e-9);
+        if (step.planted) assert.equal(step.lift, 0);
         if (step.planted && !before[id]) contacts[id]++;
         before[id] = step.planted;
-        const repeated = sampleWalkCycle(time + WALK_PERIOD)[id];
-        assert.ok(Math.abs(repeated.travel - step.travel) < 1e-9 && Math.abs(repeated.lift - step.lift) < 1e-9, 'No discontinuity at cycle wrap');
+        const repeated = sampleWalkCycle(phase + 1, profile.stance, 2 + profile.run)[id];
+        assert.ok(Math.abs(repeated.travel - step.travel) < 1e-9 && Math.abs(repeated.lift - step.lift) < 1e-9);
+        for (const angle of [0, Math.PI / 4, Math.PI / 2, Math.PI * .75, Math.PI]) {
+          const pose = sampleWalkLeg(step, profile.run, { x: Math.cos(angle), y: Math.sin(angle) }, 1);
+          // Includes the maximum coherent torso lean applied in the renderer.
+          assert.ok(Math.abs(pose.upperRotation) + .024 <= 12 * Math.PI / 180);
+          assert.ok(Math.abs(pose.lowerRotation) + .024 <= 16 * Math.PI / 180);
+          assert.ok(Math.abs(pose.hipOffset.x) <= 1.5 + 1e-9 && Math.abs(pose.hipOffset.y) <= 6 + 1e-9);
+          const stopped = sampleWalkLeg(step, profile.run, { x: 1, y: 0 }, 0);
+          assert.ok(Math.abs(stopped.upperRotation) + Math.abs(stopped.lowerRotation) + Math.hypot(stopped.hipOffset.x, stopped.hipOffset.y) + stopped.lift === 0, 'Stopped parts must return exactly to authored alignment');
+        }
       }
-      const opposite = sampleWalkCycle(time + WALK_PERIOD / 2);
-      assert.ok(Math.abs(opposite.near.travel - cycle.far.travel) < 1e-9 && Math.abs(opposite.near.lift - cycle.far.lift) < 1e-9, 'Second half-cycle must move the other leg');
+      const opposite = sampleWalkCycle(phase + .5, profile.stance, 2 + profile.run);
+      assert.ok(Math.abs(opposite.near.travel - cycle.far.travel) < 1e-9 && Math.abs(opposite.near.lift - cycle.far.lift) < 1e-9);
     }
-    assert.ok(contacts.near >= 3 && contacts.far >= 3, 'Both feet need repeated actual support phases');
+    assert.ok(contacts.near >= 3 && contacts.far >= 3);
   }
+});
+
+test('actual distance drives cadence while pause, obstruction and teleport cannot add steps', () => {
+  const travel = (rate, speed) => {
+    let motion = advanceLocomotion(null, { x: 0, y: 0 }, 0, false);
+    for (let tick = 1; tick <= rate * 2; tick++) motion = advanceLocomotion(motion, { x: tick / rate * speed, y: 0 }, tick / rate, true);
+    return motion;
+  };
+  for (const speed of [24, 96, 240, 262.5, 292.5]) {
+    const a = travel(30, speed), b = travel(60, speed);
+    assert.ok(Math.abs(a.distance - speed * 2) < 1e-8 && Math.abs(a.distance - b.distance) < 1e-8);
+    assert.ok(Math.abs(a.phase - b.phase) < 1e-9, 'Presentation rate changed the gait');
+    assert.equal(a.blend, 1); assert.equal(b.blend, 1);
+  }
+  const slow = locomotionProfile(96), fast = locomotionProfile(262.5);
+  assert.ok(Math.abs(96 / slow.strideWorld - 1) < 1e-9);
+  for (const speed of [240, 262.5, 292.5]) assert.ok(Math.abs(speed / locomotionProfile(speed).strideWorld - 1.6) < 1e-9);
+  assert.ok(slow.stance >= .5 && fast.stance < .5);
+  let motion = travel(60, 96), phase = motion.phase, travelled = motion.distance;
+  const paused = advanceLocomotion(motion, motion.point, motion.time, true);
+  assert.equal(paused.phase, phase); assert.equal(paused.blend, motion.blend);
+  for (let tick = 1; tick <= 12; tick++) motion = advanceLocomotion(motion, motion.point, 2 + tick / 60, true);
+  assert.equal(motion.phase, phase); assert.equal(motion.distance, travelled);
+  assert.equal(motion.walking, false); assert.equal(motion.blend, 0, 'A held stick blocked by collision must settle');
+  const reset = advanceLocomotion(motion, { x: 900, y: 700 }, motion.time + 1 / 60, true);
+  assert.equal(reset.reset, true); assert.equal(reset.distance, 0); assert.equal(reset.blend, 0);
+  assert.equal(advanceLocomotion(motion, motion.point, 0, false).reset, true, 'A new simulation clock resets visual history');
 });
 
 test('pose selection covers actual combat timing without mutating simulation input', () => {

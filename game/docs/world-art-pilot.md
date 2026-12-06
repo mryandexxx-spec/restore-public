@@ -31,7 +31,7 @@ The asset contract checks PNG structure, dimensions, transparency capability, ha
 
 Renderer art diagnostics are read-only: mode, loaded/missing module IDs, committed bridge/workshop appearance and camera coordinates. No debug control changes progress or creates a victory.
 
-Browser evidence is separate from owner visual review and physical iPhone acceptance. Orientation remains a review variable; this pilot does not select a permanent orientation. Full camera/HUD composition, animation refinement, audio and the remaining revised interface are separate work.
+Browser evidence is separate from owner visual review and physical iPhone acceptance. Landscape and portrait are both supported at this stage. Actual camera/HUD composition and animation remain visual acceptance questions; audio and the remaining revised interface are separate work.
 
 ## Woodland composition and ground light
 
@@ -39,7 +39,7 @@ The world and arenas use uneven groups of full-size painted pines. Taller trees 
 
 The smithy variants use the same 320-pixel full-image width and original ground anchor; the bridge keeps its qualified deck width and anchor. Tree occlusion fading follows actual hero feet, and arena fading includes live enemies. The original geometry, collisions and interaction points remain authoritative.
 
-`scenery-light.ts` paints static soft contact and directional ground shadows into one owned Graphics layer per scene. All casts share a screen-right/down direction. They are restrained shape approximations, not physically projected silhouettes, and need no extra textures, blur targets or lighting simulation. Actor ground shade is created once outside the mirrored body/weapon container, so facing cannot reverse the light. Layers are destroyed through the existing scene owners.
+`scenery-light.ts` reuses original sprite alpha for directional casts, with soft contact Graphics at the ground. All casts share a screen-right/down direction. The 2D affine projection needs no extra source texture, blur target or lighting simulation. Actor ground shade is created outside the mirrored body/weapon container, so facing cannot reverse the light. Layers are destroyed through the existing scene owners.
 
 Grass keeps its original atlas, pivots, placements and count limits. Muted tints reduce isolated gold highlights. Root beds are based on accepted plant clusters and reuse the placement exclusion predicate with conservative circular footprints, preserving routes, bridge approaches, courtyard, spawns and the quiet arena floor. The broader ground palette and softer trail shoulders are shared by world and arena.
 
@@ -58,3 +58,14 @@ The pilot now treats the playable clearing as part of a larger forest floor. The
 Ground shadows reuse each original image alpha with a fixed screen-right/down ground projection, matching the painted upper-left light. A factored affine transform keeps the ground pivot in place; low bridge decks keep their footprint. Small contact shading remains at roots and stone bases. This is lightweight 2D ground projection, not dynamic/self-shadowed3D light, and no performance improvement is claimed without device measurement.
 
 The existing journey retains matched bridge/workshop states in both layouts and adds real joystick contact with the north-west boundary followed by landscape/portrait captures. Actor attachment screenshots are bounded crops; complete scene captures remain for composition review. Original12PNG bytes, collision, saves, restoration authority, dependencies and workflows are unchanged.
+
+
+## Forest depth, framing and exploration
+
+`buildLandscapeDepth()` adds static, deterministic exterior groves from the same pine texture: detailed middle trees with root contacts and simpler muted distant silhouettes. Atmospheric separation is encoded in the scenery colors, without a fog overlay on the playable floor. Detailed trees retain their painted light; only flat silhouettes may be flipped. Complete upright tree image quads stay outside the playable rectangle and the arena river. The placement envelope covers the current portrait and landscape corner views; it is a bounded scene treatment, not an infinite-world streamer. Approximately320 additional tree images reuse one existing texture. That count still adds rendering work and is not a mobile performance qualification.
+
+The pilot retains its accepted actor scale. World focus moves inward near map limits; a responsive inset constrains the actual interpolated camera and resize result to keep the hero in the reviewable play frame. Arena focus includes the nearest living threat, addressing the previously cropped portrait entry. Collision geometry remains independent. These insets are checked against actual captures; they do not prove every future HUD or device configuration.
+
+Free-world locomotion is1.5 times the hero's existing combat speed in both presentation modes. Analogue magnitude and relative hero speeds are preserved. Arena movement, dodge, enemy pursuit and combat timings keep their authored values. Faster exploration uses the same authoritative movement adapter and save/checkpoint path.
+
+The existing mobile journey measures actual full/.4-stick displacement over fixed simulation ticks, walks the real northwest and southeast limits in both layouts, and traverses both original river bypasses while the bridge is closed. It keeps matching restoration views and records initial hero/threat framing. Full-scene art evidence uses high-quality JPEG to leave the existing bounded artifact room for two short continuous motion videos; source PNGs remain exact and unchanged. Actual images/video and physical owner feedback determine visual acceptance.

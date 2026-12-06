@@ -43,19 +43,19 @@ export const actorFiles = [
   }
 ] as const;
 
-// Reuse the two separate lower legs in each idle cell. The torso overlaps the
-// upper crop edge under the tunic, so moving a leg does not expose a hard seam.
-// These are sampling rectangles in the original PNG, not rewritten pixels.
+// Original idle pixels, sampled as overlapping thighs and boots. The hidden hip
+// pivots sit beneath the tunic, above the visible crops. Knees articulate without
+// stretching either segment; these rectangles never rewrite the source PNG.
 export const walkDefinitions = {
   guardian: {
-    torsoBottom: 302,
-    near: { rect: { x: 124, y: 286, width: 90, height: 118 }, hip: { x: 173, y: 292 }, sole: { x: 151, y: 399 } },
-    far: { rect: { x: 218, y: 286, width: 88, height: 108 }, hip: { x: 246, y: 292 }, sole: { x: 270, y: 378 } }
+    torsoBottom: 308,
+    near: { upper: { x: 124, y: 286, width: 90, height: 52 }, lower: { x: 124, y: 316, width: 90, height: 88 }, hip: { x: 173, y: 245 }, knee: { x: 160, y: 326 }, sole: { x: 151, y: 399 } },
+    far: { upper: { x: 218, y: 286, width: 88, height: 48 }, lower: { x: 218, y: 310, width: 88, height: 84 }, hip: { x: 245, y: 245 }, knee: { x: 249, y: 320 }, sole: { x: 270, y: 378 } }
   },
   'guardian-variant': {
-    torsoBottom: 306,
-    near: { rect: { x: 122, y: 292, width: 92, height: 114 }, hip: { x: 173, y: 297 }, sole: { x: 151, y: 401 } },
-    far: { rect: { x: 218, y: 292, width: 88, height: 102 }, hip: { x: 247, y: 297 }, sole: { x: 271, y: 381 } }
+    torsoBottom: 312,
+    near: { upper: { x: 122, y: 292, width: 92, height: 48 }, lower: { x: 122, y: 317, width: 92, height: 89 }, hip: { x: 173, y: 248 }, knee: { x: 160, y: 327 }, sole: { x: 151, y: 401 } },
+    far: { upper: { x: 218, y: 292, width: 88, height: 44 }, lower: { x: 218, y: 311, width: 88, height: 83 }, hip: { x: 247, y: 248 }, knee: { x: 250, y: 321 }, sole: { x: 271, y: 381 } }
   }
 } as const;
 

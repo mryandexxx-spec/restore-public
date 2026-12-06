@@ -12,14 +12,15 @@ export function assertActorAttachment(view) {
   assert.equal(view.bodyTexture, body.texture);
   assert.ok(body.frames[view.pose], 'Rendered pose has no authored frame: ' + view.pose);
   assert.ok(body.frames[view.sourcePose], 'Actual body source pose is missing');
-  const walking = (view.pose === 'walk-a' || view.pose === 'walk-b') && !!WALK_ART[view.bodyId];
-  assert.equal(view.sourcePose, walking ? 'idle' : view.pose, 'Walking must preserve its authored torso and hand');
-  assert.equal(view.bodyFrame, walking ? 'walk-torso' : view.pose, 'Actual registered body frame differs from selected pose');
+  const rigged = view.gait !== null;
+  if (rigged) assert.ok(WALK_ART[view.bodyId], 'A body without measured leg cuts used the human rig');
+  assert.equal(view.sourcePose, rigged ? 'idle' : view.pose, 'Walking and settling must preserve the authored torso and hand');
+  assert.equal(view.bodyFrame, rigged ? 'walk-torso' : view.pose, 'Actual registered body frame differs from selected pose');
   assert.equal(typeof view.mirrored, 'boolean'); assert.equal(typeof view.weaponFront, 'boolean');
   assert.equal(typeof view.trimmed, 'boolean'); assert.equal(typeof view.weaponVisible, 'boolean');
-  finitePoint(view.worldFoot, 'foot'); finitePoint(view.rootPoint, 'actor root');
+  finitePoint(view.worldFoot, 'body calibration anchor'); finitePoint(view.rootPoint, 'actor root');
   const footError = distance(view.worldFoot, view.rootPoint);
-  assert.ok(footError <= 0.25, 'Trim or mirror displaced the grounded foot: ' + JSON.stringify({ actor: view.actorId, pose: view.pose, footError }));
+  assert.ok(footError <= (rigged ? 2 : .25), 'Body calibration anchor exceeds its authored/weight-shift bound: ' + JSON.stringify({ actor: view.actorId, pose: view.pose, footError }));
   const weapon = WEAPON_ART[view.weaponId];
   assert.ok(weapon, 'Unknown independent weapon: ' + view.weaponId);
   assert.equal(view.weaponTexture, weapon.texture); assert.equal(view.weaponFrame, weapon.frame);
@@ -35,22 +36,41 @@ export function assertActorAttachment(view) {
     } else assert.ok(view.order.weapon < view.order.body, 'Rear weapon is in front of the body');
   }
   if (view.pose === 'defeated') assert.equal(view.weaponVisible, false, 'Defeated actor retains a floating active weapon');
-  if (walking) {
+  if (rigged) {
     assert.ok(view.gait && Number.isFinite(view.gait.phase) && view.gait.phase >= 0 && view.gait.phase < 1, 'Rendered walk cycle missing');
+    assert.equal(view.gait.contactMode, 'relative'); assert.equal(view.gait.worldPinned, false, 'Bounded source art must not claim world-locked support');
+    assert.ok(view.gait.blend >= 0 && view.gait.blend <= 1);
+    assert.ok(Number.isFinite(view.gait.speed) && view.gait.speed >= 0);
+    assert.ok(Number.isFinite(view.gait.distance) && view.gait.distance >= 0);
+    assert.ok(Number.isFinite(view.gait.strideWorld) && view.gait.strideWorld > 0);
+    assert.ok(view.gait.stance >= .44 - 1e-9 && view.gait.stance <= .52 + 1e-9);
     assert.equal(view.gait.legs.length, 2);
     assert.deepEqual(view.gait.legs.map(leg => leg.id).sort(), ['far', 'near']);
-    assert.ok(view.gait.legs.some(leg => leg.planted), 'Rendered walk has no supporting foot');
+    if (view.gait.moving && view.gait.blend === 1 && view.gait.style === 'walk') assert.ok(view.gait.legs.some(leg => leg.planted), 'Slow walk lost both apparent contact phases');
     for (const leg of view.gait.legs) {
-      assert.equal(leg.visible, true); assert.equal(leg.frame, 'walk-' + leg.id);
-      finitePoint(leg.worldHip, 'leg hip'); finitePoint(leg.worldSole, 'leg sole'); finitePoint(leg.groundPoint, 'leg ground contact');
+      assert.equal(leg.visible, true); assert.equal(leg.upperFrame, 'walk-' + leg.id + '-upper'); assert.equal(leg.lowerFrame, 'walk-' + leg.id + '-lower');
+      for (const key of ['worldHip', 'worldUpperKnee', 'worldKnee', 'worldSole', 'groundPoint', 'upperScale', 'lowerScale']) finitePoint(leg[key], key);
+      const art = WALK_ART[view.bodyId][leg.id];
+      const upperLength = distance(art.hip, art.knee) * body.scale, lowerLength = distance(art.knee, art.sole) * body.scale;
+      assert.ok(Math.abs(distance(leg.worldHip, leg.worldUpperKnee) - upperLength) <= .025, 'Actual upper segment changed length');
+      assert.ok(Math.abs(distance(leg.worldKnee, leg.worldSole) - lowerLength) <= .025, 'Actual lower segment changed length');
+      assert.ok(distance(leg.worldUpperKnee, leg.worldKnee) <= .025, 'Upper and lower image joints separated');
+      for (const scale of [leg.upperScale, leg.lowerScale]) assert.ok(Math.abs(scale.x - body.scale) < 1e-9 && Math.abs(scale.y - body.scale) < 1e-9, 'A leg image stretches or changes boot width');
+      assert.ok(Number.isFinite(leg.upperRotation) && Math.abs(leg.upperRotation) <= 12 * Math.PI / 180 + 1e-9, 'Upper part exceeds its small authored-angle delta');
+      assert.ok(Number.isFinite(leg.lowerRotation) && Math.abs(leg.lowerRotation) <= 16 * Math.PI / 180 + 1e-9, 'Boot exceeds its small authored-angle delta');
+      assert.ok(Number.isFinite(leg.lift) && leg.lift >= 0 && leg.lift <= 3 + 1e-9);
+      assert.ok(Number.isInteger(leg.supportId) && leg.supportId >= 0);
       const target = { x: leg.groundPoint.x, y: leg.groundPoint.y - leg.lift };
-      assert.ok(distance(leg.worldSole, target) <= .25, 'Actual leg image misses its planted/lifted sole target: ' + JSON.stringify({ actor: view.actorId, leg: leg.id, error: distance(leg.worldSole, target) }));
-      if (leg.planted) assert.ok(distance(leg.worldSole, leg.groundPoint) <= .25, 'A supporting sole is visibly above the ground');
+      assert.ok(distance(leg.worldSole, target) <= .025, 'Foot-contact shadow differs from the actual image endpoint');
+      if (leg.planted) {
+        assert.equal(leg.lift, 0); assert.ok(leg.supportId > 0); assert.equal(view.gait.moving, true);
+        assert.ok(leg.phase < view.gait.stance, 'Apparent contact is outside its phase interval');
+      }
     }
     const [a, b] = view.gait.legs;
     const phaseDistance = ((a.phase - b.phase) % 1 + 1) % 1;
     assert.ok(Math.abs(phaseDistance - .5) < 1e-9, 'Legs are not alternating');
-  } else assert.equal(view.gait, null, 'Nonwalking actor retained split gait imagery');
+  } else assert.equal(view.gait, null, 'Authored actor retained split gait diagnostics');
   return { gripError, footError };
 }
 
