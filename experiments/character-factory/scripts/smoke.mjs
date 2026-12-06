@@ -21,7 +21,7 @@ try{
    for(const [clip,event] of [['idle',null],['walk',null],['sword','contact'],['bow','release'],['cast','cast']]){
     await page.click('[data-clip="'+clip+'"]');await page.waitForTimeout(clip==='cast'?1160:clip==='bow'?1060:550);
     const state=await page.evaluate(()=>window.__factory);assert.equal(state.clip,clip);assert.equal(state.outfit,outfit);if(event)assert.equal(state.event,event);
-    await page.screenshot({path:path.join(root,'evidence',`${viewport.width}-${outfit}-${clip}.png`)});
+    await page.screenshot({path:path.join(root,'evidence',`${viewport.width}-${outfit}-${clip}.png`)});if(outfit==='teal'&&clip==='bow'){await page.click('#ground');await page.screenshot({path:path.join(root,'evidence',`${viewport.width}-accepted-ground.png`)});await page.click('#ground');}
    }
   }
   await page.click('#pause');const t=await page.evaluate(()=>window.__factory.time);await page.waitForTimeout(150);assert.equal(await page.evaluate(()=>window.__factory.time),t);

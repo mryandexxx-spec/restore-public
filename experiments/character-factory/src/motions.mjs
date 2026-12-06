@@ -43,7 +43,7 @@ export function authorMotions({doc,ids,slots}){
    visible(anim,'staff',true);setKey(anim.slotTimelineMut(slots.hand_far).attachment,0,'hand_far','stepped');
    // Staff held by near hand; far hand opens forward and releases the spell.
    const far=doc.slots[slots.hand_far];far.attachments.push({...structuredClone(doc.slots[slots.hand_near].attachments[1]),name:'hand_open'});
-   for(const [t,n,f,lean,staffAngle] of [[0,[20,215],[40,211],0,0],[.35,[8,254],[48,270],4,-12],[.75,[8,268],[72,304],7,-18],[1.1,[25,270],[84,300],-5,-7],[1.25,[20,250],[78,282],-3,-3],[1.8,[20,215],[40,211],0,0]]){hand(anim,t,n,f);key(anim,'chest','rotate',t,lean);key(anim,'weapon_staff','rotate',t,staffAngle);}
+   for(const [t,n,f,lean,staffAngle] of [[0,[4,215],[40,211],0,22],[.35,[-8,254],[48,270],4,27],[.75,[-8,268],[72,304],7,30],[1.1,[4,270],[84,300],-5,24],[1.25,[0,250],[78,282],-3,24],[1.8,[4,215],[40,211],0,22]]){hand(anim,t,n,f);key(anim,'chest','rotate',t,lean);key(anim,'weapon_staff','rotate',t,staffAngle);}
    setKey(anim.slotTimelineMut(slots.hand_far).attachment,.35,'hand_open','stepped');setKey(anim.slotTimelineMut(slots.hand_far).attachment,1.6,'hand_far','stepped');
   }
  }

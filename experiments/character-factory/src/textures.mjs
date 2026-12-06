@@ -20,6 +20,12 @@ export function extractTextures(bytes){
   if(maxx<0)throw Error('Empty original source cell: '+PARTS[cell]);
   const width=maxx-minx+1,height=maxy-miny+1,data=new Uint8ClampedArray(width*height*4);
   for(let y=0;y<height;y++)data.set(rgba.subarray(((miny+y)*w+minx)*4,((miny+y)*w+maxx+1)*4),y*width*4);
+  // The generated shirt still includes sleeves. Cut along the authored armhole seams
+  // in the measured opaque bounds; the separate weighted arms provide the sleeves.
+  if(cell===1||cell===14){
+   const seams=[[.30,0],[.65,0],[.92,.17],[.78,.27],[.79,.77],[.86,1],[.20,1],[.23,.77],[.25,.26],[.12,.15]];
+   for(let y=0;y<height;y++)for(let x=0;x<width;x++)if(!inside(x/width,y/height,seams))data[(y*width+x)*4+3]=0;
+  }
   textures.set(PARTS[cell],{width,height,data});
  }
  textures.set('thread',{width:1,height:1,data:Uint8ClampedArray.from([226,218,191,255])});

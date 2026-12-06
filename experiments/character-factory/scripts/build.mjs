@@ -32,6 +32,8 @@ if(decoded>32*1024*1024)throw Error('Fixture decoded atlas budget exceeded');
 await fs.writeFile(path.join(out,'animations.json'),JSON.stringify(all));
 await fs.copyFile(path.join(root,'src/viewer.html'),path.join(out,'index.html'));
 await fs.copyFile(path.join(root,'src/viewer.mjs'),path.join(out,'viewer.mjs'));
+// Reuse accepted original world pixels read-only, without touching game/.
+for(const name of ['landscape-kit.png','pine.png'])await fs.copyFile(path.join(root,'../../game/public/world',name),path.join(out,name));
 const manifest={schema:1,sourceSha:process.env.FACTORY_SOURCE_SHA??'UNBOUND',baseSha:process.env.FACTORY_BASE_SHA??'UNBOUND',engine:{repository:'jaisurya-dev-art/rigby2d',commit:'2e06806d29a09ccbd3b535f148b1dfce67410383',version:'0.6.2',renderer:'upstream SoftRenderer'},sourceImageHash:hash(source),files,decodedAtlasBytes:decoded,clips:Object.keys(CLIPS),outfits:['teal','ochre'],source:'Original generated 16-part master; no vendor art or animation',limits:{maxAtlas:2048,maxRawBatchFrames:64,maxRawBatchBytes:67108864},excluded:['game integration','other views','sustained device tests','commercial quality approval']};
 await fs.writeFile(path.join(out,'manifest.json'),JSON.stringify(manifest,null,2));
 const names=await fs.readdir(out);let size=0;for(const n of names)size+=(await fs.stat(path.join(out,n))).size;if(size>10*1024*1024)throw Error('Fixture output exceeds 10 MiB');
