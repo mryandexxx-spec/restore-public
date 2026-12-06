@@ -1,6 +1,7 @@
 import type Phaser from 'phaser';
 import type { Rect, Vec2 } from './content.js';
 import { project } from './assets.js';
+import { getWorldAsset } from './world-assets.js';
 
 export interface AtmosphereDiagnostics {
   active: boolean; textureCount: number; time: number; mode: 'world' | 'arena';
@@ -52,8 +53,13 @@ export function buildSceneAtmosphere(scene:Phaser.Scene,bounds:Rect,mode:'world'
   const motes=Array.from({length:count},(_,i)=>add('sunlit-air-'+i,-5900).setTint(0xffedb5).setDisplaySize(3+i%3,3+i%3));
   const hearth=forge?add('committed-hearth-spill',-5700).setTint(0xffba57).setDisplaySize(170,76):null;
   const hot=forge?add('committed-hearth-contact',-5699).setTint(0xffda8b).setDisplaySize(65,24):null;
-  const chimney=forge?project(forge.x,forge.y):null;
-  const smoke=chimney?Array.from({length:4},(_,i)=>add('committed-chimney-'+i,chimney.y+13).setTint(0xb7b4a1)):[];
+  const hearthPoint=forge?project(forge.x,forge.y):null;
+  const forgeAsset=getWorldAsset('forge-ready'),forgeSource=scene.textures.get(forgeAsset.key).getSourceImage();
+  const scale=forgeAsset.width/forgeSource.width;
+  // Measured mouth centre (870,95) in the unchanged 1254px source. Use its
+  // actual authored pivot and render width, not an estimated screen offset.
+  const chimney=hearthPoint?{x:hearthPoint.x+(870-forgeSource.width*forgeAsset.anchorX)*scale,y:hearthPoint.y+(95-forgeSource.height*forgeAsset.anchorY)*scale}:null;
+  const smoke=hearthPoint?Array.from({length:4},(_,i)=>add('committed-chimney-'+i,hearthPoint.y+13).setTint(0xb7b4a1)):[];
   const owner=scene.add.zone(0,0,1,1).setName('atmosphere-texture-owner');objects.push(owner);
   owner.once('destroy',()=>{if(scene.textures.exists(KEY))scene.textures.remove(KEY);});
   let time=0;
@@ -65,12 +71,12 @@ export function buildSceneAtmosphere(scene:Phaser.Scene,bounds:Rect,mode:'world'
       image.setPosition(base.x+Math.sin(phase)*22,base.y-18+Math.sin(phase*.67+i)*11)
         .setAlpha((mode==='arena'?.22:.4)*(.45+.55*Math.sin(phase*.8+i)**2));
     });
-    if(chimney&&hearth&&hot) {
-      hearth.setPosition(chimney.x+12,chimney.y+1).setAlpha(.2+.018*Math.sin(t*2.7));
-      hot.setPosition(chimney.x+12,chimney.y-1).setAlpha(.3+.025*Math.sin(t*2.7+.3));
+    if(chimney&&hearthPoint&&hearth&&hot) {
+      hearth.setPosition(hearthPoint.x+12,hearthPoint.y+1).setAlpha(.2+.018*Math.sin(t*2.7));
+      hot.setPosition(hearthPoint.x+12,hearthPoint.y-1).setAlpha(.3+.025*Math.sin(t*2.7+.3));
       smoke.forEach((image,i)=>{
         const age=(t*.105+i/4)%1;
-        image.setPosition(chimney.x+43+age*18+Math.sin(age*5+i)*3,chimney.y-147-age*55)
+        image.setPosition(chimney.x+age*18+Math.sin(age*5+i)*3,chimney.y-age*55)
           .setDisplaySize(15+age*23,10+age*19).setAlpha(Math.sin(age*Math.PI)*.17);
       });
     }
