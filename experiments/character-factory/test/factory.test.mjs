@@ -1,0 +1,14 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import fs from 'node:fs';
+import {extractTextures} from '../src/textures.mjs';
+import {createCharacter,compileOutfit} from '../src/character.mjs';
+import {authorMotions,CLIPS} from '../src/motions.mjs';
+import {exportClip,guardPixels,hash} from '../src/export.mjs';
+const textures=extractTextures(fs.readFileSync(new URL('../assets/guardian-parts.png',import.meta.url)));
+const character=createCharacter(textures);authorMotions(character);
+test('native original rig is valid, weighted, and contains all three combat families',()=>{assert.equal(character.doc.validate(),null);assert.ok(character.doc.slots.some(s=>s.attachments.some(a=>a.weights)));assert.deepEqual(character.doc.animations.map(a=>a.name),['idle','walk','sword','bow','cast']);});
+test('a different costume changes shape source and keeps all authored motion bytes',()=>{const a=compileOutfit(character.doc,'teal'),b=compileOutfit(character.doc,'ochre');assert.equal(JSON.stringify(a.animations),JSON.stringify(b.animations));assert.notEqual(a.slots[character.slots.torso].attachments[0].image,b.slots[character.slots.torso].attachments[0].image);assert.throws(()=>compileOutfit(a,'unknown'),/Unsupported/);});
+test('sword, bow and cast events survive export once, loop and one-shot endpoints differ',()=>{for(const name of ['sword','bow','cast']){const {metadata,output}=exportClip(character.doc,textures,name,character.ids);assert.equal(metadata.events.length,1);const e=metadata.events[0];assert.ok(Math.abs(e.time-e.sampleTime)<=.5/metadata.fps+1e-8);assert.equal(metadata.sockets.at(-1).time,CLIPS[name].duration);assert.equal(output.gpu,false);}const {metadata}=exportClip(character.doc,textures,'walk',character.ids);assert.equal(metadata.frameCount,20);assert.equal(metadata.sockets.at(-1).time,.95);});
+test('frozen CPU source renders identical pixels and metadata on a second release build',()=>{const a=exportClip(character.doc,textures,'bow',character.ids),b=exportClip(character.doc,textures,'bow',character.ids);assert.equal(JSON.stringify(a.metadata),JSON.stringify(b.metadata));const pixelHashes=x=>x.output.files.filter(f=>f.png).map(f=>hash(f.png.rgba));assert.deepEqual(pixelHashes(a),pixelHashes(b));});
+test('oversized or unbounded jobs fail before rendering',()=>{assert.throws(()=>guardPixels(1000,1000,65),/budget/);assert.throws(()=>guardPixels(10000,10000,1),/budget/);assert.throws(()=>guardPixels(NaN,1,1),/budget/);});
