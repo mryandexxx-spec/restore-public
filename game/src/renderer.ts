@@ -4,6 +4,10 @@ import { getDefinition } from './content.js';
 import { BODY_ATLAS, BODY_SCALE, BODY_HANDS, BODY_FOOT_Y, BODY_FRAME_HEIGHT, ISO_X, ISO_Y, preloadActors, project, screenToWorldInput, bodyFrame } from './assets.js';
 import { WORLD_ASSETS, preloadWorldAssets, worldAssetsReady } from './world-assets.js';
 import { buildWorldArt, type WorldArtLayer } from './world-art.js';
+import { buildArenaArt, type ArenaArtLayer } from './arena-art.js';
+import { drawCombatArt } from './combat-art.js';
+import { ACTOR_TEXTURE_ASSETS, preloadActorArt, registerActorFrames, actorArtReady } from './actor-assets.js';
+import { PaintedActor, type PaintedActorDiagnostics } from './painted-actor.js';
 export { screenToWorldInput } from './assets.js';
 
 export interface RendererOptions {
@@ -18,6 +22,8 @@ export interface ArtDiagnostics {
   mode: 'pilot' | 'baseline'; ready: boolean; loaded: string[]; missing: string[];
   bridge: 'ruined' | 'restored' | null; workshop: 'ruined' | 'restored' | null;
   camera: { scrollX: number; scrollY: number; zoom: number };
+  arena: string | null;
+  actors: { ready: boolean; loaded: string[]; missing: string[]; views: PaintedActorDiagnostics[]; observed: PaintedActorDiagnostics[] };
 }
 type Location = 'world' | 'arena';
 type ActorView = { container: Phaser.GameObjects.Container; body: Phaser.GameObjects.Image; weapon: Phaser.GameObjects.Image; health: Phaser.GameObjects.Graphics };
@@ -33,6 +39,8 @@ function polygon(g: Phaser.GameObjects.Graphics, points: Vec2[], color: number, 
 export function createRenderer(host: HTMLElement, options: RendererOptions): RendererHandle {
   // Reversible visual review; both URLs use the same commands and durable progress.
   const artPilot = new URLSearchParams(window.location.search).get('art') === 'pilot';
+  // Bounded observations of genuine rendered poses; never commands or state seeding.
+  const observedActors = new Map<string, PaintedActorDiagnostics>();
   let game: Phaser.Game, active: PlayScene | null = null, ready = false, destroyed = false, contextLost = false;
   let fpsLimit = options.fps, physicsSteps = 0, renderFrames = 0;
   let canvas: HTMLCanvasElement | null = null;
@@ -41,16 +49,18 @@ export function createRenderer(host: HTMLElement, options: RendererOptions): Ren
     constructor() { super('game-boot'); }
     preload(): void {
       preloadActors(this);
-      if (artPilot) preloadWorldAssets(this, import.meta.env.BASE_URL);
+      if (artPilot) { preloadWorldAssets(this, import.meta.env.BASE_URL); preloadActorArt(this, import.meta.env.BASE_URL); }
       this.load.on(Phaser.Loader.Events.FILE_LOAD_ERROR, () => fail(new Error('Не удалось загрузить игровые изображения.')));
     }
     create(): void {
-      if (!this.textures.exists(BODY_ATLAS) || (artPilot && !worldAssetsReady(this))) { fail(new Error('Игровые изображения ещё не готовы.')); return; }
+      if (!this.textures.exists(BODY_ATLAS) || (artPilot && (!worldAssetsReady(this) || !actorArtReady(this)))) { fail(new Error('Игровые изображения ещё не готовы.')); return; }
+      if (artPilot) { try { registerActorFrames(this); } catch (error) { fail(error); return; } }
       this.scene.start('game-' + locationFor(options.getState()));
     }
   }
   class PlayScene extends Phaser.Scene {
     private views = new Map<string, ActorView>();
+    private paintedViews = new Map<string, PaintedActor>();
     private bodies = new Map<string, Phaser.Physics.Arcade.Body>();
     private wallBodies: Phaser.Physics.Arcade.StaticBody[] = [];
     private wallsSignature = '';
@@ -59,20 +69,21 @@ export function createRenderer(host: HTMLElement, options: RendererOptions): Ren
     private ground!: Phaser.GameObjects.Graphics;
     private effects!: Phaser.GameObjects.Graphics;
     private worldArt: WorldArtLayer | null = null;
+    private arenaArt: ArenaArtLayer | null = null;
     private focus: Vec2 | null = null;
     private resizing = () => this.fitCamera();
     constructor(readonly location: Location) { super('game-' + location); }
     create(): void {
-      active = this; this.views.clear(); this.bodies.clear(); this.wallBodies = [];
-      this.wallsSignature = this.layoutSignature = ''; this.scenery = []; this.focus = null; this.worldArt = null;
+      active = this; this.views.clear(); this.paintedViews.clear(); this.bodies.clear(); this.wallBodies = [];
+      this.wallsSignature = this.layoutSignature = ''; this.scenery = []; this.focus = null; this.worldArt = null; this.arenaArt = null;
       this.physics.disableUpdate(); this.physics.world.setFPS(60);
       this.ground = this.add.graphics().setDepth(-10000);
       this.effects = this.add.graphics().setDepth(10000);
-      this.cameras.main.setBackgroundColor(this.location === 'world' ? (artPilot ? '#162d2c' : '#1a3832') : '#1c3038');
+      this.cameras.main.setBackgroundColor(artPilot ? '#162d2c' : this.location === 'world' ? '#1a3832' : '#1c3038');
       this.scale.on(Phaser.Scale.Events.RESIZE, this.resizing);
       this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
         this.scale.off(Phaser.Scale.Events.RESIZE, this.resizing);
-        this.views.clear(); this.bodies.clear(); this.wallBodies = []; this.scenery = []; this.worldArt = null; if (active === this) active = null;
+        this.views.clear(); this.paintedViews.clear(); this.bodies.clear(); this.wallBodies = []; this.scenery = []; this.worldArt = null; this.arenaArt = null; if (active === this) active = null;
       });
       this.rebuild(options.getState()); this.fitCamera(); this.drawActors(options.getState(), 0);
       if (!ready) { ready = true; queueMicrotask(() => { if (!destroyed) options.onReady(); }); }
@@ -142,10 +153,16 @@ export function createRenderer(host: HTMLElement, options: RendererOptions): Ren
     private rebuild(s: GameState): void {
       const zone = getZone(s), signature = JSON.stringify([this.location, s.regionId, s.encounterId, s.progress.restoredIds, zone]);
       if (signature === this.layoutSignature) return;
-      this.layoutSignature = signature; this.scenery.forEach(object => object.destroy()); this.scenery = []; this.worldArt = null; this.ground.clear();
+      this.layoutSignature = signature; this.scenery.forEach(object => object.destroy()); this.scenery = []; this.worldArt = null; this.arenaArt = null; this.ground.clear();
       if (this.location === 'world' && artPilot) {
         this.worldArt = buildWorldArt(this, this.ground, s);
         this.scenery = this.worldArt.objects;
+        this.fitCamera();
+        return;
+      }
+      if (this.location === 'arena' && artPilot) {
+        this.arenaArt = buildArenaArt(this, this.ground, s);
+        this.scenery = this.arenaArt.objects;
         this.fitCamera();
         return;
       }
@@ -181,6 +198,15 @@ export function createRenderer(host: HTMLElement, options: RendererOptions): Ren
       this.fitCamera();
     }
     private actor(actor: Actor, s: GameState, player: boolean): void {
+      if (artPilot) {
+        let painted = this.paintedViews.get(actor.id);
+        if (!painted) { painted = new PaintedActor(this); this.paintedViews.set(actor.id, painted); }
+        painted.update(actor, s, player);
+        const sample = painted.diagnostics();
+        const key = [sample.actorId, sample.bodyId, sample.pose, sample.weaponId, sample.mirrored, sample.weaponFront].join(':');
+        if (!observedActors.has(key) && observedActors.size < 128) observedActors.set(key, sample);
+        return;
+      }
       let view = this.views.get(actor.id);
       const scale = player ? BODY_SCALE : BODY_SCALE * 1.3;
       if (!view) {
@@ -204,11 +230,14 @@ export function createRenderer(host: HTMLElement, options: RendererOptions): Ren
     }
     private drawActors(s: GameState, delta: number): void {
       this.worldArt?.update(s);
+      this.arenaArt?.update(s);
       const actors:Actor[]=[s.player,...(this.location==='arena'?s.enemies:[])],ids=new Set(actors.map(a=>a.id));
       actors.forEach(a=>this.actor(a,s,a===s.player));
       for(const [id,view]of this.views)if(!ids.has(id)){view.container.destroy(true);view.health.destroy();this.views.delete(id);}
+      for(const [id,view]of this.paintedViews)if(!ids.has(id)){view.destroy();this.paintedViews.delete(id);}
       this.effects.clear();
-      for(const effect of s.effects){const p=project(effect.x,effect.y),alpha=Math.min(1,Math.max(0,effect.ttl/effect.maxTtl)),w=effect.radius*2*ISO_X*Math.SQRT2,h=effect.radius*2*ISO_Y*Math.SQRT2;
+      if (artPilot) drawCombatArt(this.effects, s);
+      else for(const effect of s.effects){const p=project(effect.x,effect.y),alpha=Math.min(1,Math.max(0,effect.ttl/effect.maxTtl)),w=effect.radius*2*ISO_X*Math.SQRT2,h=effect.radius*2*ISO_Y*Math.SQRT2;
         this.effects.fillStyle(effect.color,effect.kind==='telegraph'?.13+.2*(1-alpha):alpha*.18).fillEllipse(p.x,p.y,w,h).lineStyle(effect.kind==='slash'?5:2.5,effect.color,.85*alpha+.1).strokeEllipse(p.x,p.y,w,h);
       }
       const targetId=getView(s).targetId,target=s.enemies.find(e=>e.id===targetId&&e.hp>0);
@@ -223,8 +252,8 @@ export function createRenderer(host: HTMLElement, options: RendererOptions): Ren
       const rect=canvas.getBoundingClientRect(),at=this.cameras.main.getWorldPoint((clientX-rect.left)*this.scale.width/rect.width,(clientY-rect.top)*this.scale.height/rect.height);
       return options.getState().enemies.filter(e=>e.hp>0).sort((a,b)=>{const pa=project(a.x,a.y),pb=project(b.x,b.y);return Math.hypot(pa.x-at.x,pa.y-50-at.y)-Math.hypot(pb.x-at.x,pb.y-50-at.y);}).find(e=>{const p=project(e.x,e.y);return Math.hypot(p.x-at.x,p.y-50-at.y)<85;})?.id;
     }
-    counts(){return{actorViews:this.views.size,dynamicBodies:this.physics.world.bodies.size,staticBodies:this.physics.world.staticBodies.size,displayObjects:this.children.length,cameraZoom:this.cameras.main.zoom};}
-    artState(){return{bridge:this.worldArt?.bridge??null,workshop:this.worldArt?.workshop??null,camera:{scrollX:this.cameras.main.scrollX,scrollY:this.cameras.main.scrollY,zoom:this.cameras.main.zoom}};}
+    counts(){return{actorViews:this.views.size+this.paintedViews.size,dynamicBodies:this.physics.world.bodies.size,staticBodies:this.physics.world.staticBodies.size,displayObjects:this.children.length,cameraZoom:this.cameras.main.zoom};}
+    artState(){return{bridge:this.worldArt?.bridge??null,workshop:this.worldArt?.workshop??null,arena:this.arenaArt?.arenaId??null,actors:[...this.paintedViews.values()].map(view=>view.diagnostics()),camera:{scrollX:this.cameras.main.scrollX,scrollY:this.cameras.main.scrollY,zoom:this.cameras.main.zoom}};}
   }
   const pointer=(event:PointerEvent)=>{if(options.getState().phase==='arena'&&active){event.preventDefault();options.onTarget(active.targetAt(event.clientX,event.clientY));}};
   const lost=(event:Event)=>{event.preventDefault();contextLost=true;game.pause();options.onContextLost();};
@@ -239,9 +268,12 @@ export function createRenderer(host: HTMLElement, options: RendererOptions): Ren
       const counts=active?.counts(),scenery=active?.artState();
       const loaded=artPilot&&!destroyed?WORLD_ASSETS.filter(asset=>game.textures.exists(asset.key)).map(asset=>asset.id):[];
       const missing=artPilot?WORLD_ASSETS.filter(asset=>!loaded.includes(asset.id)).map(asset=>asset.id):[];
+      const actorsLoaded=artPilot&&!destroyed?ACTOR_TEXTURE_ASSETS.filter(asset=>game.textures.exists(asset.key)).map(asset=>asset.id):[];
+      const actorsMissing=artPilot?ACTOR_TEXTURE_ASSETS.filter(asset=>!actorsLoaded.includes(asset.id)).map(asset=>asset.id):[];
       return{ready,contextLost,fpsLimit,activeScene:active?.scene.key??'boot',canvasCount:host.querySelectorAll('canvas').length,actorViews:counts?.actorViews??0,dynamicBodies:counts?.dynamicBodies??0,staticBodies:counts?.staticBodies??0,physicsSteps,renderFrames,textureCount:destroyed?0:Object.keys(game.textures.list).length,cameraZoom:counts?.cameraZoom??0,displayObjects:counts?.displayObjects??0,
-        art:{mode:artPilot?'pilot':'baseline',ready:artPilot&&!destroyed&&missing.length===0,loaded,missing,bridge:scenery?.bridge??null,workshop:scenery?.workshop??null,camera:scenery?.camera??{scrollX:0,scrollY:0,zoom:0}}};
+        art:{mode:artPilot?'pilot':'baseline',ready:artPilot&&!destroyed&&missing.length===0&&actorsMissing.length===0,loaded,missing,bridge:scenery?.bridge??null,workshop:scenery?.workshop??null,arena:scenery?.arena??null,camera:scenery?.camera??{scrollX:0,scrollY:0,zoom:0},actors:{ready:artPilot&&!destroyed&&actorsMissing.length===0,loaded:actorsLoaded,missing:actorsMissing,views:scenery?.actors??[],observed:[...observedActors.values()]}}};
     }
   };
 }
+
 

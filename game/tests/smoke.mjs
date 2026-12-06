@@ -5,6 +5,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { webkit } from 'playwright';
 import { WORLD_ASSETS } from '../test-build/world-assets.js';
+import { assertActorArt, assertActorAttachment } from './actor-render-check.mjs';
 
 const packageRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const evidenceRoot = join(packageRoot, 'evidence');
@@ -31,6 +32,7 @@ const evidence = {
     scope: 'Baseline boot then one opt-in art pilot journey, a real replay, interrupted encounter recovery, and matched restoration views in two viewport layouts.',
     input: 'Movement uses native Playwright mouse input on the visible joystick; battle actions use keyboard and visible buttons. Aim cancellation dispatches explicitly labelled synthetic touch PointerEvents to the real controls.',
     stateAccess: 'Only read-only restoreGame.snapshot and DOM/platform inspection. No state seeding, direct core commands, artificial victory, or save modification.',
+    actorArt: 'Actual image transforms, trim anchors, independent weapon changes, joystick facing, and rendered pose samples. Numerical attachment checks do not prove that the authored hand pixels or animation look correct.',
     physical: 'Not a physical iPhone, multitouch, process-kill, eviction, sustained FPS, heat, battery, or product acceptance test.',
     offlineAndUpdates: 'Real service-worker control is required here; separate platform smoke owns offline launch and waiting-update behavior.'
   },
@@ -40,6 +42,8 @@ const evidence = {
 };
 let browser, context, page, lastSnapshot = null, currentStage = 'initialization';
 let navigationUntil = 0, heldMouse = false, closing = false;
+const actorSamples = new Map();
+let actorSnapshots = 0;
 const delay = ms => new Promise(resolveDelay => setTimeout(resolveDelay, ms));
 const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 const point = p => ({ x: p.x, y: p.y });
@@ -64,6 +68,13 @@ async function snapshot() {
   lastSnapshot = value;
   assert.equal(value.error, null, 'Application reported an error: ' + JSON.stringify(value.error));
   if (value.renderer) assert.equal(value.renderer.contextLost, false, 'WebGL context was lost');
+  if (value.ready && value.renderer?.art?.mode === 'pilot') {
+    const art = assertActorArt(value); actorSnapshots++;
+    for (const sample of [...art.views, ...art.observed]) {
+      const key = [sample.actorId, sample.bodyId, sample.pose, sample.weaponId, sample.mirrored, sample.weaponFront].join('/');
+      if (!actorSamples.has(key)) actorSamples.set(key, { ...sample, errors: assertActorAttachment(sample) });
+    }
+  }
   return value;
 }
 async function waitState(description, predicate, timeout = 7000) {
@@ -94,6 +105,7 @@ async function worldReady(timeout = 7000) {
 }
 async function arenaReady() {
   const value = await waitState('arena with active saved session and real Arcade actors', value => value.ready && value.phase === 'arena' && !value.saving && !value.paused && value.progress.session && value.renderer?.activeScene === 'game-arena' && value.renderer.dynamicBodies === value.enemies.length + 1);
+  assert.equal(value.renderer.art.arena, value.view.encounter.arenaId, 'Painted arena layer does not match the real encounter');
   await page.locator('#retreat').waitFor({ state: 'visible', timeout: 5000 });
   return value;
 }
@@ -181,6 +193,33 @@ async function steer(box, dx, dy, strength = 1) {
   await page.mouse.move(box.x + box.width / 2 + (length ? sx / length * box.width * 0.4 * strength : 0), box.y + box.height / 2 + (length ? sy / length * box.width * 0.4 * strength : 0));
 }
 async function endStick() { if (heldMouse) { await page.mouse.up(); heldMouse = false; } }
+function paintedPlayer(value) {
+  const view = assertActorArt(value).views.find(actor => actor.actorId === 'player');
+  assert.ok(view); return view;
+}
+async function exerciseWeaponFacing(weaponId) {
+  const before = await worldReady(), start = point(before.player);
+  for (const direction of [
+    { x: -1, y: 0, mirrored: true, front: false },
+    { x: 0, y: -1, mirrored: false, front: false },
+    { x: 0, y: 1, mirrored: true, front: true },
+    { x: 1, y: 0, mirrored: false, front: true },
+  ]) {
+    await beginStick(direction.x, direction.y);
+    try {
+      await waitState('real walk facing for independent ' + weaponId, value => {
+        const view = paintedPlayer(value);
+        return value.phase === 'world' && value.player.pose === 'walk' && view.mirrored === direction.mirrored && view.weaponFront === direction.front;
+      });
+      await observe(400, value => {
+        const view = paintedPlayer(value);
+        assert.equal(view.weaponId, weaponId); assert.equal(view.mirrored, direction.mirrored); assert.equal(view.weaponFront, direction.front);
+        assert.equal(value.phase, 'world'); assert.ok(distance(value.player, start) < 220, 'Short actor proof left the safe starting area');
+      });
+    } finally { await endStick(); }
+  }
+  return settledWorld();
+}
 async function goTo(target, tolerance = 7, timeout = 10000) {
   const end = Math.min(deadline, Date.now() + timeout); let value = await snapshot(); assert.ok(value);
   if (distance(value.player, target) <= tolerance) return value;
@@ -303,11 +342,36 @@ async function run() {
 
   let bridgeBefore, workshopBefore;
   await stage('owned equipment, real closed bridge collision, voluntary scout and decline', async () => {
+    const blade = await exerciseWeaponFacing('blade'), bladeView = paintedPlayer(blade);
+    await screenshot('actor-blade');
     await click('#collection-open');
+    const portrait = page.locator('#roster .roster-portrait');
+    await portrait.waitFor({ state: 'visible', timeout: 5000 });
+    await portrait.evaluate(image => image.decode());
+    const portraitInfo = await portrait.evaluate(image => ({ source: image.currentSrc, width: image.naturalWidth, height: image.naturalHeight, complete: image.complete }));
+    assert.ok(portraitInfo.complete && portraitInfo.width > 0 && portraitInfo.height > 0, 'Actual roster portrait failed to decode');
+    assert.equal(new URL(portraitInfo.source).pathname, baseURL.pathname + 'actors/guardian-portrait.png');
+    await visibleBounds(['#roster .roster-portrait']);
+    evidence.observations.portrait = portraitInfo;
+    await screenshot('collection-portrait');
     await page.locator('#equipment-vanguard').selectOption('spare-staff');
     const equipped = await waitState('owned staff committed', value => !value.saving && value.progress.equipment.vanguard === 'spare-staff' && value.player.weaponId === 'staff');
     assert.equal(equipped.progress.equipment.ranger, 'starter-ranger');
-    await click('#collection-close'); await worldReady();
+    await click('#collection-close'); const staff = await settledWorld(), staffView = paintedPlayer(staff);
+    samePoint(staff.player, blade.player);
+    assert.equal(staffView.bodyId, bladeView.bodyId); assert.equal(staffView.bodyTexture, bladeView.bodyTexture, 'Equipping a staff replaced the entire body');
+    assert.equal(staffView.weaponId, 'staff'); assert.notEqual(staffView.weaponFrame, bladeView.weaponFrame);
+    await screenshot('actor-staff');
+    evidence.observations.independentWeapons = { blade: bladeView, staff: staffView, sameBodyTexture: true, samePoint: point(staff.player) };
+    await exerciseWeaponFacing('staff');
+    await click('#hero-warden');
+    await waitState('existing hero selects the alternative body', value => !value.saving && value.player.heroId === 'warden' && paintedPlayer(value).bodyId === 'guardian-variant');
+    const variant = await settledWorld();
+    assert.notEqual(paintedPlayer(variant).bodyTexture, staffView.bodyTexture);
+    await screenshot('actor-variant');
+    evidence.observations.alternativeBody = { heroId: variant.player.heroId, rendered: paintedPlayer(variant) };
+    await click('#hero-vanguard');
+    await waitState('original hero and owned staff restored', value => !value.saving && value.player.heroId === 'vanguard' && value.player.weaponId === 'staff' && paintedPlayer(value).bodyId === 'guardian');
     await goTo({ x: 490, y: 380 });
     await beginStick(1, 0);
     let blocked;
@@ -390,6 +454,9 @@ async function run() {
   });
 
   await stage('real workshop replay preserves both first-clear entitlements without another grant', async () => {
+    await click('#collection-open'); await page.locator('#equipment-vanguard').selectOption('spare-blade');
+    await waitState('owned blade equipped for real replay', value => !value.saving && value.progress.equipment.vanguard === 'spare-blade' && value.player.weaponId === 'blade');
+    await click('#collection-close'); await worldReady();
     await page.locator('#workshop-open').waitFor({ state: 'visible' }); await page.locator('#explore').waitFor({ state: 'visible' });
     const before = await snapshot(); await scoutEncounter('workshop'); const entry = await enterEncounter('workshop');
     const replay = await fight('workshop');
@@ -397,6 +464,9 @@ async function run() {
     assert.deepEqual(replay.value.progress.rewardedIds, before.progress.rewardedIds); assert.deepEqual(replay.value.progress.restoredIds, before.progress.restoredIds);
     assert.equal(replay.value.lastCommit.outcome, 'already-claimed'); await returnFromResult(entry);
     evidence.observations.replay = { actions: replay.actions, firstClear: replay.value.result.firstClear, balance: replay.value.progress.balances.supplies, outcome: replay.value.lastCommit.outcome };
+    await click('#collection-open'); await page.locator('#equipment-vanguard').selectOption('spare-staff');
+    await waitState('original staff restored after blade replay', value => !value.saving && value.progress.equipment.vanguard === 'spare-staff' && value.player.weaponId === 'staff');
+    await click('#collection-close'); await worldReady();
   });
 
   await stage('saved settings, equipment, upgrade and restoration survive a real reload', async () => {
@@ -437,6 +507,13 @@ async function run() {
   const final = await worldReady(); assertClean(); assert.equal(evidence.checks.length, 10);
   assert.equal(final.progress.balances.supplies, 17); assert.equal(final.progress.items['spare-staff'].level, 2);
   assert.equal(final.renderer.canvasCount, 1); assert.equal(final.renderer.actorViews, 1); assert.equal(final.renderer.dynamicBodies, 1); assert.equal(final.renderer.staticBodies, 2);
+  const rendered = [...actorSamples.values()], playerSamples = rendered.filter(sample => sample.actorId === 'player');
+  const playerPoses = new Set(playerSamples.map(sample => sample.pose));
+  for (const pose of ['idle', 'walk-a', 'walk-b', 'windup', 'strike', 'cast', 'dodge']) assert.ok(playerPoses.has(pose), 'Actual player rendering never showed ' + pose);
+  for (const weaponId of ['blade', 'staff']) for (const mirrored of [false, true]) for (const front of [false, true]) assert.ok(playerSamples.some(sample => sample.weaponId === weaponId && sample.mirrored === mirrored && sample.weaponFront === front), 'Missing actual weapon/mirror/layer combination: ' + JSON.stringify({ weaponId, mirrored, front }));
+  const enemies = rendered.filter(sample => sample.actorId !== 'player');
+  for (const pose of ['windup', 'strike', 'defeated']) assert.ok(enemies.some(sample => sample.pose === pose), 'Actual enemy rendering never showed ' + pose);
+  evidence.observations.actorRendering = { snapshots: actorSnapshots, samples: rendered, playerPoses: [...playerPoses].sort(), numericalAttachmentPassed: true, visualReviewRequired: true };
   evidence.final = { phase: final.phase, checkpoint: final.progress.checkpoint, settings: final.progress.settings, restoredIds: final.progress.restoredIds, rewardedIds: final.progress.rewardedIds, items: final.progress.items, balances: final.progress.balances, renderer: final.renderer };
   evidence.status = 'passed';
 }
@@ -454,6 +531,8 @@ try {
   try { await endStick(); } catch { /* A crashed browser has no pointer to release. */ }
   try { await browser?.close(); } catch { /* Evidence remains available if shutdown fails. */ }
   evidence.elapsedMs = Date.now() - startedAt; evidence.completedAt = new Date().toISOString();
+  if (evidence.status !== 'passed') evidence.actorSamplesAtCompletion = [...actorSamples.values()];
   writeFileSync(join(evidenceRoot, 'game-webkit-smoke.json'), JSON.stringify(evidence, null, 2) + '\n');
 }
+
 

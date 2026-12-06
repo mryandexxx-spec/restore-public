@@ -9,6 +9,8 @@ import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 import { DEMO_LEDGER } from '../test-build/progression.js';
 import { WORLD_ASSETS } from '../test-build/world-assets.js';
+import { ACTOR_ART_ASSETS } from '../test-build/actor-assets.js';
+import { assertActorArt } from './actor-render-check.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const evidenceRoot = join(root, 'evidence');
@@ -123,6 +125,7 @@ function assertPilotArt(value) {
   assert.deepEqual([...art.loaded].sort(), moduleIds); assert.deepEqual(art.missing, []);
   assert.equal(art.bridge, value.progress.restoredIds.includes('old-bridge') ? 'restored' : 'ruined');
   assert.equal(art.workshop, value.progress.restoredIds.includes('old-forge') ? 'restored' : 'ruined');
+  assertActorArt(value);
   return art;
 }
 async function resume(target = page) {
@@ -355,6 +358,7 @@ try {
     }
     const cachedPaths = new Set(caches.flatMap(cache => cache.urls.map(cachedUrl => new URL(cachedUrl).pathname)));
     for (const asset of WORLD_ASSETS) assert.ok(cachedPaths.has(basePath + asset.file), 'World module absent from real precache: ' + asset.id);
+    for (const asset of ACTOR_ART_ASSETS) assert.ok(cachedPaths.has(basePath + asset.file), 'Actor module absent from real precache: ' + asset.id);
     second = await context.newPage(); attach(second);
     await second.goto(pilotUrl + '&second-window', { waitUntil: 'domcontentloaded' });
     await ready(second);
@@ -500,4 +504,5 @@ try {
   rmSync(temporary, { recursive: true, force: true });
   console.log('PWA platform smoke: ' + evidence.outcome + ' in ' + evidence.elapsedMs + ' ms');
 }
+
 
