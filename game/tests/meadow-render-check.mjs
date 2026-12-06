@@ -14,7 +14,7 @@ export function assertMeadowArt(value) {
   const meadow = value.renderer?.art?.meadow;
   assert.ok(meadow, 'Actual meadow rendering diagnostics missing');
   assert.equal(meadow.ready, true); assert.equal(meadow.texture, GRASS_TEXTURE);
-  assert.equal(meadow.zoneId, value.renderer.art.arena ?? value.progress.regionId, 'Grass belongs to a different world/arena');
+  assert.equal(meadow.zoneId, value.renderer.art.arena ?? value.progress.checkpoint.regionId, 'Grass belongs to a different world/arena');
   assert.ok(limits.has(meadow.zoneId), 'Unknown meadow zone: ' + meadow.zoneId);
   assert.ok(Number.isInteger(meadow.count) && meadow.count > 0 && meadow.count <= limits.get(meadow.zoneId), 'Rendered grass count exceeds its placement budget or is empty');
   assert.ok(meadow.byFrame && !Array.isArray(meadow.byFrame));
