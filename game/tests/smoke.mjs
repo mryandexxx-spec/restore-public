@@ -315,7 +315,7 @@ async function captureAlternatingGait(bodyId, orientation) {
   }
   evidence.observations.gait??={};evidence.observations.gait[bodyId]=frames;
   await page.setViewportSize(originalViewport);await settledWorld();
-  await goTo({x:200,y:380});
+  await goTo({x:200,y:380});await settledWorld();
 }
 async function captureNaturalPerimeter() {
   const before=await worldReady(),start=point(before.player),contacts={};
@@ -344,6 +344,30 @@ async function captureNaturalPerimeter() {
   // Return by the other original river bypass while the bridge is still closed.
   await goTo({x:650,y:690});await goTo({x:100,y:690});await goTo(start);
   evidence.observations.naturalPerimeter={contacts,originalRiverBypassesTraversed:['north','south']};
+}
+async function checkQueuedHeroSelection() {
+  await settledWorld();
+  // Two synchronous DOM activations exercise the real production handlers and
+  // asynchronous IndexedDB ACK. This is a timing probe, not physical tap proof;
+  // the separate native single-click switches above remain required.
+  const activation=await page.evaluate(()=>{
+    const before=window.restoreGame.snapshot();
+    if(before.saving||before.paused||before.phase!=='world')throw new Error('Hero timing probe did not start ready');
+    const first=document.getElementById('hero-ranger'),last=document.getElementById('hero-vanguard');
+    first.click();
+    const during=window.restoreGame.snapshot();
+    const latestEnabled=!last.disabled;
+    last.click();
+    return{before:{revision:before.progress.revision,hero:before.player.heroId,player:{x:before.player.x,y:before.player.y},balances:before.progress.balances,equipment:before.progress.equipment},
+      during:{saving:during.saving,hero:during.player.heroId},latestEnabled};
+  });
+  assert.equal(activation.during.saving,true,'First activation did not enter the real pending checkpoint');
+  assert.equal(activation.during.hero,activation.before.hero,'Hero changed before durable acknowledgement');
+  assert.equal(activation.latestEnabled,true,'Background checkpoint disabled the latest hero selection');
+  const after=await waitState('queued hero selection durably acknowledged',v=>!v.saving&&v.player.heroId==='vanguard'&&v.progress.checkpoint.activeHeroId==='vanguard'&&v.progress.revision===activation.before.revision+2);
+  samePoint(after.player,activation.before.player);
+  assert.deepEqual(after.progress.balances,activation.before.balances);assert.deepEqual(after.progress.equipment,activation.before.equipment);
+  evidence.observations.queuedHeroSelection={...activation,after:{revision:after.progress.revision,hero:after.player.heroId,lastCommit:after.lastCommit},method:'synthetic DOM activations; real handlers and durable transactions; native single-click switches checked separately'};
 }
 async function goTo(target, tolerance = 7, timeout = 10000) {
   const end = Math.min(deadline, Date.now() + timeout); let value = await snapshot(); assert.ok(value);
@@ -531,6 +555,7 @@ async function run() {
     await captureAlternatingGait('guardian-variant','portrait');
     await click('#hero-vanguard');
     await waitState('original hero and owned staff restored', value => !value.saving && value.player.heroId === 'vanguard' && value.player.weaponId === 'staff' && paintedPlayer(value).bodyId === 'guardian');
+    await checkQueuedHeroSelection();
     await captureNaturalPerimeter();
     await goTo({ x: 490, y: 380 });
     await beginStick(1, 0);
