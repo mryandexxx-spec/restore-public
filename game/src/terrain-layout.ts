@@ -19,9 +19,9 @@ export function trailDistance(point:Vec2,points:readonly Vec2[]):number {
   for(let i=1;i<points.length;i++) {
     const a=points[i-1]!,b=points[i]!,dx=b.x-a.x,dy=b.y-a.y,length=dx*dx+dy*dy;
     const t=length?clamp(((point.x-a.x)*dx+(point.y-a.y)*dy)/length):0;
-    nearest=Math.min(nearest,Math.hypot(point.x-a.x-dx*t,point.y-a.y-dy*t));
+    const px=point.x-a.x-dx*t,py=point.y-a.y-dy*t;nearest=Math.min(nearest,px*px+py*py);
   }
-  return nearest;
+  return Math.sqrt(nearest);
 }
 export function rectDistance(p:Vec2,r:Rect):number {
   return Math.hypot(Math.max(r.x-p.x,0,p.x-r.x-r.width),Math.max(r.y-p.y,0,p.y-r.y-r.height));
@@ -37,7 +37,8 @@ export function terrainMaterial(plan:MeadowPlan,p:Vec2,courtyard?:Vec2):TerrainM
     earth=Math.max(earth,1-smooth(half*.56,half*(1.02+noise*.17),distance));
   }
   if(courtyard)earth=Math.max(earth,1-smooth(66,124+noise*14,Math.hypot(p.x-courtyard.x,(p.y-courtyard.y)*1.12)));
-  const bank=plan.water.reduce((value,r)=>Math.max(value,1-smooth(5,60,waterDistance(p,r))),0);
+  const waterDistances=plan.water.map(r=>waterDistance(p,r));
+  const bank=waterDistances.reduce((value,distance)=>Math.max(value,1-smooth(5,60,distance)),0);
   // Soil follows groves and the stream, not the rectangular movement guard.
   // Applying one brown material to every edge would turn the map into a plinth.
   const grove=smooth(.42,.82,terrainNoise(p.x+370,p.y,170));
@@ -47,7 +48,7 @@ export function terrainMaterial(plan:MeadowPlan,p:Vec2,courtyard?:Vec2):TerrainM
   // An organic meadow dissolves into forest soil well before its rectangular
   // corners. Trails/banks remain connected even near a protected bypass.
   const fade=Math.max(clearing,earth*.94,bank*.92)*(1-smooth(50,175,rectDistance(p,b)));
-  return{earth,litter,moss:Math.max(0,1-earth-litter),fade,water:plan.water.some(r=>waterDistance(p,r)===0)};
+  return{earth,litter,moss:Math.max(0,1-earth-litter),fade,water:waterDistances.some(distance=>distance===0)};
 }
 
 /** Rendering uses the same authored banks as physical water. */

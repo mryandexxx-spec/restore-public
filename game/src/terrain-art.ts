@@ -7,7 +7,7 @@ import { terrainMaterial, terrainNoise, riverOutline, riverSection } from './ter
 
 export interface TerrainDiagnostics {
   texture:string; width:number; height:number; active:boolean; river:Vec2[][];
-  materials:readonly string[]; textureCount:number;
+  materials:readonly string[]; textureCount:number; buildCpuMs:number;
 }
 const SURFACE_KEY='world-landscape-surface';
 const mix=(a:readonly number[],b:readonly number[],t:number)=>a.map((v,i)=>v*(1-t)+b[i]!*t);
@@ -18,6 +18,7 @@ const inverse=(x:number,y:number):Vec2=>({x:x/1.44+y/.72,y:y/.72-x/1.44});
 export function buildWorldTerrain(scene:Phaser.Scene,plan:MeadowPlan,courtyard?:Vec2):{
   objects:Phaser.GameObjects.GameObject[]; diagnostics():TerrainDiagnostics;
 } {
+  const started=performance.now();
   registerLandscapeFrames(scene);
   const b=plan.bounds,map=[project(b.x,b.y),project(b.x+b.width,b.y),project(b.x+b.width,b.y+b.height),project(b.x,b.y+b.height)];
   const left=Math.floor(Math.min(...map.map(p=>p.x))-200),top=Math.floor(Math.min(...map.map(p=>p.y))-130);
@@ -94,10 +95,11 @@ export function buildWorldTerrain(scene:Phaser.Scene,plan:MeadowPlan,courtyard?:
     }
   }
   texture.refresh();
+  const buildCpuMs=performance.now()-started;
   const image=scene.add.image(left,top,SURFACE_KEY).setOrigin(0,0).setDepth(-9600).setName('world-landscape-surface');
   image.once('destroy',()=>{if(scene.textures.exists(SURFACE_KEY))scene.textures.remove(SURFACE_KEY);});
   const objects:Phaser.GameObjects.GameObject[]=[image];
-  return{objects,diagnostics:()=>({texture:SURFACE_KEY,width,height,active:image.active&&scene.textures.exists(SURFACE_KEY),river:rivers.map(points=>points.map(p=>({...p}))),materials:['moss','litter','earth'],textureCount:scene.textures.getTextureKeys().filter(key=>key===SURFACE_KEY).length})};
+  return{objects,diagnostics:()=>({texture:SURFACE_KEY,width,height,active:image.active&&scene.textures.exists(SURFACE_KEY),river:rivers.map(points=>points.map(p=>({...p}))),materials:['moss','litter','earth'],buildCpuMs,textureCount:scene.textures.getTextureKeys().filter(key=>key===SURFACE_KEY).length})};
 }
 
 /** Small secondary silhouettes live beyond the existing physical stop. */
