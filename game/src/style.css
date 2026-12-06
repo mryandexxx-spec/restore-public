@@ -5,4 +5,5 @@
 .roster-card .roster-portrait{display:block;width:64px;height:64px;flex:0 0 64px;object-fit:cover;border:1px solid var(--line);border-radius:11px;background:#1a382c}
 .roster-card .roster-identity-copy{min-width:0;flex:1}
 .roster-card .roster-identity-copy p{margin-bottom:0}
+.roster-card select{-webkit-appearance:none;appearance:none;color-scheme:dark;padding-right:32px;background-image:linear-gradient(45deg,transparent 50%,#f1e4c5 50%),linear-gradient(135deg,#f1e4c5 50%,transparent 50%);background-position:calc(100% - 17px) 50%,calc(100% - 12px) 50%;background-size:5px 5px;background-repeat:no-repeat}
 

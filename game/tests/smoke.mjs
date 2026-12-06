@@ -253,11 +253,33 @@ async function returnFromResult(entry) {
   await waitState('committed result with enabled return', value => value.phase === 'result' && value.result?.committed && !value.saving && value.view.canReturn);
   await click('#return'); const returned = await worldReady(); samePoint(returned.player, entry); return returned;
 }
+async function captureLiveWarning(before) {
+  if (evidence.observations.liveWarning) return before;
+  const enemy = before.enemies.find(value => value.hp > 0 && value.telegraph?.remaining > 0.6);
+  if (!enemy) return before;
+  // Capture during an existing played fight without pausing or changing simulation state.
+  const bytes = await page.screenshot({ fullPage: false, timeout: 5000 });
+  const after = await snapshot(); assert.ok(after);
+  const source = after.enemies.find(value => value.id === enemy.id), warning = source?.telegraph;
+  const elapsed = (after.clock.steps - before.clock.steps) / 60;
+  if (after.phase === 'arena' && !after.paused && source?.hp > 0 && warning?.remaining > 0 &&
+      elapsed < enemy.telegraph.remaining && warning.x === enemy.telegraph.x && warning.y === enemy.telegraph.y && warning.radius === enemy.telegraph.radius) {
+    const file = 'game-combat-warning.png';
+    writeFileSync(join(evidenceRoot, file), bytes); evidence.screenshots.push(file);
+    evidence.observations.liveWarning = {
+      encounterId: before.progress.session.encounterId, arenaId: before.view.encounter.arenaId, enemyId: enemy.id,
+      before: { warning: enemy.telegraph, steps: before.clock.steps, player: point(before.player) },
+      after: { warning, steps: after.clock.steps, player: point(after.player) }, screenshot: file,
+    };
+  }
+  return after;
+}
 async function fight(encounterId, timeout = 35000) {
   const end = Math.min(deadline, Date.now() + timeout); let value; let actions = 0, sawHit = false, sawAutoAttack = false;
   let previousEnemyHp = null, observedPhysicsStart = null;
   do {
     value = await snapshot(); assert.ok(value);
+    if (value.phase === 'arena' && !value.paused) value = await captureLiveWarning(value);
     if (value.phase === 'result') break;
     assert.equal(value.phase, 'arena'); assert.equal(value.paused, false, 'Played fight was paused');
     observedPhysicsStart ??= value.renderer.physicsSteps;
@@ -513,6 +535,7 @@ async function run() {
   for (const weaponId of ['blade', 'staff']) for (const mirrored of [false, true]) for (const front of [false, true]) assert.ok(playerSamples.some(sample => sample.weaponId === weaponId && sample.mirrored === mirrored && sample.weaponFront === front), 'Missing actual weapon/mirror/layer combination: ' + JSON.stringify({ weaponId, mirrored, front }));
   const enemies = rendered.filter(sample => sample.actorId !== 'player');
   for (const pose of ['windup', 'strike', 'defeated']) assert.ok(enemies.some(sample => sample.pose === pose), 'Actual enemy rendering never showed ' + pose);
+  assert.ok(evidence.observations.liveWarning, 'No live enemy warning was captured during the existing played fights');
   evidence.observations.actorRendering = { snapshots: actorSnapshots, samples: rendered, playerPoses: [...playerPoses].sort(), numericalAttachmentPassed: true, visualReviewRequired: true };
   evidence.final = { phase: final.phase, checkpoint: final.progress.checkpoint, settings: final.progress.settings, restoredIds: final.progress.restoredIds, rewardedIds: final.progress.rewardedIds, items: final.progress.items, balances: final.progress.balances, renderer: final.renderer };
   evidence.status = 'passed';

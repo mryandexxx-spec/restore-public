@@ -16,6 +16,7 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const evidenceRoot = join(root, 'evidence');
 const production = join(root, 'dist');
 const basePath = '/restore-public/game/';
+const offlineStage = 'prepared fresh offline document and reload preserve progress; unprepared launch fails';
 const moduleIds = WORLD_ASSETS.map(asset => asset.id).sort();
 const source = JSON.parse(readFileSync(join(production, 'build-info.json'), 'utf8'));
 assert.equal(source.buildMode, 'demo');
@@ -83,7 +84,7 @@ function attach(target) {
   target.on('pageerror', error => evidence.pageErrors.push(error.message));
   target.on('crash', () => evidence.pageErrors.push('Chromium game page crashed'));
   target.on('console', message => {
-    if (message.type() === 'error') evidence.consoleErrors.push({ text: message.text(), url: message.location().url });
+    if (message.type() === 'error') evidence.consoleErrors.push({ text: message.text(), url: message.location().url, stage: currentStage, originUnavailable: server?.listening === false });
   });
 }
 async function snapshot(target = page) {
@@ -282,7 +283,7 @@ try {
     viewport: { width: 956, height: 440 }, deviceScaleFactor: 1, isMobile: true, hasTouch: true,
     locale: 'ru-RU', colorScheme: 'dark', reducedMotion: 'reduce', serviceWorkers: 'allow',
   });
-  context.on('requestfailed', request => evidence.failedRequests.push({ url: request.url(), error: request.failure()?.errorText }));
+  context.on('requestfailed', request => evidence.failedRequests.push({ url: request.url(), error: request.failure()?.errorText, stage: currentStage, originUnavailable: server?.listening === false }));
   page = await context.newPage(); attach(page);
   let profile;
 
@@ -305,8 +306,16 @@ try {
     evidence.firstInstall = { workers: installed, profile, revision: stored.save.revision };
   });
 
-  await stage('prepared fresh offline document and reload preserve progress; unprepared launch fails', async () => {
+  await stage(offlineStage, async () => {
     await context.setOffline(true);
+    // Keep the real origin unavailable too, including browser-managed worker update checks.
+    // No document, asset, or worker script can be served during either offline launch.
+    const port = server.address().port;
+    await new Promise((resolveClose, rejectClose) => {
+      server.close(error => error ? rejectClose(error) : resolveClose());
+      server.closeAllConnections();
+    });
+    assert.equal(server.listening, false, 'Offline origin is still listening');
     const requestsBefore = evidence.serverRequests.length;
     await page.close();
     page = await context.newPage(); attach(page);
@@ -323,7 +332,6 @@ try {
       try { await fetch('/restore-public/uncached-probe.txt', { cache: 'no-store' }); return false; } catch { return true; }
     });
     assert.equal(uncachedFailed, true, 'Uncached, out-of-scope request succeeded offline');
-    assert.equal(evidence.serverRequests.length, requestsBefore, 'Prepared offline journey unexpectedly reached the server');
     const empty = await browser.newContext({ offline: true, serviceWorkers: 'allow' });
     try {
       const blank = await empty.newPage();
@@ -332,9 +340,12 @@ try {
       assert.equal(failed, true, 'A never-prepared browser profile unexpectedly launched offline');
       assert.equal(await blank.evaluate(() => Boolean(window.restoreGame)).catch(() => false), false);
     } finally { await empty.close(); }
+    assert.equal(evidence.serverRequests.length, requestsBefore, 'Prepared offline journey unexpectedly reached the server');
+    await new Promise((resolveListen, rejectListen) => { server.once('error', rejectListen); server.listen(port, '127.0.0.1', resolveListen); });
+    assert.equal(server.address().port, port, 'Online origin changed after the offline stage');
     await context.setOffline(false);
     await resume();
-    evidence.offline = { freshDocument: true, reload: true, navigationFromServiceWorker: true, uncachedNegative: true, unpreparedNegative: true, profile, art: { freshDocument: offlineFresh.renderer.art, reload: offlineReload.renderer.art } };
+    evidence.offline = { freshDocument: true, reload: true, navigationFromServiceWorker: true, originUnavailable: true, uncachedNegative: true, unpreparedNegative: true, profile, art: { freshDocument: offlineFresh.renderer.art, reload: offlineReload.renderer.art } };
   });
 
   await stage('cache scope excludes the historical routes and an independent observer', async () => {
@@ -477,7 +488,14 @@ try {
     await page.screenshot({ path: join(evidenceRoot, 'pwa-after-update.png'), fullPage: false });
   });
 
-  const expectedFailure = value => value.url?.endsWith('/restore-public/uncached-probe.txt');
+  const expectedOfflineWorkerFailure = value => value.stage === offlineStage && value.originUnavailable === true &&
+    [url + 'sw.js', url + 'build-info-sw.js'].includes(value.url) &&
+    /net::ERR_(?:CONNECTION_REFUSED|INTERNET_DISCONNECTED)\b/.test(value.error ?? value.text ?? '');
+  evidence.offlineWorkerFailures = {
+    requests: evidence.failedRequests.filter(expectedOfflineWorkerFailure),
+    console: evidence.consoleErrors.filter(expectedOfflineWorkerFailure),
+  };
+  const expectedFailure = value => value.url?.endsWith('/restore-public/uncached-probe.txt') || expectedOfflineWorkerFailure(value);
   const unexpectedRequests = evidence.failedRequests.filter(value => !expectedFailure(value));
   const unexpectedConsole = evidence.consoleErrors.filter(value => !expectedFailure(value));
   assert.deepEqual(evidence.pageErrors, [], 'Browser runtime errors');

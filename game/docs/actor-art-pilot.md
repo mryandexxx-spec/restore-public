@@ -70,7 +70,7 @@ establishing a true alternating left/right gait. This is a **two-key pilot motio
 not a smooth walk animation. There is one idle key and two mirrored side views;
 eight directions and individual animation sets for each skill are not claimed.
 
-Five accepted PNGs came from six native generation/edit calls: initial hero,
+Five included PNGs came from six native generation/edit calls: initial hero,
 targeted hero walk edit, equipment, enemy, alternate costume and portrait. The
 initial hero sheet was replaced in the runtime package by the repaired sheet.
 The alternate costume required a new measured atlas; its alignment is not assumed
@@ -100,7 +100,11 @@ real simulation; it cannot set combat state or manufacture victories. Existing
 reward-once, restoration, storage and interruption checks remain.
 
 The existing platform smoke checks the new assets in the real service-worker cache
-and after offline document launch/reload/update. Numerical socket checks are
+and after offline document launch/reload/update. During the offline stage the test
+origin is stopped and its connections are closed, in addition to browser offline
+emulation. This prevents a worker update check from reaching a still-running test
+server. The zero-server-requests assertion and uncached/unprepared negative controls
+remain; the same origin returns before the native update journey. Numerical socket checks are
 separate from inspection of the painted hand pixels and complete scene screenshots.
 Automated browser evidence is separate from physical iPhone and owner art review.
 
