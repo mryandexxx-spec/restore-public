@@ -23,6 +23,7 @@
     "src/clock.ts",
     "src/progression.ts",
     "src/persistence.ts",
+    "src/worker-readiness.ts",
     "src/commerce.ts",
     "src/mock-commerce.ts"
   ]

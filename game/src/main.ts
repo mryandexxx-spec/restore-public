@@ -53,6 +53,7 @@ function openModal(next: Modal): void {
   rosterSignature = upgradeSignature = ''; updateUI();
 }
 function errorText(cause: unknown): { code: string; message: string; detail: string } {
+  if (cause instanceof PlatformError) return { code: cause.code, message: cause.message, detail: cause.message };
   const code = cause instanceof ProgressionError || cause instanceof PlatformError ? cause.code : 'runtime';
   const messages: Record<string, string> = {
     conflict: 'Прогресс изменился в другом окне. Загрузите последнее подтверждённое сохранение.',
@@ -364,7 +365,16 @@ Object.defineProperty(window, 'restoreGame', { configurable: false, value: Objec
 
 async function boot(): Promise<void> {
   platform = await preparePlatform(() => show('update-note', true), () => {
-    if (ready) fail(new PlatformError('build-mismatch', 'Контроллер приложения изменился. Переоткройте игру.'));
+    if (ready) fail(new PlatformError('build-mismatch', 'Версия игры изменилась. Закройте все окна RESTORE и откройте игру снова.'));
+  }, phase => {
+    const messages = {
+      registration: 'Проверяем готовность игры…',
+      installing: 'Загружаем файлы для первого запуска… Это может занять до двух минут.',
+      activating: 'Завершаем подготовку игры…',
+      'checking-version': 'Проверяем версию игры…',
+      'taking-control': 'Открываем подготовленную игру…',
+    };
+    text('loading-message', messages[phase]);
   });
   text('loading-message', 'Открываем подтверждённый прогресс…');
   store = await openPersistence({ buildId: __PWA_BUILD_ID__, workerProof: platform.proof, content: DEFAULT_CONTENT, allowMockCommerce: true,
