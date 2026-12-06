@@ -178,6 +178,28 @@ export function initialSave(content: Content = DEFAULT_CONTENT, config: LedgerCo
 }
 /** The schema-1 predecessor is a synthetic migration fixture, never a deployed game or qualify save. */
 export function migrateSave(value: unknown, content: Content = DEFAULT_CONTENT, config: LedgerConfig = DEMO_LEDGER): { save: SaveSnapshot; migrated: boolean } {
+  if(record(value)&&value.schema===SAVE_SCHEMA&&typeof value.contentVersion==='number'&&value.contentVersion<content.configVersion&&content.regions.some(r=>r.previousGeometry?.some(g=>g.version===value.contentVersion))) {
+    // Validate the ENTIRE old record against the explicitly retained old geometry
+    // before relocating anything. This is not a general corrupt-save repair.
+    const previous=structuredClone(content);
+    for(const region of previous.regions){const old=region.previousGeometry?.find(g=>g.version===value.contentVersion);if(old){region.zone=old.zone;region.gates=old.gates;}}
+    validateSave(value,previous,config);
+    if(value.revision===Number.MAX_SAFE_INTEGER)fail('invalid','Save revision overflow');
+    const save=structuredClone(value) as unknown as SaveSnapshot;
+    const checkpoint=save.checkpoint,zone=getWorldZone(content,checkpoint.regionId,save.restoredIds);
+    if(!canStand(checkpoint.point,18,zone.walls,zone.bounds)) {
+      const old=checkpoint.point;let safe:Vec2|null=null;
+      for(let radius=2;radius<=256&&!safe;radius+=2)for(let angle=0;angle<32;angle++) {
+        const p={x:old.x+Math.cos(angle*Math.PI/16)*radius,y:old.y+Math.sin(angle*Math.PI/16)*radius};
+        if(canStand(p,18,zone.walls,zone.bounds)){safe=p;break;}
+      }
+      if(!safe)fail('content-mismatch','No nearby safe shore for the recorded geometry transition');
+      checkpoint.point=safe;
+      if(save.session)save.session.checkpoint=copyCheckpoint(checkpoint);
+    }
+    save.contentVersion=content.configVersion;save.revision+=1;
+    validateSave(save,content,config);return{save,migrated:true};
+  }
   if (!record(value) || value.schema !== 1) { validateSave(value, content, config); return { save: value, migrated: false }; }
   if (!integer(value.revision) || value.revision === Number.MAX_SAFE_INTEGER || own(value, 'counters')) fail('corrupt', 'Malformed legacy save');
   const migrated: unknown = { ...value, schema: SAVE_SCHEMA, revision: value.revision + 1, counters: { pity: {}, target: {} } };

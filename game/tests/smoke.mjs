@@ -322,7 +322,7 @@ async function captureNaturalPerimeter() {
   const before=await worldReady(),start=point(before.player),contacts={};
   await goTo({x:100,y:100});
   for(const [corner,point,dx,dy]of [['northwest',{x:58,y:58},-1,-1],['southeast',{x:1062,y:702},1,1]]) {
-    if(corner==='southeast'){await goTo({x:650,y:70});await goTo({x:1000,y:600});}
+    if(corner==='southeast'){await goTo({x:650,y:70});await goTo({x:820,y:70});await goTo({x:1000,y:600});}
     await goTo(point,3);await beginStick(dx,dy);
     try {await observe(450,value=>{assert.equal(value.phase,'world');assert.ok(value.player.x>=57.9&&value.player.y>=57.9&&value.player.x<=1062.1&&value.player.y<=702.1,'World boundary was escaped');});}
     finally {await endStick();}
@@ -507,7 +507,7 @@ async function run() {
     await page.goto(baseURL.href, { waitUntil: 'domcontentloaded', timeout: 25000 });
     const value = await worldReady(30000); navigationUntil = 0;
     assert.deepEqual(value.buildInfo, expectedBuild); assert.equal(value.buildId, expectedBuild.pwaBuildId);
-    assert.equal(value.renderer.actorViews, 1); assert.equal(value.renderer.staticBodies, 3); assert.ok(value.renderer.physicsSteps > 0); assert.ok(value.renderer.renderFrames > 0);
+    assert.equal(value.renderer.actorViews, 1); assert.equal(value.renderer.staticBodies, DEFAULT_CONTENT.regions[0].zone.walls.length+1); assert.ok(value.renderer.physicsSteps > 0); assert.ok(value.renderer.renderFrames > 0);
     assert.deepEqual(value.progress.rewardedIds, []); assert.deepEqual(value.progress.restoredIds, []); assert.equal(value.progress.balances.supplies, 0);
     const platform = await page.evaluate(async () => ({ controller: navigator.serviceWorker.controller?.scriptURL ?? null, scopes: (await navigator.serviceWorker.getRegistrations()).map(registration => registration.scope) }));
     assert.equal(platform.controller, new URL('sw.js', baseURL).href); assert.deepEqual(platform.scopes, [baseURL.href]);
@@ -558,14 +558,14 @@ async function run() {
     await waitState('original hero and owned staff restored', value => !value.saving && value.player.heroId === 'vanguard' && value.player.weaponId === 'staff' && paintedPlayer(value).bodyId === 'guardian');
     await checkQueuedHeroSelection();
     await captureNaturalPerimeter();
-    await goTo({ x: 490, y: 380 });
+    await goTo({ x: 452, y: 380 });
     await beginStick(1, 0);
     let blocked;
     try {
-      blocked = await waitState('closed bridge contact', value => value.phase === 'world' && value.player.x >= 499, 5000);
-      await observe(550, value => { assert.equal(value.phase, 'world'); assert.ok(value.player.x <= 503, 'Closed bridge was traversable'); assert.ok(Math.abs(value.player.y - 380) < 10); });
+      blocked = await waitState('closed bridge contact', value => value.phase === 'world' && value.player.x >= 461, 5000);
+      await observe(550, value => { assert.equal(value.phase, 'world'); assert.ok(value.player.x <= 463, 'Closed bridge was traversable'); assert.ok(Math.abs(value.player.y - 380) < 10); });
     } finally { await endStick(); }
-    await goTo({ x: 490, y: 380 });
+    await goTo({ x: 452, y: 380 });
     const before = await snapshot(); await scoutEncounter('crossing');
     assert.equal(await page.locator('#scout-title').textContent(), 'Забытая переправа');
     assert.match(await page.locator('#scout-enemies').textContent(), /Теневой страж/);
@@ -614,7 +614,7 @@ async function run() {
 
   await stage('restored bridge changes traversal; workshop retreat grants no reward', async () => {
     const crossed = await goTo({ x: 650, y: 380 });
-    assert.ok(crossed.player.x > 610); assert.ok(Math.abs(crossed.player.y - 380) < 10); assert.equal(crossed.renderer.staticBodies, 2);
+    assert.ok(crossed.player.x > 610); assert.ok(Math.abs(crossed.player.y - 380) < 10); assert.equal(crossed.renderer.staticBodies, DEFAULT_CONTENT.regions[0].zone.walls.length);
     // Inside the real scouting range with movement tolerance, outside the canopy fade.
     await goTo({ x: 775, y: 480 }); await scoutEncounter('workshop'); workshopEntry = await enterEncounter('workshop');
     await click('#retreat');
@@ -692,7 +692,7 @@ async function run() {
 
   const final = await worldReady(); assertClean(); assert.equal(evidence.checks.length, 10);
   assert.equal(final.progress.balances.supplies, 17); assert.equal(final.progress.items['spare-staff'].level, 2);
-  assert.equal(final.renderer.canvasCount, 1); assert.equal(final.renderer.actorViews, 1); assert.equal(final.renderer.dynamicBodies, 1); assert.equal(final.renderer.staticBodies, 2);
+  assert.equal(final.renderer.canvasCount, 1); assert.equal(final.renderer.actorViews, 1); assert.equal(final.renderer.dynamicBodies, 1); assert.equal(final.renderer.staticBodies, DEFAULT_CONTENT.regions[0].zone.walls.length);
   const rendered = [...actorSamples.values()], playerSamples = rendered.filter(sample => sample.actorId === 'player');
   const playerPoses = new Set(playerSamples.map(sample => sample.pose));
   for (const pose of ['idle', 'walk-a', 'walk-b', 'windup', 'strike', 'cast', 'dodge']) assert.ok(playerPoses.has(pose), 'Actual player rendering never showed ' + pose);

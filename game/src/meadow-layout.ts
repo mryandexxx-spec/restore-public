@@ -1,3 +1,4 @@
+import {waterSection,waterWalls,type RiverShape} from './waterway.js';
 import { getDefinition, type Content, type Rect, type Vec2 } from './content.js';
 
 export type MeadowFrame = 'tuft-low' | 'tuft-wide' | 'tuft-tall' | 'tuft-wild' | 'tuft-dry' | 'bank-grass';
@@ -6,7 +7,7 @@ export interface MeadowClearing extends Vec2 { radius: number }
 export interface MeadowPatch extends Vec2 { id: string; kind: 'shoulder' | 'bank' | 'prop' | 'edge'; radiusX: number; radiusY: number }
 export interface MeadowPlan {
   mode: 'world' | 'arena'; zoneId: string; seed: number; limit: number; bounds: Rect;
-  trails: MeadowTrail[]; blocked: Rect[]; water: Rect[]; clearings: MeadowClearing[];
+  trails: MeadowTrail[]; blocked: Rect[]; water: RiverShape[]; clearings: MeadowClearing[];
   quiet?: Vec2 & { radiusX: number; radiusY: number };
   patches: MeadowPatch[];
 }
@@ -91,12 +92,12 @@ export function worldMeadowPlan(content:Content,regionId:string):MeadowPlan {
   if(crossing)main.push({x:(region.zone.spawn.x+crossing.x)/2,y:crossing.y-24},{x:crossing.x,y:crossing.y});
   if(bridge&&gate)main.push({x:gate.wall.x-45,y:bridge.y},bridge,{x:gate.wall.x+gate.wall.width+45,y:bridge.y});
   if(forge)main.push({x:forge.point.x-130,y:forge.point.y+25},{...forge.point});
-  const trails:MeadowTrail[]=[{id:'main',points:sampleTrail(main),width:84}],water:Rect[]=[];
+  const trails:MeadowTrail[]=[{id:'main',points:sampleTrail(main),width:84}],water:RiverShape[]=[];
   const blocked=[...region.zone.walls.map(r=>({...r})),...region.gates.map(g=>({...g.wall}))];
   if(gate&&bridge) {
     const aligned=region.zone.walls.filter(r=>r.x===gate.wall.x&&r.width===gate.wall.width);
     const y=Math.min(gate.wall.y,...aligned.map(r=>r.y)),end=Math.max(gate.wall.y+gate.wall.height,...aligned.map(r=>r.y+r.height));
-    const river={x:gate.wall.x,y,width:gate.wall.width,height:end-y};water.push(river);blocked.push({...river});
+    const river:RiverShape=region.river?structuredClone(region.river):{x:gate.wall.x,y,width:gate.wall.width,height:end-y};water.push(river);blocked.push(...(region.river?waterWalls(river,{x:0,y:-1,width:1,height:1}):[{...river}]));
     // Protect the complete visual bridge deck and its approaches in both states.
     blocked.push({x:gate.wall.x-75,y:gate.wall.y-8,width:gate.wall.width+150,height:gate.wall.height+16});
     for(const [index,atY] of [bounds.y+(river.y-bounds.y)/2,river.y+river.height+(bounds.y+bounds.height-river.y-river.height)/2].entries()) {
@@ -106,7 +107,7 @@ export function worldMeadowPlan(content:Content,regionId:string):MeadowPlan {
   }
   if(forge)blocked.push({x:forge.point.x-115,y:forge.point.y-95,width:230,height:190});
   const patches=[...shoulderPatches(trails),...edgePatches(bounds)];
-  for(const river of water)for(let i=0;i<7;i++)for(const far of [false,true])patches.push({id:'bank-'+i+'-'+Number(far),kind:'bank',x:river.x+(far?river.width+61:-61),y:river.y+35+i*(river.height-70)/6,radiusX:28,radiusY:45});
+  for(const river of water)for(let i=0;i<7;i++)for(const far of [false,true]){const y=river.y+35+i*(river.height-70)/6,section=waterSection(river,y);patches.push({id:'bank-'+i+'-'+Number(far),kind:'bank',x:far?section.right+61:section.left-61,y,radiusX:28,radiusY:45});}
   if(forge)for(let i=0;i<6;i++) {
     const angle=i*Math.PI/3;
     patches.push({id:'forge-edge-'+i,kind:'prop',x:forge.point.x+Math.cos(angle)*178,y:forge.point.y+Math.sin(angle)*155,radiusX:50,radiusY:43});

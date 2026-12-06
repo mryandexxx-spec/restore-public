@@ -7,7 +7,7 @@ import { terrainMaterial, terrainNoise, riverOutline, riverSection } from './ter
 
 export interface TerrainDiagnostics {
   texture:string; width:number; height:number; active:boolean; river:Vec2[][];
-  materials:readonly string[]; textureCount:number;
+  materials:readonly string[]; textureCount:number; buildCpuMs:number;
 }
 const SURFACE_KEY='world-landscape-surface';
 const mix=(a:readonly number[],b:readonly number[],t:number)=>a.map((v,i)=>v*(1-t)+b[i]!*t);
@@ -18,6 +18,7 @@ const inverse=(x:number,y:number):Vec2=>({x:x/1.44+y/.72,y:y/.72-x/1.44});
 export function buildWorldTerrain(scene:Phaser.Scene,plan:MeadowPlan,courtyard?:Vec2):{
   objects:Phaser.GameObjects.GameObject[]; diagnostics():TerrainDiagnostics;
 } {
+  const started=performance.now();
   registerLandscapeFrames(scene);
   const b=plan.bounds,map=[project(b.x,b.y),project(b.x+b.width,b.y),project(b.x+b.width,b.y+b.height),project(b.x,b.y+b.height)];
   const left=Math.floor(Math.min(...map.map(p=>p.x))-200),top=Math.floor(Math.min(...map.map(p=>p.y))-130);
@@ -68,9 +69,16 @@ export function buildWorldTerrain(scene:Phaser.Scene,plan:MeadowPlan,courtyard?:
     path(rivers[index]!);ctx.fillStyle='#315451';ctx.fill();
     ctx.save();path(rivers[index]!);ctx.clip();
     for(let y=r.y;y<r.y+r.height;y+=6) {
-      const s=riverSection(r,y),a=project(s.left,y),c=project(s.right,y+7),v=terrainNoise(41,y,42);
+      const s=riverSection(r,y),a=project(s.left,y),c=project(s.right,y+7),v=terrainNoise(41,y,90);
       ctx.strokeStyle=css(mix([36,66,65],[68,102,87],v));ctx.lineWidth=7;
       ctx.beginPath();ctx.moveTo(a.x-left,a.y-top);ctx.lineTo(c.x-left,c.y-top);ctx.stroke();
+    }
+    // Broad quiet flow lanes follow the bend, rather than a row of transverse
+    // bands that makes a natural stream read like a lined artificial canal.
+    for(let lane=1;lane<5;lane++) {
+      ctx.beginPath();
+      for(let y=r.y;y<=r.y+r.height;y+=4){const s=riverSection(r,y),fraction=lane/5+.025*Math.sin(y*.027+lane),p=project(s.left+(s.right-s.left)*fraction,y);if(y===r.y)ctx.moveTo(p.x-left,p.y-top);else ctx.lineTo(p.x-left,p.y-top);}
+      ctx.strokeStyle=lane%2?'rgba(130,163,145,.13)':'rgba(18,46,49,.16)';ctx.lineWidth=lane%2?7:11;ctx.stroke();
     }
     // Muted irregular shallows at both banks; centre stays distinctly deeper.
     for(const side of ['left','right'] as const)for(let y=r.y+3;y<r.y+r.height-3;y+=5) {
@@ -81,16 +89,17 @@ export function buildWorldTerrain(scene:Phaser.Scene,plan:MeadowPlan,courtyard?:
     ctx.restore();
     // Broken rock/soil faces at the real stop; no bright continuous rectangle.
     for(let y=r.y+6;y<r.y+r.height-5;y+=13)for(const side of ['left','right'] as const) {
-      const s=riverSection(r,y),p=project(side==='left'?r.x:r.x+r.width,y),q=project(s[side],y+9);
-      ctx.strokeStyle=y%3?'#646449':'#434b36';ctx.lineWidth=3;
+      const s=riverSection(r,y),p=project(s[side]+(side==='left'?-3:3),y),q=project(s[side],y+9);
+      ctx.strokeStyle=y%3?'#646449':'#434b36';ctx.lineWidth=2;
       ctx.beginPath();ctx.moveTo(p.x-left,p.y-top-2);ctx.lineTo(q.x-left,q.y-top+1);ctx.stroke();
     }
   }
   texture.refresh();
+  const buildCpuMs=performance.now()-started;
   const image=scene.add.image(left,top,SURFACE_KEY).setOrigin(0,0).setDepth(-9600).setName('world-landscape-surface');
   image.once('destroy',()=>{if(scene.textures.exists(SURFACE_KEY))scene.textures.remove(SURFACE_KEY);});
   const objects:Phaser.GameObjects.GameObject[]=[image];
-  return{objects,diagnostics:()=>({texture:SURFACE_KEY,width,height,active:image.active&&scene.textures.exists(SURFACE_KEY),river:rivers.map(points=>points.map(p=>({...p}))),materials:['moss','litter','earth'],textureCount:scene.textures.getTextureKeys().filter(key=>key===SURFACE_KEY).length})};
+  return{objects,diagnostics:()=>({texture:SURFACE_KEY,width,height,active:image.active&&scene.textures.exists(SURFACE_KEY),river:rivers.map(points=>points.map(p=>({...p}))),materials:['moss','litter','earth'],buildCpuMs,textureCount:scene.textures.getTextureKeys().filter(key=>key===SURFACE_KEY).length})};
 }
 
 /** Small secondary silhouettes live beyond the existing physical stop. */

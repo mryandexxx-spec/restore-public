@@ -150,8 +150,8 @@ test('retreat preserves earlier progress and returns to the exact safe entry che
 test('restoration opens a physical shortcut and the restored workshop is a usable service', () => {
   const p = progressFor(), s = createState(DEFAULT_CONTENT, p), bridge = { x: 555, y: 380 };
   assert.equal(canStand(bridge, 18, getWorldZone(s.content, s.regionId, []).walls, getZone(s).bounds), false);
-  s.player.x = 490; s.player.y = 380;
-  ticks(s, 30, { x: 1, y: 0 }); assert.ok(s.player.x <= 502.0001);
+  s.player.x = 452; s.player.y = 380;
+  ticks(s, 30, { x: 1, y: 0 }); assert.ok(s.player.x <= 462.0001);
   p.restoredIds = ['old-bridge']; p.rewardedIds = ['first-crossing']; applyProgress(s, p);
   ticks(s, 50, { x: 1, y: 0 }); assert.ok(s.player.x > 590);
   s.player.x = 840; s.player.y = 410; assert.equal(getView(s).canUpgrade, false);
