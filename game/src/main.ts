@@ -18,6 +18,7 @@ const button = (id: string) => element<HTMLButtonElement>(id);
 const text = (id: string, value: string) => { const node = element(id); if (node.textContent !== value) node.textContent = value; };
 const show = (id: string, visible: boolean) => { element(id).hidden = !visible; };
 const id = () => 'op-' + crypto.randomUUID();
+const showPilotPortrait = new URLSearchParams(window.location.search).get('art') === 'pilot';
 const clock = new FixedClock(), sound = new SoundPort();
 type Modal = 'collection' | 'workshop' | 'settings' | null;
 type Pending = { operation: Operation; after(result: CommitResult): void; purchase: boolean };
@@ -226,7 +227,17 @@ function renderRoster(): void {
       if (!save || !canAct()) return;
       const squadIds = selected ? save.checkpoint.squadIds.filter(h => h !== hero.id) : [...save.checkpoint.squadIds, hero.id];
       perform({ type: 'squad', squadIds, activeHeroId: squadIds.includes(save.checkpoint.activeHeroId) ? save.checkpoint.activeHeroId : squadIds[0]! });
-    }); actions.append(member); card.append(heading, description, select, actions); element('roster').append(card);
+    }); actions.append(member);
+    if (showPilotPortrait && hero.id === 'vanguard') {
+      const identity = document.createElement('div'); identity.className = 'roster-identity';
+      const portrait = document.createElement('img'); portrait.className = 'roster-portrait';
+      portrait.src = import.meta.env.BASE_URL + 'actors/guardian-portrait.png';
+      portrait.alt = 'Портрет героя «' + hero.name + '»'; portrait.width = 64; portrait.height = 64;
+      portrait.decoding = 'async'; portrait.draggable = false;
+      const copy = document.createElement('div'); copy.className = 'roster-identity-copy'; copy.append(heading, description);
+      identity.append(portrait, copy); card.append(identity, select, actions);
+    } else card.append(heading, description, select, actions);
+    element('roster').append(card);
   }
 }
 function renderUpgrades(): void {
@@ -382,3 +393,4 @@ async function boot(): Promise<void> {
   });
 }
 void boot().catch(fail);
+
