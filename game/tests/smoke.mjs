@@ -4,12 +4,16 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { webkit } from 'playwright';
+import { WORLD_ASSETS } from '../test-build/world-assets.js';
 
 const packageRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const evidenceRoot = join(packageRoot, 'evidence');
 mkdirSync(evidenceRoot, { recursive: true });
 const baseURL = new URL(process.env.GAME_BASE_URL || 'http://127.0.0.1:4173/restore-public/game/');
 assert.equal(baseURL.pathname, '/restore-public/game/');
+const pilotURL = new URL(baseURL); pilotURL.searchParams.set('art', 'pilot');
+const moduleIds = WORLD_ASSETS.map(asset => asset.id).sort();
+let navigationURL = baseURL.href;
 const expectedBuild = JSON.parse(readFileSync(join(packageRoot, 'public/build-info.json'), 'utf8'));
 const git = (...args) => execFileSync('git', args, { cwd: packageRoot, encoding: 'utf8' }).trim();
 assert.equal(expectedBuild.sourceSha, git('rev-parse', 'HEAD'));
@@ -24,7 +28,7 @@ const evidence = {
   context: { viewport: { width: 956, height: 440 }, deviceScaleFactor: 1, isMobile: true, hasTouch: true, LIBGL_ALWAYS_SOFTWARE: '1' },
   limits: {
     browserBudgetMs: 240000,
-    scope: 'One connected game journey, a real replay, interrupted encounter recovery, and two viewport layouts.',
+    scope: 'Baseline boot then one opt-in art pilot journey, a real replay, interrupted encounter recovery, and matched restoration views in two viewport layouts.',
     input: 'Movement uses native Playwright mouse input on the visible joystick; battle actions use keyboard and visible buttons. Aim cancellation dispatches explicitly labelled synthetic touch PointerEvents to the real controls.',
     stateAccess: 'Only read-only restoreGame.snapshot and DOM/platform inspection. No state seeding, direct core commands, artificial victory, or save modification.',
     physical: 'Not a physical iPhone, multitouch, process-kill, eviction, sustained FPS, heat, battery, or product acceptance test.',
@@ -96,6 +100,60 @@ async function arenaReady() {
 async function screenshot(name) {
   const file = 'game-' + name + '.png';
   await page.screenshot({ path: join(evidenceRoot, file), fullPage: false, timeout: 5000 }); evidence.screenshots.push(file);
+}
+function assertPilotArt(value) {
+  const art = value.renderer?.art;
+  assert.ok(art, 'Read-only world art diagnostics missing');
+  assert.equal(art.mode, 'pilot'); assert.equal(art.ready, true);
+  assert.deepEqual([...art.loaded].sort(), moduleIds); assert.deepEqual(art.missing, []);
+  assert.equal(art.bridge, value.progress.restoredIds.includes('old-bridge') ? 'restored' : 'ruined');
+  assert.equal(art.workshop, value.progress.restoredIds.includes('old-forge') ? 'restored' : 'ruined');
+  for (const key of ['scrollX', 'scrollY', 'zoom']) assert.ok(Number.isFinite(art.camera[key]), 'Invalid art camera ' + key);
+  assert.ok(art.camera.zoom > 0);
+  return art;
+}
+async function settledWorld() {
+  await worldReady();
+  let previous, stable = 0;
+  return waitState('stationary world camera for art evidence', value => {
+    if (value.phase !== 'world' || value.saving || value.paused || value.controls.pointerActive) return false;
+    const camera = assertPilotArt(value).camera;
+    const still = previous && Math.abs(camera.scrollX - previous.scrollX) < 0.03 && Math.abs(camera.scrollY - previous.scrollY) < 0.03 && Math.abs(camera.zoom - previous.zoom) < 0.00001;
+    stable = still ? stable + 1 : 0; previous = { ...camera };
+    return stable >= 3;
+  }, 5000);
+}
+async function captureRestoration(place, variant, match = null) {
+  await endStick();
+  const originalViewport = page.viewportSize();
+  const frames = {};
+  for (const [orientation, viewport] of Object.entries({ landscape: evidence.context.viewport, portrait: { width: 440, height: 956 } })) {
+    await page.setViewportSize(viewport);
+    const value = await settledWorld(), art = assertPilotArt(value);
+    assert.equal(art[place], variant, 'Wrong rendered restoration variant at capture');
+    if (match) {
+      samePoint(value.player, match[orientation].player);
+      assert.equal(value.player.heroId, match[orientation].heroId);
+      assert.equal(value.player.weaponId, match[orientation].weaponId);
+      assert.ok(Math.abs(art.camera.scrollX - match[orientation].camera.scrollX) < 0.5, 'Before/after camera X differs');
+      assert.ok(Math.abs(art.camera.scrollY - match[orientation].camera.scrollY) < 0.5, 'Before/after camera Y differs');
+      assert.ok(Math.abs(art.camera.zoom - match[orientation].camera.zoom) < 0.00001, 'Before/after zoom differs');
+    }
+    const layout = await visibleBounds(['#joystick', '#collection-open', '#hero-vanguard', '#hero-ranger', '#hero-warden', '#explore', '#settings-open']);
+    const rootScroll = await page.evaluate(() => ({
+      width: innerWidth, height: innerHeight, scrollX, scrollY,
+      scrollWidth: document.documentElement.scrollWidth, scrollHeight: document.documentElement.scrollHeight,
+    }));
+    assert.ok(rootScroll.scrollWidth <= rootScroll.width + 1 && rootScroll.scrollHeight <= rootScroll.height + 1, 'World view introduced root overflow');
+    assert.equal(rootScroll.scrollX, 0); assert.equal(rootScroll.scrollY, 0);
+    const shot = `art-${place}-${variant}-${orientation}`;
+    await screenshot(shot);
+    frames[orientation] = { player: point(value.player), heroId: value.player.heroId, weaponId: value.player.weaponId, camera: { ...art.camera }, art: { ...art }, layout, rootScroll, screenshot: 'game-' + shot + '.png' };
+  }
+  await page.setViewportSize(originalViewport); await settledWorld();
+  evidence.observations.art ??= {};
+  evidence.observations.art[place + '-' + variant] = frames;
+  return frames;
 }
 async function visibleBounds(selectors) {
   const result = await page.evaluate(list => {
@@ -204,7 +262,7 @@ async function run() {
   page.on('framenavigated', frame => {
     if (frame !== page.mainFrame() || closing) return;
     const url = frame.url(); if (url === 'about:blank') return;
-    const expected = Date.now() <= navigationUntil && url === baseURL.href;
+    const expected = Date.now() <= navigationUntil && url === navigationURL;
     evidence.navigations.push({ url, expected }); if (!expected) evidence.unexpectedNavigations.push(url);
   });
   page.on('request', request => { if (!closing && evidence.network.requests.length < 150) evidence.network.requests.push({ method: request.method(), type: request.resourceType(), url: request.url() }); });
@@ -212,7 +270,7 @@ async function run() {
   page.on('requestfailed', request => {
     if (closing) return;
     const failure = { url: request.url(), error: request.failure()?.errorText || 'unknown' };
-    if (Date.now() <= navigationUntil && request.isNavigationRequest() && request.url() === baseURL.href && /abort|cancel/i.test(failure.error)) evidence.network.expectedNavigationAborts.push(failure);
+    if (Date.now() <= navigationUntil && request.isNavigationRequest() && request.url() === navigationURL && /abort|cancel/i.test(failure.error)) evidence.network.expectedNavigationAborts.push(failure);
     else if (evidence.network.failedRequests.length < 32) evidence.network.failedRequests.push(failure);
   });
   await context.route('**/*', async route => {
@@ -233,9 +291,17 @@ async function run() {
     const platform = await page.evaluate(async () => ({ controller: navigator.serviceWorker.controller?.scriptURL ?? null, scopes: (await navigator.serviceWorker.getRegistrations()).map(registration => registration.scope) }));
     assert.equal(platform.controller, new URL('sw.js', baseURL).href); assert.deepEqual(platform.scopes, [baseURL.href]);
     evidence.observations.boot = { platform, renderer: value.renderer, layout: await visibleBounds(['#joystick', '#collection-open', '#hero-vanguard', '#hero-ranger', '#hero-warden', '#settings-open']) };
+    assert.equal(value.renderer.art.mode, 'baseline', 'Ordinary game route must retain the accepted presentation');
     await screenshot('world');
+    navigationURL = pilotURL.href; navigationUntil = Date.now() + 25000;
+    await page.goto(navigationURL, { waitUntil: 'domcontentloaded', timeout: 20000 });
+    const pilot = await worldReady(23000); navigationUntil = 0;
+    assert.deepEqual(pilot.buildInfo, expectedBuild); assertPilotArt(pilot);
+    for (const key of ['balances', 'restoredIds', 'rewardedIds', 'equipment', 'items', 'settings']) assert.deepEqual(pilot.progress[key], value.progress[key], 'Presentation mode changed saved ' + key);
+    evidence.observations.pilotBoot = { url: navigationURL, renderer: pilot.renderer, sameSavedProgress: true };
   });
 
+  let bridgeBefore, workshopBefore;
   await stage('owned equipment, real closed bridge collision, voluntary scout and decline', async () => {
     await click('#collection-open');
     await page.locator('#equipment-vanguard').selectOption('spare-staff');
@@ -256,6 +322,7 @@ async function run() {
     await click('#decline'); const after = await worldReady();
     samePoint(after.player, before.player); assert.equal(after.progress.session, null); assert.deepEqual(after.progress.rewardedIds, []); assert.equal(after.progress.balances.supplies, 0);
     evidence.observations.worldBeforeRestore = { blockedAt: point(blocked.player), staticBodies: blocked.renderer.staticBodies, declinedWithoutReward: true, itemId: after.progress.equipment.vanguard };
+    bridgeBefore = await captureRestoration('bridge', 'ruined');
   });
 
   let crossingEntry, workshopEntry;
@@ -292,24 +359,28 @@ async function run() {
     await screenshot('first-victory');
     const returned = await returnFromResult(crossingEntry);
     evidence.observations.firstVictory = { actions: played.actions, result: played.value.result, balance: returned.progress.balances.supplies, returnPoint: point(returned.player) };
+    await captureRestoration('bridge', 'restored', bridgeBefore);
   });
 
   await stage('restored bridge changes traversal; workshop retreat grants no reward', async () => {
     const crossed = await goTo({ x: 650, y: 380 });
     assert.ok(crossed.player.x > 610); assert.ok(Math.abs(crossed.player.y - 380) < 10); assert.equal(crossed.renderer.staticBodies, 2);
-    await goTo({ x: 780, y: 410 }); await scoutEncounter('workshop'); workshopEntry = await enterEncounter('workshop');
+    // Inside the real scouting range with movement tolerance, outside the canopy fade.
+    await goTo({ x: 775, y: 480 }); await scoutEncounter('workshop'); workshopEntry = await enterEncounter('workshop');
     await click('#retreat');
     const result = await waitState('retreat committed', value => value.phase === 'result' && value.result?.committed && !value.saving);
     assert.equal(result.result.kind, 'retreat'); assert.equal(result.progress.balances.supplies, 8); assert.deepEqual(result.progress.rewardedIds, ['first-crossing']);
     await returnFromResult(workshopEntry);
     evidence.observations.functionalBridge = { crossedAt: point(crossed.player), staticBodiesAfter: crossed.renderer.staticBodies, workshopEntry, retreatKeptBalance: result.progress.balances.supplies };
+    workshopBefore = await captureRestoration('workshop', 'ruined');
   });
 
   await stage('second played victory unlocks a real workshop upgrade and resource spend', async () => {
     await scoutEncounter('workshop'); workshopEntry = await enterEncounter('workshop'); const played = await fight('workshop');
     assert.equal(played.value.progress.balances.supplies, 20); assert.equal(played.value.result.firstClear, true);
     assert.deepEqual([...played.value.progress.restoredIds].sort(), ['old-bridge', 'old-forge']);
-    await returnFromResult(workshopEntry); await click('#workshop-open');
+    await returnFromResult(workshopEntry); await captureRestoration('workshop', 'restored', workshopBefore);
+    await click('#workshop-open');
     await click('#upgrade-spare-staff');
     const improved = await waitState('actual owned staff upgrade committed', value => !value.saving && value.progress.items['spare-staff'].level === 2);
     assert.equal(improved.progress.balances.supplies, 17); assert.equal(improved.lastCommit.outcome, 'item-upgraded');
@@ -337,6 +408,7 @@ async function run() {
     assert.deepEqual(loaded.progress.equipment, before.progress.equipment); assert.deepEqual(loaded.progress.items, before.progress.items);
     assert.deepEqual(loaded.progress.rewardedIds, before.progress.rewardedIds); assert.deepEqual(loaded.progress.restoredIds, before.progress.restoredIds);
     assert.deepEqual(loaded.progress.balances, before.progress.balances); samePoint(loaded.player, before.progress.checkpoint.point);
+    assertPilotArt(loaded);
     evidence.observations.reload = { settings: loaded.progress.settings, balance: loaded.progress.balances.supplies, ownedItem: loaded.progress.items['spare-staff'], location: point(loaded.player) };
   });
 
@@ -384,3 +456,4 @@ try {
   evidence.elapsedMs = Date.now() - startedAt; evidence.completedAt = new Date().toISOString();
   writeFileSync(join(evidenceRoot, 'game-webkit-smoke.json'), JSON.stringify(evidence, null, 2) + '\n');
 }
+

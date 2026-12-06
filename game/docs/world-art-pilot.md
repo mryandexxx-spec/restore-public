@@ -1,0 +1,39 @@
+# Modular world art pilot
+
+Open the existing game with `?art=pilot` to try the modular world presentation. The ordinary route retains the foundation presentation. Both modes use the same gameplay, saved progress, encounters, rewards, equipment and controls. This is an opt-in visual preview, not a second game or a new save profile.
+
+## Runtime contract
+
+- `src/world-assets.ts` lists stable module IDs, texture keys, relative file paths, normalized ground anchors and projected display widths.
+- `src/world-art.ts` builds terrain, paths, bounded water, independent scenery and interaction signals in the existing projection. The renderer owns and destroys the resulting objects on scene changes or layout rebuilds.
+- The bridge deck is placed at the actual gate centre. Its state follows committed restoration progress; the walking deck stays below actor feet. The crossing's scouting marker remains at its separate interaction point.
+- Water occupies the existing collision barrier. Both original routes around its ends remain visible and passable. Scenery does not add collision bodies or change the map.
+- The workshop is an open smithy pavilion over the existing passable interaction area. It becomes warm and functional after its existing restoration transaction. The canopy becomes translucent when it would obscure the hero.
+- Solid-looking trees and rocks are placed outside the movement bounds or on existing blocked strips. Small ground marks are flat decoration.
+- Cosmetic water/glow animation uses simulation time. Existing pause, visibility and modal behavior remains authoritative.
+- The actor atlas, independently drawn weapons and arena presentation remain technical placeholders in this pilot.
+
+## Assets and reproducibility
+
+Six original RGBA PNG modules are shipped in `public/world/`: intact/broken bridge, active/cold damaged smithy, pine and rock cluster. Each image is 1254 × 1254 pixels. The two damaged variants were derived from the corresponding intact source while retaining the camera, object placement and footprint. Pixel data is retained as generated; the runtime handles scale, placement and depth.
+
+`public/world/provenance.json` records actual bytes, dimensions, SHA-256, source and per-asset generation attempts. These are original assets generated for this project through native image generation, with no imported third-party artwork. Generation provenance is not an assertion of exclusive intellectual-property rights or commercial legal clearance.
+
+The six files total 6,767,005 bytes; the largest is 1,616,947 bytes. Each fits the existing 2 MiB precache limit. PNGs under `world/` are included explicitly in the existing service worker precache so an opted-in scene can open offline after preparation. Decoded RGBA storage for these six images alone is about 37.7 MB before texture/runtime overhead; compressed download size is not a GPU-memory or performance measurement.
+
+For another module: create one isolated transparent object in the same orthographic 2:1 projection and light direction; retain its source bytes; inspect its ground contact and footprint; add its ID/pivot/width; record measured provenance; place it using existing world coordinates and depth. For a state variant, preserve the footprint and verify the actual changed gameplay state selects it. Do not bake the full map or an alternate whole-world illustration into a background.
+
+The present small set demonstrates independent placement and reuse. It does not qualify mass asset production, a full character animation/weapon pipeline, final artwork quality or sustained device performance.
+
+## Validation and review
+
+The asset contract checks PNG structure, dimensions, transparency capability, hashes, sizes, unique IDs, pivots, release inventory and offline allowlist coverage. The existing browser journey plays real victories and captures the same world location before/after in landscape and portrait. It also checks the opened gate, real workshop upgrade, reward-once and reload. The existing PWA smoke opens the opted-in scene in a fresh offline document and reloads it, checking loaded modules and actual cache entries.
+
+Renderer art diagnostics are read-only: mode, loaded/missing module IDs, committed bridge/workshop appearance and camera coordinates. No debug control changes progress or creates a victory.
+
+Browser evidence is separate from owner visual review and physical iPhone acceptance. Orientation remains a review variable; this pilot does not select a permanent orientation. Large portraits, hero/enemy art, combat VFX/SFX and the complete revised interface are later work.
+
+## API references
+
+- [Phaser Image](https://docs.phaser.io/phaser/concepts/gameobjects/image)
+- [Phaser Loader](https://docs.phaser.io/phaser/concepts/loader)

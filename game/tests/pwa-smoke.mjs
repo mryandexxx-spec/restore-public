@@ -8,11 +8,13 @@ import { dirname, extname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 import { DEMO_LEDGER } from '../test-build/progression.js';
+import { WORLD_ASSETS } from '../test-build/world-assets.js';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const evidenceRoot = join(root, 'evidence');
 const production = join(root, 'dist');
 const basePath = '/restore-public/game/';
+const moduleIds = WORLD_ASSETS.map(asset => asset.id).sort();
 const source = JSON.parse(readFileSync(join(production, 'build-info.json'), 'utf8'));
 assert.equal(source.buildMode, 'demo');
 assert.match(source.sourceSha, /^[a-f0-9]{40}$/);
@@ -34,7 +36,7 @@ const evidence = {
   limits: {
     budgetMs: 240000,
     updates: 'The exact regular dist and one CI-only candidate-b build of the same source. Native browser waiting/activation; no second production release or future-schema compatibility claim.',
-    offline: 'A new document and reload in a prepared browser profile, plus an unprepared profile negative control. Not physical iPhone standalone or OS process termination.',
+    offline: 'A new opt-in art pilot document and reload with all world modules loaded in a prepared browser profile, plus an unprepared profile negative control. Not physical iPhone standalone or OS process termination.',
     rendering: 'Headless Chromium with software GL; no hardware frame-rate, heat or battery measurement.',
     commerce: 'Explicitly labelled demo grant only; no payment network or SDK.',
   },
@@ -111,7 +113,17 @@ async function ready(target = page, allowNavigation = false) {
   const value = await waitState('ready committed world', state => state.ready && !state.saving && state.phase === 'world', target, 25000, allowNavigation);
   assert.ok(value.progress);
   assert.equal(value.progress.session, null);
+  assertPilotArt(value);
   return value;
+}
+function assertPilotArt(value) {
+  const art = value.renderer?.art;
+  assert.ok(art, 'World art diagnostics missing');
+  assert.equal(art.mode, 'pilot'); assert.equal(art.ready, true);
+  assert.deepEqual([...art.loaded].sort(), moduleIds); assert.deepEqual(art.missing, []);
+  assert.equal(art.bridge, value.progress.restoredIds.includes('old-bridge') ? 'restored' : 'ruined');
+  assert.equal(art.workshop, value.progress.restoredIds.includes('old-forge') ? 'restored' : 'ruined');
+  return art;
 }
 async function resume(target = page) {
   await target.bringToFront();
@@ -255,7 +267,9 @@ try {
   await new Promise((resolveListen, rejectListen) => { server.once('error', rejectListen); server.listen(0, '127.0.0.1', resolveListen); });
   origin = 'http://127.0.0.1:' + server.address().port;
   const url = origin + basePath;
+  const pilotUrl = url + '?art=pilot';
   evidence.baseURL = url;
+  evidence.pilotURL = pilotUrl;
   browser = await chromium.launch({
     headless: true, timeout: 30000,
     args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
@@ -270,7 +284,7 @@ try {
   let profile;
 
   await stage('first install is controlled and saves a real settings choice and demo grant', async () => {
-    await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 20000 });
+    await page.goto(pilotUrl, { waitUntil: 'domcontentloaded', timeout: 20000 });
     // The application owns the one safe initial reload needed by clientsClaim:false.
     const initial = await ready(page, true);
     assert.equal(initial.buildId, source.sourceSha);
@@ -293,13 +307,15 @@ try {
     const requestsBefore = evidence.serverRequests.length;
     await page.close();
     page = await context.newPage(); attach(page);
-    const response = await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 20000 });
+    const response = await page.goto(pilotUrl, { waitUntil: 'domcontentloaded', timeout: 20000 });
     assert.equal(response.status(), 200);
     assert.equal(response.fromServiceWorker(), true, 'Offline document did not come from the real worker');
-    assert.deepEqual(durable(await ready()), profile);
+    const offlineFresh = await ready();
+    assert.deepEqual(durable(offlineFresh), profile);
     const reloaded = await page.reload({ waitUntil: 'domcontentloaded', timeout: 20000 });
     assert.equal(reloaded.fromServiceWorker(), true);
-    assert.deepEqual(durable(await ready()), profile);
+    const offlineReload = await ready();
+    assert.deepEqual(durable(offlineReload), profile);
     const uncachedFailed = await page.evaluate(async () => {
       try { await fetch('/restore-public/uncached-probe.txt', { cache: 'no-store' }); return false; } catch { return true; }
     });
@@ -309,13 +325,13 @@ try {
     try {
       const blank = await empty.newPage();
       let failed = false;
-      try { await blank.goto(url, { waitUntil: 'domcontentloaded', timeout: 5000 }); } catch { failed = true; }
+      try { await blank.goto(pilotUrl, { waitUntil: 'domcontentloaded', timeout: 5000 }); } catch { failed = true; }
       assert.equal(failed, true, 'A never-prepared browser profile unexpectedly launched offline');
       assert.equal(await blank.evaluate(() => Boolean(window.restoreGame)).catch(() => false), false);
     } finally { await empty.close(); }
     await context.setOffline(false);
     await resume();
-    evidence.offline = { freshDocument: true, reload: true, navigationFromServiceWorker: true, uncachedNegative: true, unpreparedNegative: true, profile };
+    evidence.offline = { freshDocument: true, reload: true, navigationFromServiceWorker: true, uncachedNegative: true, unpreparedNegative: true, profile, art: { freshDocument: offlineFresh.renderer.art, reload: offlineReload.renderer.art } };
   });
 
   await stage('cache scope excludes the historical routes and an independent observer', async () => {
@@ -337,8 +353,10 @@ try {
       assert.ok(cache.name.includes('restore-game-v1'), 'Unexpected cache: ' + cache.name);
       for (const cachedUrl of cache.urls) assert.ok(cachedUrl.startsWith(url), 'Game cached another scope: ' + cachedUrl);
     }
+    const cachedPaths = new Set(caches.flatMap(cache => cache.urls.map(cachedUrl => new URL(cachedUrl).pathname)));
+    for (const asset of WORLD_ASSETS) assert.ok(cachedPaths.has(basePath + asset.file), 'World module absent from real precache: ' + asset.id);
     second = await context.newPage(); attach(second);
-    await second.goto(url + '?second-window', { waitUntil: 'domcontentloaded' });
+    await second.goto(pilotUrl + '&second-window', { waitUntil: 'domcontentloaded' });
     await ready(second);
     assert.equal((await workers(second)).controllerId, source.sourceSha);
     evidence.scope = { registrations, caches, observerUncontrolled: true };
@@ -431,7 +449,7 @@ try {
     assert.equal(before.control.activeBuildId, source.sourceSha, 'Worker itself modified storage ownership');
     assert.deepEqual(durable(before.save), profile);
     page = await context.newPage(); attach(page);
-    await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 20000 });
+    await page.goto(pilotUrl, { waitUntil: 'domcontentloaded', timeout: 20000 });
     const loaded = await ready();
     assert.equal(loaded.buildId, candidateId);
     assert.equal(loaded.buildInfo.sourceSha, source.sourceSha);
@@ -482,3 +500,4 @@ try {
   rmSync(temporary, { recursive: true, force: true });
   console.log('PWA platform smoke: ' + evidence.outcome + ' in ' + evidence.elapsedMs + ' ms');
 }
+
