@@ -1,0 +1,152 @@
+import { openDB, type DBSchema, type IDBPDatabase } from 'idb';
+import { DEFAULT_CONTENT, validateContent, type Content } from './content.js';
+import { DEMO_LEDGER, ProgressionError, applyAction, canonical, checkId, fail, initialSave, integer, migrateSave, record, timestamp, validateConfig, validateSave, type CommitResult, type LedgerConfig, type Operation, type Receipt, type SaveSnapshot } from './progression.js';
+
+export { ProgressionError as PersistenceError } from './progression.js';
+export type { CommitResult, Operation, Receipt, SaveSnapshot } from './progression.js';
+export const DATABASE_NAME = 'restore-game';
+export const DATABASE_VERSION = 2;
+export interface BuildControl { activeBuildId: string }
+/** Host obtains both identities by MessageChannel from the actual controller and registration.active.
+ * It must also verify they are the same active worker. These fields are cooperating-client proof,
+ * not a security token against a hostile script or an edited database. */
+export interface WorkerBuildProof { controllerBuildId: string; activeBuildId: string }
+export interface StoreOptions {
+  buildId: string; workerProof: WorkerBuildProof; dbName?: string; content?: Content; config?: LedgerConfig; allowMockCommerce?: boolean;
+  onBlocked?: () => void; onVersionChange?: (reason: 'versionchange' | 'terminated') => void;
+}
+interface GameDatabase extends DBSchema {
+  state: { key: string; value: unknown };
+  receipts: { key: string; value: Receipt };
+  control: { key: string; value: BuildControl };
+}
+function wrapped(error: unknown): ProgressionError {
+  if (error instanceof ProgressionError) return error;
+  const name = error instanceof Error ? error.name : 'UnknownError';
+  return new ProgressionError(name === 'VersionError' ? 'future-schema' : 'storage', 'Storage operation failed: ' + name, error);
+}
+export function validateBuildProof(buildId: string, proof: WorkerBuildProof): void {
+  checkId(buildId);
+  if (!record(proof) || proof.controllerBuildId !== buildId || proof.activeBuildId !== buildId) fail('stale-build', 'Wait for the matching active application worker before accessing progression');
+}
+function validateControl(value: unknown): asserts value is BuildControl {
+  if (!record(value) || typeof value.activeBuildId !== 'string') fail('corrupt', 'Build ownership is missing');
+  try { checkId(value.activeBuildId); } catch { fail('corrupt', 'Build ownership is malformed'); }
+}
+function writable(control: BuildControl, buildId: string): void {
+  validateControl(control);
+  if (control.activeBuildId !== buildId) fail('stale-build', 'A different application build owns this save; reopen the game');
+}
+function validateReceipt(receipt: unknown, operationId: string, save: SaveSnapshot): asserts receipt is Receipt {
+  if (!record(receipt) || receipt.id !== operationId || typeof receipt.payload !== 'string' || typeof receipt.outcome !== 'string' || !integer(receipt.revision) || receipt.revision < 1 || receipt.revision > save.revision || !integer(receipt.committedAt) || receipt.committedAt > save.savedAt) fail('corrupt', 'Operation receipt is malformed');
+}
+
+export class GameStore {
+  private closed = false;
+  private durability: 'strict' | 'default' = 'strict';
+  constructor(private readonly db: IDBPDatabase<GameDatabase>, private readonly options: StoreOptions, private readonly content: Content, private readonly config: LedgerConfig) {}
+  close(): void { this.closed = true; this.db.close(); }
+  diagnostics() { return { dbName: this.db.name, dbVersion: this.db.version, buildId: this.options.buildId, closed: this.closed, durability: this.durability }; }
+  private ensureOpen(): void { if (this.closed) fail('closed', 'Storage connection is closed; reopen the game'); }
+  private transaction() {
+    this.ensureOpen();
+    try { return this.db.transaction(['state', 'receipts', 'control'], 'readwrite', { durability: 'strict' }); }
+    catch (error) {
+      if (!(error instanceof TypeError)) throw wrapped(error);
+      this.durability = 'default';
+      try { return this.db.transaction(['state', 'receipts', 'control'], 'readwrite'); } catch (fallbackError) { throw wrapped(fallbackError); }
+    }
+  }
+  /** Existing reads do not adopt a build, grant rewards, clear a battle or advance offline time.
+   * Root host explicitly finishes an interrupted session before restoring its world projection. */
+  async load(now = Date.now()): Promise<SaveSnapshot> {
+    timestamp(now);
+    const tx = this.transaction();
+    try {
+      const stateStore = tx.objectStore('state'), controlStore = tx.objectStore('control');
+      const raw = await stateStore.get('current'), control = await controlStore.get('current');
+      if (control !== undefined) validateControl(control);
+      let save: SaveSnapshot;
+      if (raw === undefined) {
+        if (control !== undefined || await tx.objectStore('receipts').count()) fail('corrupt', 'Save is missing while its journal or ownership exists');
+        validateBuildProof(this.options.buildId, this.options.workerProof);
+        save = initialSave(this.content, this.config, now);
+        await stateStore.put(save, 'current');
+        await controlStore.put({ activeBuildId: this.options.buildId }, 'current');
+      } else {
+        if (control === undefined && (!record(raw) || raw.schema !== 1)) fail('corrupt', 'Existing save has no build ownership');
+        const migration = migrateSave(raw, this.content, this.config); save = migration.save;
+        if (migration.migrated) {
+          if (control !== undefined) writable(control, this.options.buildId);
+          else validateBuildProof(this.options.buildId, this.options.workerProof);
+          await stateStore.put(save, 'current');
+          if (control === undefined) await controlStore.put({ activeBuildId: this.options.buildId }, 'current');
+        }
+      }
+      await tx.done; return save;
+    } catch (error) { try { tx.abort(); } catch {} await tx.done.catch(() => {}); throw wrapped(error); }
+  }
+  async execute(operation: Operation, now = Date.now()): Promise<CommitResult> {
+    timestamp(now);
+    if (!record(operation)) fail('invalid', 'Invalid operation envelope');
+    checkId(operation.id);
+    if (!integer(operation.expectedRevision)) fail('invalid', 'Invalid expected revision');
+    const payload = canonical(operation.action), tx = this.transaction();
+    try {
+      const stateStore = tx.objectStore('state'), receiptStore = tx.objectStore('receipts');
+      const control = await tx.objectStore('control').get('current'); validateControl(control); writable(control, this.options.buildId);
+      const current = await stateStore.get('current'); validateSave(current, this.content, this.config);
+      const previous = await receiptStore.get(operation.id);
+      if (previous !== undefined) {
+        validateReceipt(previous, operation.id, current);
+        if (previous.payload !== payload) fail('mismatch', 'Operation ID already has a different payload');
+        await tx.done; return { save: current, receipt: previous, duplicate: true };
+      }
+      if (current.revision !== operation.expectedRevision) fail('conflict', 'Progress changed in another window; reload the latest revision');
+      if (current.revision === Number.MAX_SAFE_INTEGER) fail('invalid', 'Save revision overflow');
+      const { save, outcome } = applyAction(current, operation.action, this.content, this.config, this.options.allowMockCommerce === true);
+      save.revision += 1; save.savedAt = Math.max(current.savedAt, now); validateSave(save, this.content, this.config);
+      const receipt: Receipt = { id: operation.id, payload, revision: save.revision, outcome, committedAt: save.savedAt };
+      await stateStore.put(save, 'current'); await receiptStore.add(receipt, operation.id);
+      await tx.done;
+      return { save, receipt, duplicate: false };
+    } catch (error) { try { tx.abort(); } catch {} await tx.done.catch(() => {}); throw wrapped(error); }
+  }
+  async readControl(): Promise<BuildControl> {
+    this.ensureOpen();
+    try { const control = await this.db.get('control', 'current'); validateControl(control); return control; }
+    catch (error) { throw wrapped(error); }
+  }
+  /** Natural waiting service workers only: no skipWaiting, force activation or client claim.
+   * Caller first reads control, THEN obtains fresh matching worker identities, THEN calls this CAS.
+   * A delayed proof cannot overwrite ownership changed after that read. Save and journal stay intact. */
+  async adoptActivatedBuild(expectedActiveBuildId: string, proof: WorkerBuildProof): Promise<BuildControl> {
+    checkId(expectedActiveBuildId); validateBuildProof(this.options.buildId, proof);
+    const tx = this.transaction();
+    try {
+      const store = tx.objectStore('control'), control = await store.get('current'); validateControl(control);
+      if (control.activeBuildId !== expectedActiveBuildId) fail('stale-build', 'Build ownership changed during worker verification');
+      control.activeBuildId = this.options.buildId;
+      await store.put(control, 'current'); await tx.done; return control;
+    } catch (error) { try { tx.abort(); } catch {} await tx.done.catch(() => {}); throw wrapped(error); }
+  }
+}
+export async function openPersistence(options: StoreOptions): Promise<GameStore> {
+  validateBuildProof(options.buildId, options.workerProof);
+  const content = structuredClone(options.content ?? DEFAULT_CONTENT), config = structuredClone(options.config ?? DEMO_LEDGER);
+  validateContent(content); validateConfig(config, content);
+  let connection: IDBPDatabase<GameDatabase> | undefined, store: GameStore | undefined;
+  try {
+    connection = await openDB<GameDatabase>(options.dbName ?? DATABASE_NAME, DATABASE_VERSION, {
+      upgrade(db) {
+        if (!db.objectStoreNames.contains('state')) db.createObjectStore('state');
+        if (!db.objectStoreNames.contains('receipts')) db.createObjectStore('receipts');
+        if (!db.objectStoreNames.contains('control')) db.createObjectStore('control');
+      },
+      blocked() { options.onBlocked?.(); },
+      blocking() { if (store) store.close(); else connection?.close(); options.onVersionChange?.('versionchange'); },
+      terminated() { if (store) store.close(); options.onVersionChange?.('terminated'); }
+    });
+    store = new GameStore(connection, { ...options, workerProof: { ...options.workerProof } }, content, config); return store;
+  } catch (error) { connection?.close(); throw wrapped(error); }
+}

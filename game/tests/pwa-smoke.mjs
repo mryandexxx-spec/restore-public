@@ -1,0 +1,437 @@
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { createServer } from 'node:http';
+import { existsSync, mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, extname, join, relative, resolve, sep } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { chromium } from 'playwright';
+import { DEMO_LEDGER } from '../test-build/progression.js';
+
+const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+const evidenceRoot = join(root, 'evidence');
+const production = join(root, 'dist');
+const basePath = '/restore-public/game/';
+const source = JSON.parse(readFileSync(join(production, 'build-info.json'), 'utf8'));
+assert.equal(source.buildMode, 'demo');
+assert.match(source.sourceSha, /^[a-f0-9]{40}$/);
+assert.match(source.sourceTree, /^[a-f0-9]{40}$/);
+assert.equal(source.pwaBuildId, source.sourceSha, 'Main review artifact must remain the regular release');
+const candidateId = source.sourceSha + ':candidate-b';
+const temporary = mkdtempSync(join(tmpdir(), 'restore-game-pwa-'));
+const candidate = join(temporary, 'candidate-b');
+const hash = value => createHash('sha256').update(value).digest('hex');
+const startedAt = Date.now();
+const deadline = startedAt + 240000;
+const delay = ms => new Promise(resolveDelay => setTimeout(resolveDelay, ms));
+const offer = DEMO_LEDGER.mockOffers.find(value => value.id === 'demo-supplies');
+assert.ok(offer, 'UI demo offer must be defined');
+mkdirSync(evidenceRoot, { recursive: true });
+const evidence = {
+  schema: 1, kind: 'real-Chromium-game-service-worker-smoke', source,
+  checks: [], serverRequests: [], failedRequests: [], consoleErrors: [], pageErrors: [],
+  limits: {
+    budgetMs: 240000,
+    updates: 'The exact regular dist and one CI-only candidate-b build of the same source. Native browser waiting/activation; no second production release or future-schema compatibility claim.',
+    offline: 'A new document and reload in a prepared browser profile, plus an unprepared profile negative control. Not physical iPhone standalone or OS process termination.',
+    rendering: 'Headless Chromium with software GL; no hardware frame-rate, heat or battery measurement.',
+    commerce: 'Explicitly labelled demo grant only; no payment network or SDK.',
+  },
+};
+let browser, context, page, keeper, second, server, origin, release = 'a';
+let currentStage = 'build-candidate', lastSnapshot, failure;
+
+function treeHashes(directory) {
+  const hashes = {};
+  function visit(path) {
+    for (const name of readdirSync(path).sort()) {
+      const file = join(path, name);
+      if (statSync(file).isDirectory()) visit(file);
+      else hashes[relative(directory, file).split(sep).join('/')] = hash(readFileSync(file));
+    }
+  }
+  visit(directory);
+  return hashes;
+}
+const originalHashes = treeHashes(production);
+const generated = new Map(['public/build-info.json', 'evidence/provenance.json'].map(path => {
+  const absolute = join(root, path);
+  return [absolute, existsSync(absolute) ? readFileSync(absolute) : null];
+}));
+function restoreGenerated() {
+  for (const [path, bytes] of generated) {
+    if (bytes === null) rmSync(path, { force: true });
+    else writeFileSync(path, bytes);
+  }
+}
+function budget() { assert.ok(Date.now() < deadline, 'PWA smoke exceeded its budget at ' + currentStage); }
+async function bounded(promise, ms, description) {
+  let timer;
+  try {
+    return await Promise.race([promise, new Promise((_, reject) => {
+      timer = setTimeout(() => reject(new Error(description + ' timed out')), ms);
+    })]);
+  } finally { clearTimeout(timer); }
+}
+function attach(target) {
+  target.setDefaultTimeout(5000);
+  target.on('pageerror', error => evidence.pageErrors.push(error.message));
+  target.on('crash', () => evidence.pageErrors.push('Chromium game page crashed'));
+  target.on('console', message => {
+    if (message.type() === 'error') evidence.consoleErrors.push({ text: message.text(), url: message.location().url });
+  });
+}
+async function snapshot(target = page) {
+  budget();
+  const value = await bounded(target.evaluate(() => window.restoreGame?.snapshot()), 5000, 'Read-only game snapshot');
+  if (!value) return null;
+  assert.ok(!value.error, 'Game reported an error: ' + JSON.stringify(value.error));
+  if (value.renderer) assert.notEqual(value.renderer.contextLost, true);
+  lastSnapshot = value;
+  return value;
+}
+async function waitState(description, predicate, target = page, timeout = 15000, allowNavigation = false) {
+  const until = Math.min(deadline, Date.now() + timeout);
+  do {
+    try {
+      const value = await snapshot(target);
+      if (value && predicate(value)) return value;
+    } catch (error) {
+      if (!allowNavigation || !/Execution context was destroyed|Cannot find context|because of a navigation/i.test(error.message)) throw error;
+    }
+    await delay(80);
+  } while (Date.now() < until);
+  throw new Error(description + ' timed out; last=' + JSON.stringify({
+    ready: lastSnapshot?.ready, phase: lastSnapshot?.phase, saving: lastSnapshot?.saving,
+    error: lastSnapshot?.error, buildId: lastSnapshot?.buildId, progress: lastSnapshot?.progress,
+  }));
+}
+async function ready(target = page, allowNavigation = false) {
+  const value = await waitState('ready committed world', state => state.ready && !state.saving && state.phase === 'world', target, 25000, allowNavigation);
+  assert.ok(value.progress);
+  assert.equal(value.progress.session, null);
+  return value;
+}
+async function resume(target = page) {
+  await target.bringToFront();
+  await ready(target);
+  const until = Math.min(deadline, Date.now() + 5000);
+  do {
+    const state = await snapshot(target);
+    if (state && !state.paused && !state.saving) return state;
+    // A settings modal also pauses simulation; its close button is owned by settings().
+    // Only the visible lifecycle overlay is resumed here, never a hidden modal control.
+    if (await target.locator('#resume').isVisible()) await target.locator('#resume').click();
+    await delay(80);
+  } while (Date.now() < until);
+  throw new Error('World stayed paused after focus/resume');
+}
+async function click(selector, target = page) { await target.locator(selector).click({ timeout: 5000 }); }
+async function settings(action, predicate, target = page) {
+  await resume(target);
+  await click('#settings-open', target);
+  const before = await snapshot(target);
+  await action(target);
+  const after = await waitState('durable settings action', value => !value.saving && value.progress.revision > before.progress.revision && predicate(value), target);
+  await click('#settings-close', target);
+  await resume(target);
+  return after;
+}
+function durable(value) {
+  const progress = value.progress ?? value;
+  return {
+    balances: progress.balances, restoredIds: progress.restoredIds, rewardedIds: progress.rewardedIds,
+    items: progress.items, equipment: progress.equipment, checkpoint: progress.checkpoint,
+    settings: progress.settings, session: progress.session,
+  };
+}
+async function journal(target = page) {
+  return bounded(target.evaluate(() => new Promise((resolveRead, rejectRead) => {
+    const request = indexedDB.open('restore-game');
+    request.onerror = () => rejectRead(request.error);
+    request.onupgradeneeded = () => request.transaction.abort();
+    request.onsuccess = () => {
+      const db = request.result;
+      const tx = db.transaction(['state', 'control', 'receipts'], 'readonly');
+      const state = tx.objectStore('state').get('current');
+      const control = tx.objectStore('control').get('current');
+      const receipts = tx.objectStore('receipts').getAll();
+      tx.oncomplete = () => { const result = { save: state.result, control: control.result, receipts: receipts.result }; db.close(); resolveRead(result); };
+      tx.onabort = tx.onerror = () => { db.close(); rejectRead(tx.error || new Error('Journal read failed')); };
+    };
+  })), 5000, 'Independent read-only IndexedDB journal');
+}
+async function workers(target = page) {
+  return bounded(target.evaluate(async scope => {
+    const registration = await navigator.serviceWorker.getRegistration(scope);
+    if (!registration) return null;
+    async function identity(worker) {
+      if (!worker) return null;
+      return new Promise((resolveIdentity, rejectIdentity) => {
+        const channel = new MessageChannel();
+        const timer = setTimeout(() => { channel.port1.close(); rejectIdentity(new Error('Worker identity timeout')); }, 3500);
+        channel.port1.onmessage = event => {
+          clearTimeout(timer); channel.port1.close();
+          if (event.data?.type !== 'RESTORE_GAME_BUILD' || typeof event.data.buildId !== 'string') rejectIdentity(new Error('Malformed worker identity'));
+          else resolveIdentity(event.data.buildId);
+        };
+        worker.postMessage({ type: 'RESTORE_GAME_BUILD' }, [channel.port2]);
+      });
+    }
+    return {
+      scope: registration.scope,
+      activeId: await identity(registration.active), waitingId: await identity(registration.waiting),
+      controllerId: await identity(navigator.serviceWorker.controller),
+      activeState: registration.active?.state ?? null,
+      controllerScript: navigator.serviceWorker.controller?.scriptURL ?? null,
+    };
+  }, basePath), 12000, 'Independent service worker identities');
+}
+async function waitWorkers(description, predicate, target = page, timeout = 25000) {
+  const until = Math.min(deadline, Date.now() + timeout);
+  let value;
+  do {
+    value = await workers(target);
+    if (value && predicate(value)) return value;
+    await delay(100);
+  } while (Date.now() < until);
+  throw new Error(description + ' timed out; last=' + JSON.stringify(value));
+}
+async function stage(name, action) {
+  currentStage = name; budget();
+  const start = Date.now();
+  await action();
+  evidence.checks.push({ name, outcome: 'passed', elapsedMs: Date.now() - start });
+  console.log('PASS ' + name);
+}
+
+try {
+  await stage('build one synthetic next release from the exact source', async () => {
+    let output;
+    try {
+      output = execFileSync('npm', ['run', 'build', '--', '--outDir', candidate, '--emptyOutDir'], {
+        cwd: root, encoding: 'utf8', timeout: 90000, maxBuffer: 8 * 1024 * 1024,
+        env: { ...process.env, GAME_SW_TEST_REVISION: 'candidate-b' },
+      });
+    } catch (error) {
+      writeFileSync(join(evidenceRoot, 'pwa-candidate-build.log'), String(error.stdout || '') + String(error.stderr || ''));
+      throw error;
+    } finally { restoreGenerated(); }
+    writeFileSync(join(evidenceRoot, 'pwa-candidate-build.log'), output);
+    const metadata = JSON.parse(readFileSync(join(candidate, 'build-info.json'), 'utf8'));
+    assert.equal(metadata.sourceSha, source.sourceSha);
+    assert.equal(metadata.sourceTree, source.sourceTree);
+    assert.equal(metadata.baseSha, source.baseSha);
+    assert.equal(metadata.baseTree, source.baseTree);
+    assert.equal(metadata.pwaBuildId, candidateId);
+    assert.equal(metadata.pwaTestRevision, 'candidate-b');
+    assert.deepEqual(treeHashes(production), originalHashes, 'Candidate build overwrote normal dist');
+    evidence.releases = { a: { id: source.sourceSha, hashes: originalHashes }, b: { id: candidateId, metadata, hashes: treeHashes(candidate) } };
+  });
+
+  const mime = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.svg': 'image/svg+xml', '.png': 'image/png', '.txt': 'text/plain; charset=utf-8' };
+  server = createServer((request, response) => {
+    const pathname = new URL(request.url, 'http://127.0.0.1').pathname;
+    if (evidence.serverRequests.length < 500) evidence.serverRequests.push({ path: pathname, release });
+    response.setHeader('Cache-Control', 'no-store');
+    response.setHeader('X-Content-Type-Options', 'nosniff');
+    if (pathname === '/favicon.ico') { response.writeHead(204); response.end(); return; }
+    if (pathname === '/restore-public/observer.html' || pathname === '/restore-public/lab/') {
+      response.setHeader('Content-Type', mime['.html']);
+      response.end('<!doctype html><meta charset="utf-8"><title>Independent scope observer</title><p>No game scripts or worker registration.</p>');
+      return;
+    }
+    if (pathname === '/restore-public/uncached-probe.txt') { response.end('Outside the game offline allowlist.'); return; }
+    if (!pathname.startsWith(basePath)) { response.writeHead(404); response.end('Not found'); return; }
+    const directory = release === 'a' ? production : candidate;
+    const file = resolve(directory, pathname.slice(basePath.length) || 'index.html');
+    if (!file.startsWith(directory + sep)) { response.writeHead(403); response.end('Forbidden'); return; }
+    try {
+      response.setHeader('Content-Type', mime[extname(file)] || 'application/octet-stream');
+      response.end(readFileSync(file));
+    } catch { response.writeHead(404); response.end('Not found'); }
+  });
+  await new Promise((resolveListen, rejectListen) => { server.once('error', rejectListen); server.listen(0, '127.0.0.1', resolveListen); });
+  origin = 'http://127.0.0.1:' + server.address().port;
+  const url = origin + basePath;
+  evidence.baseURL = url;
+  browser = await chromium.launch({
+    headless: true, timeout: 30000,
+    args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
+  });
+  evidence.browser = { engine: 'chromium', version: browser.version(), playwright: source.versions.playwright, renderer: 'headless software GL requested' };
+  context = await browser.newContext({
+    viewport: { width: 956, height: 440 }, deviceScaleFactor: 1, isMobile: true, hasTouch: true,
+    locale: 'ru-RU', colorScheme: 'dark', reducedMotion: 'reduce', serviceWorkers: 'allow',
+  });
+  context.on('requestfailed', request => evidence.failedRequests.push({ url: request.url(), error: request.failure()?.errorText }));
+  page = await context.newPage(); attach(page);
+  let profile;
+
+  await stage('first install is controlled and saves a real settings choice and demo grant', async () => {
+    await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 20000 });
+    // The application owns the one safe initial reload needed by clientsClaim:false.
+    const initial = await ready(page, true);
+    assert.equal(initial.buildId, source.sourceSha);
+    const installed = await waitWorkers('matching active worker and controller', value => value.activeId === source.sourceSha && value.controllerId === source.sourceSha && value.activeState === 'activated');
+    assert.equal(installed.scope, url);
+    const changed = await settings(target => click('#fps30', target), value => value.progress.settings.fps === 30);
+    const before = changed.progress.balances[offer.resourceId];
+    await settings(target => click('#mock-grant', target), value => value.progress.balances[offer.resourceId] === before + offer.amount);
+    profile = durable(await ready());
+    const stored = await journal();
+    assert.deepEqual(durable(stored.save), profile);
+    assert.equal(stored.control.activeBuildId, source.sourceSha);
+    assert.equal(profile.restoredIds.length, 0, 'Demo purchase cannot restore a location');
+    assert.equal(profile.rewardedIds.length, 0, 'Demo purchase cannot claim a first-clear reward');
+    evidence.firstInstall = { workers: installed, profile, revision: stored.save.revision };
+  });
+
+  await stage('prepared fresh offline document and reload preserve progress; unprepared launch fails', async () => {
+    await context.setOffline(true);
+    const requestsBefore = evidence.serverRequests.length;
+    await page.close();
+    page = await context.newPage(); attach(page);
+    const response = await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 20000 });
+    assert.equal(response.status(), 200);
+    assert.equal(response.fromServiceWorker(), true, 'Offline document did not come from the real worker');
+    assert.deepEqual(durable(await ready()), profile);
+    const reloaded = await page.reload({ waitUntil: 'domcontentloaded', timeout: 20000 });
+    assert.equal(reloaded.fromServiceWorker(), true);
+    assert.deepEqual(durable(await ready()), profile);
+    const uncachedFailed = await page.evaluate(async () => {
+      try { await fetch('/restore-public/uncached-probe.txt', { cache: 'no-store' }); return false; } catch { return true; }
+    });
+    assert.equal(uncachedFailed, true, 'Uncached, out-of-scope request succeeded offline');
+    assert.equal(evidence.serverRequests.length, requestsBefore, 'Prepared offline journey unexpectedly reached the server');
+    const empty = await browser.newContext({ offline: true, serviceWorkers: 'allow' });
+    try {
+      const blank = await empty.newPage();
+      let failed = false;
+      try { await blank.goto(url, { waitUntil: 'domcontentloaded', timeout: 5000 }); } catch { failed = true; }
+      assert.equal(failed, true, 'A never-prepared browser profile unexpectedly launched offline');
+      assert.equal(await blank.evaluate(() => Boolean(window.restoreGame)).catch(() => false), false);
+    } finally { await empty.close(); }
+    await context.setOffline(false);
+    await resume();
+    evidence.offline = { freshDocument: true, reload: true, navigationFromServiceWorker: true, uncachedNegative: true, unpreparedNegative: true, profile };
+  });
+
+  await stage('cache scope excludes the historical routes and an independent observer', async () => {
+    keeper = await context.newPage(); attach(keeper);
+    await keeper.goto(origin + '/restore-public/observer.html', { waitUntil: 'domcontentloaded' });
+    assert.equal(await keeper.evaluate(() => Boolean(navigator.serviceWorker.controller)), false);
+    const registrations = await keeper.evaluate(async () => (await navigator.serviceWorker.getRegistrations()).map(registration => registration.scope));
+    assert.deepEqual(registrations, [url]);
+    const caches = await keeper.evaluate(async () => {
+      const result = [];
+      for (const name of await globalThis.caches.keys()) {
+        const cache = await globalThis.caches.open(name);
+        result.push({ name, urls: (await cache.keys()).map(request => request.url) });
+      }
+      return result;
+    });
+    assert.ok(caches.length > 0);
+    for (const cache of caches) {
+      assert.ok(cache.name.includes('restore-game-v1'), 'Unexpected cache: ' + cache.name);
+      for (const cachedUrl of cache.urls) assert.ok(cachedUrl.startsWith(url), 'Game cached another scope: ' + cachedUrl);
+    }
+    second = await context.newPage(); attach(second);
+    await second.goto(url + '?second-window', { waitUntil: 'domcontentloaded' });
+    await ready(second);
+    assert.equal((await workers(second)).controllerId, source.sourceSha);
+    evidence.scope = { registrations, caches, observerUncontrolled: true };
+  });
+
+  await stage('a real next worker waits for both old clients and rejects forced activation', async () => {
+    release = 'b';
+    await keeper.evaluate(async scope => {
+      const registration = await navigator.serviceWorker.getRegistration(scope);
+      if (!registration) throw new Error('Game registration missing');
+      await registration.update();
+    }, basePath);
+    const waiting = await waitWorkers('candidate waits while old clients remain', value => value.activeId === source.sourceSha && value.waitingId === candidateId, keeper);
+    await keeper.evaluate(async scope => {
+      const registration = await navigator.serviceWorker.getRegistration(scope);
+      if (!registration?.waiting) throw new Error('Candidate worker is not waiting');
+      registration.waiting.postMessage({ type: 'SKIP_WAITING' });
+    }, basePath);
+    await delay(500);
+    const unchanged = await workers(keeper);
+    assert.equal(unchanged.activeId, source.sourceSha, 'Generic SKIP_WAITING forced activation');
+    assert.equal(unchanged.waitingId, candidateId);
+    assert.equal((await snapshot()).buildId, source.sourceSha, 'Waiting update reloaded the old game');
+    assert.equal((await snapshot(second)).buildId, source.sourceSha);
+    // A real subsequent write proves the old session remains usable while a new worker waits.
+    await settings(target => click('#fps60', target), value => value.progress.settings.fps === 60);
+    profile = durable(await ready());
+    const stored = await journal();
+    assert.deepEqual(durable(stored.save), profile);
+    assert.equal(stored.control.activeBuildId, source.sourceSha);
+    const stillWaiting = await workers(keeper);
+    assert.equal(stillWaiting.activeId, source.sourceSha);
+    assert.equal(stillWaiting.waitingId, candidateId);
+    evidence.waiting = { workers: waiting, forcedActivationRejected: true, oldBuildWriteSucceeded: true, revision: stored.save.revision };
+  });
+
+  await stage('native activation after old windows close preserves the save and permits the next action', async () => {
+    await page.close();
+    await second.close(); second = null;
+    page = null;
+    const activated = await waitWorkers('native candidate activation with only out-of-scope observer', value => value.activeId === candidateId && value.waitingId === null && value.activeState === 'activated', keeper);
+    const before = await journal(keeper);
+    assert.equal(before.control.activeBuildId, source.sourceSha, 'Worker itself modified storage ownership');
+    assert.deepEqual(durable(before.save), profile);
+    page = await context.newPage(); attach(page);
+    await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 20000 });
+    const loaded = await ready();
+    assert.equal(loaded.buildId, candidateId);
+    assert.equal(loaded.buildInfo.sourceSha, source.sourceSha);
+    assert.deepEqual(durable(loaded), profile);
+    const newWorkers = await workers();
+    assert.equal(newWorkers.controllerId, candidateId);
+    assert.equal(newWorkers.activeId, candidateId);
+    const adopted = await journal();
+    assert.equal(adopted.control.activeBuildId, candidateId);
+    assert.deepEqual(durable(adopted.save), profile);
+    assert.ok(adopted.save.revision >= before.save.revision);
+    const supplies = loaded.progress.balances[offer.resourceId];
+    const granted = await settings(target => click('#mock-grant', target), value => value.progress.balances[offer.resourceId] === supplies + offer.amount);
+    const after = await journal();
+    assert.equal(after.save.balances[offer.resourceId], supplies + offer.amount);
+    assert.ok(after.save.revision > adopted.save.revision);
+    assert.deepEqual(after.save.restoredIds, profile.restoredIds);
+    assert.deepEqual(after.save.rewardedIds, profile.rewardedIds);
+    assert.equal(after.control.activeBuildId, candidateId);
+    evidence.activation = { workers: activated, controller: newWorkers, preservedProfile: profile, nextActionRevision: granted.progress.revision, nextActionBalance: after.save.balances[offer.resourceId] };
+    await page.screenshot({ path: join(evidenceRoot, 'pwa-after-update.png'), fullPage: false });
+  });
+
+  const expectedFailure = value => value.url?.endsWith('/restore-public/uncached-probe.txt');
+  const unexpectedRequests = evidence.failedRequests.filter(value => !expectedFailure(value));
+  const unexpectedConsole = evidence.consoleErrors.filter(value => !expectedFailure(value));
+  assert.deepEqual(evidence.pageErrors, [], 'Browser runtime errors');
+  assert.deepEqual(unexpectedConsole, [], 'Unexpected browser console errors');
+  assert.deepEqual(unexpectedRequests, [], 'Unexpected failed network requests');
+  assert.deepEqual(treeHashes(production), originalHashes, 'Normal release artifact changed during PWA smoke');
+  evidence.outcome = 'passed';
+} catch (error) {
+  failure = error;
+  evidence.outcome = 'failed';
+  evidence.failure = { stage: currentStage, message: error.message, stack: error.stack, lastSnapshot };
+  console.error(error.stack || error.message);
+  process.exitCode = 1;
+} finally {
+  restoreGenerated();
+  if (failure && page && !page.isClosed()) await page.screenshot({ path: join(evidenceRoot, 'pwa-failure.png'), fullPage: false, timeout: 5000 }).catch(() => {});
+  await context?.close().catch(() => {});
+  await browser?.close().catch(() => {});
+  if (server) { server.closeAllConnections(); await new Promise(resolveClose => server.close(resolveClose)); }
+  try { assert.deepEqual(treeHashes(production), originalHashes); }
+  catch (error) { evidence.outcome = 'failed'; evidence.artifactFailure = error.message; process.exitCode = 1; }
+  evidence.elapsedMs = Date.now() - startedAt;
+  writeFileSync(join(evidenceRoot, 'pwa-smoke.json'), JSON.stringify(evidence, null, 2) + '\n');
+  rmSync(temporary, { recursive: true, force: true });
+  console.log('PWA platform smoke: ' + evidence.outcome + ' in ' + evidence.elapsedMs + ' ms');
+}

@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#18372f">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="icon" type="image/png" href="./icons/icon-192.png">
+  <link rel="apple-touch-icon" href="./icons/icon-192.png">
+  <title>RESTORE — Забытая долина</title>
+</head>
+<body>
+  <main id="app">
+    <div id="game" aria-label="Игровая сцена"></div>
+    <header class="topbar">
+      <div><div class="eyebrow">RESTORE <span class="tag">Ранняя версия</span></div><h1 id="region-name">Забытая долина</h1></div>
+      <div class="top-actions"><span class="supplies" title="Припасы"><span aria-hidden="true">◇</span> <b id="supplies">0</b></span><button id="settings-open" class="icon-button" aria-label="Настройки и помощь">☰</button></div>
+    </header>
+    <section class="journey" aria-label="Текущая цель"><div id="objective">Возродите забытую долину</div><small id="objective-hint">Подойдите к переправе.</small></section>
+    <div id="update-note" class="update-note" hidden>Обновление готово. Закройте все окна игры и откройте её снова.</div>
+    <div id="notice" class="notice" role="status" aria-live="polite"></div>
+    <div class="battle-top" id="battle-top" hidden><span id="battle-name"></span><button id="retreat" class="quiet">Отступить</button></div>
+    <div class="bottom-hud">
+      <div class="interaction"><button id="explore" class="primary" disabled>Разведать</button><button id="workshop-open" class="primary" hidden>Мастерская</button><button id="cancel-aim" class="quiet" hidden>Отменить прицеливание</button></div>
+      <div class="squad-row"><div id="squad" class="squad" aria-label="Боевой отряд"></div><button id="collection-open" class="collection-button">Отряд<br><small>и оружие</small></button></div>
+      <div class="play-controls">
+        <div id="joystick" class="joystick" aria-label="Стик движения"><span class="joystick-cross" aria-hidden="true">✦</span><div id="thumb" class="thumb"></div><small>Движение</small></div>
+        <div id="world-help" class="world-help">Исследуйте свободно.<br>Вход в бой — ваш выбор.</div>
+        <div id="combat-actions" class="combat-actions" hidden>
+          <div class="ability-row"><button id="ability1" class="ability"><span>Навык I</span><small></small></button><button id="ability2" class="ability"><span>Навык II</span><small></small></button><button id="ultimate" class="ability ultimate"><span>Ульта</span><small>0%</small></button></div>
+          <div class="dodge-row"><span id="hp-label"></span><button id="dodge" class="dodge">Уклонение <b id="dodge-count">2</b></button></div>
+        </div>
+      </div>
+    </div>
+    <section id="loading" class="cover"><div class="panel loading-panel"><div class="crest">R</div><h2>Забытая долина</h2><p id="loading-message">Готовим мир и сохранение…</p></div></section>
+    <section id="scout-panel" class="cover" hidden><div class="panel" role="dialog" aria-modal="true" aria-labelledby="scout-title"><div class="eyebrow">РАЗВЕДКА</div><h2 id="scout-title"></h2><p id="scout-enemies" class="subtle"></p><p id="scout-threat"></p><div class="inset"><strong>Цель</strong><p id="scout-objective"></p><strong id="scout-reward"></strong></div><p class="subtle">Все герои начнут обычный бой с полным здоровьем и готовыми навыками.</p><div class="button-row"><button id="scout-prepare" class="secondary">Подготовить отряд</button><button id="decline" class="quiet">Уйти</button></div><button id="enter" class="primary wide">Войти на арену</button></div></section>
+    <section id="result-panel" class="cover" hidden><div class="panel" role="dialog" aria-modal="true" aria-labelledby="result-title"><div class="eyebrow" id="result-kicker">РЕЗУЛЬТАТ</div><h2 id="result-title"></h2><p id="result-text"></p><div id="result-reward" class="inset"></div><button id="return" class="primary wide" disabled>Сохраняем…</button></div></section>
+    <section id="collection-panel" class="cover" hidden><div class="panel wide-panel" role="dialog" aria-modal="true" aria-labelledby="collection-title"><div class="panel-heading"><div><div class="eyebrow">КОЛЛЕКЦИЯ</div><h2 id="collection-title">Герои и оружие</h2></div><button id="collection-close" class="icon-button" aria-label="Закрыть отряд">×</button></div><p class="subtle">Оружие меняет дальность и приёмы. Каждый экземпляр принадлежит только одному герою.</p><div id="roster"></div><p class="subtle">Смена оружия доступна между боями. Сначала выберите свободный экземпляр, чтобы передать занятый другому герою.</p></div></section>
+    <section id="workshop-panel" class="cover" hidden><div class="panel" role="dialog" aria-modal="true" aria-labelledby="workshop-title"><div class="panel-heading"><div><div class="eyebrow">ВОССТАНОВЛЕННОЕ МЕСТО</div><h2 id="workshop-title">Мастерская</h2></div><button id="workshop-close" class="icon-button" aria-label="Закрыть мастерскую">×</button></div><p>Улучшите собственное оружие за припасы, добытые в боях.</p><div id="upgrade-items"></div></div></section>
+    <section id="settings-panel" class="cover" hidden><div class="panel" role="dialog" aria-modal="true" aria-labelledby="settings-title"><div class="panel-heading"><h2 id="settings-title">Настройки</h2><button id="settings-close" class="icon-button" aria-label="Закрыть настройки">×</button></div><label class="field-label">Плавность</label><div class="button-row"><button id="fps60" class="secondary">Основной · 60</button><button id="fps30" class="secondary">Экономичный · 30</button></div><button id="sound" class="secondary wide">Звук включён</button><details><summary>Как играть</summary><p>Левый стик — движение. Базовые атаки происходят сами, когда цель в пределах дальности. Две способности, ульта, уклонение и смена героя — вручную.</p><p>Коснитесь врага для приоритетной цели. Потяните кнопку первого навыка или ульты, чтобы направить удар; отведите палец далеко от кнопки для отмены.</p><p>На клавиатуре: WASD или стрелки; 1, 2, 3 — способности; пробел — уклонение; E — разведка.</p></details><div class="demo-box"><strong>Тестовая покупка</strong><p>Проверка начисления: +4 припаса. Денег не списывает.</p><button id="mock-grant" class="secondary wide">Получить тестовые припасы</button></div><p class="subtle">После первой полной загрузки игра открывается без сети. Прогресс хранится на этом устройстве.</p><div id="build-label" class="build-label"></div></div></section>
+    <section id="pause-panel" class="cover" hidden><div class="panel small-panel" role="dialog" aria-modal="true" aria-labelledby="pause-title"><h2 id="pause-title">Пауза</h2><p id="pause-text">Игра приостановлена. Продолжите, когда будете готовы.</p><button id="resume" class="primary wide">Продолжить</button></div></section>
+    <section id="error-panel" class="cover error-cover" hidden><div class="panel" role="alertdialog" aria-modal="true" aria-labelledby="error-title"><h2 id="error-title">Нужно восстановить соединение с игрой</h2><p id="error-text"></p><p id="error-detail" class="subtle"></p><button id="retry" class="primary wide" hidden>Повторить сохранение</button><button id="reconcile" class="primary wide" hidden>Загрузить сохранённое</button><button id="reload" class="secondary wide">Открыть снова</button></div></section>
+  </main>
+  <script type="module" src="/src/main.ts"></script>
+</body>
+</html>

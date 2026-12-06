@@ -1,0 +1,35 @@
+{
+  "name": "restore-game",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": "24.23.0"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "tsc -p tsconfig.test.json && node --test tests/*.test.mjs",
+    "build": "node scripts/assets.mjs && node scripts/build-info.mjs && node scripts/notices.mjs && vite build",
+    "dev": "vite --host 0.0.0.0",
+    "preview": "vite preview --host 127.0.0.1 --port 4173",
+    "smoke": "node tests/smoke.mjs",
+    "smoke:pwa": "node tests/pwa-smoke.mjs",
+    "verify:inputs": "node scripts/verify-inputs.mjs"
+  },
+  "dependencies": {
+    "phaser": "4.2.1",
+    "idb": "8.0.4"
+  },
+  "devDependencies": {
+    "typescript": "7.0.2",
+    "vite": "8.4.1",
+    "playwright": "1.65.2",
+    "fake-indexeddb": "6.2.9",
+    "vite-plugin-pwa": "2.0.0",
+    "workbox-build": "7.4.1"
+  },
+  "overrides": {
+    "workbox-build": "7.4.1",
+    "workbox-window": "7.4.1"
+  }
+}

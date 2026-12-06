@@ -1,0 +1,431 @@
+/** Fixed-step gameplay. Persistent rewards, collection and money belong to the ledger. */
+import {
+  type Content, type ProgressView, type Vec2, type Rect, type ZoneDef, type HeroDef, type WeaponDef, type EncounterDef,
+  getDefinition, getWorldZone, validateContent, validId, canStand, circleHitsRect, canApproachEncounter
+} from './content.js';
+export type { Content, ProgressView, Vec2, Rect, ZoneDef, HeroDef, WeaponDef, EncounterDef } from './content.js';
+export { DEFAULT_CONTENT, canStand, circleHitsRect } from './content.js';
+
+export const FIXED_DT = 1 / 60;
+export type Pose = 'idle' | 'walk' | 'attack' | 'skill' | 'dodge' | 'hit' | 'dead';
+export interface Actor extends Vec2 { id: string; radius: number; hp: number; maxHp: number; facing: Vec2; pose: Pose; poseTime: number; poseRemaining: number; heroId?: string; weaponId?: string }
+export interface Telegraph extends Vec2 { radius: number; remaining: number; duration: number }
+export interface Enemy extends Actor { definitionId: string; kind: 'boss' | 'mob'; color: number; damage: number; attackCooldown: number; telegraph: Telegraph | null }
+export interface Effect extends Vec2 { id: number; kind: 'slash' | 'pulse' | 'telegraph' | 'hit' | 'bolt'; radius: number; ttl: number; maxTtl: number; color: number; angle?: number }
+export interface GameEvent { id: number; tick: number; type: 'scout' | 'enter' | 'attack' | 'hit' | 'skill' | 'dodge' | 'swap' | 'result' | 'return'; sourceId?: string; targetId?: string }
+export interface HeroCombatState { cooldowns: { auto: number; ability1: number; ability2: number }; ultimate: number }
+export interface Cooldowns { auto: number; ability1: number; ability2: number; dodge: number; swap: number }
+export interface PendingHit {
+  remaining: number; targetId: string | null; damage: number; range: number;
+  kind: 'blade' | 'bolt' | 'wave' | 'ward' | 'ultimate'; heroId: string; direction: Vec2; coneCos: number;
+}
+export interface Result { kind: 'victory' | 'defeat' | 'retreat'; encounterId: string; rewardId: string; restorationId: string; firstClear: boolean; committed: boolean }
+export interface Aim { skill: 'ability1' | 'ultimate'; direction: Vec2 }
+export interface GameState {
+  phase: 'world' | 'scout' | 'arena' | 'result'; tick: number; time: number; content: Content; progress: ProgressView; regionId: string;
+  player: Actor; enemies: Enemy[]; effects: Effect[]; events: GameEvent[]; eventSerial: number; effectSerial: number;
+  activeHeroId: string; selectedWeaponId: string; heroHp: Record<string, number>; heroCombat: Record<string, HeroCombatState>;
+  encounterId: string | null; returnPoint: Vec2 | null; result: Result | null;
+  targetId: string | null; aim: Aim | null; pendingHits: PendingHit[];
+  dodgeCharges: number; dodgeRechargeRemaining: number; dodgeRemaining: number; dodgeDirection: Vec2; invulnerableFor: number; swapCooldown: number;
+  message: string; movementCalls: number; movementMode: 'reference' | 'adapter';
+}
+export interface Input { x: number; y: number; ability1?: boolean; ability2?: boolean; ultimate?: boolean; dodge?: boolean; aim?: Vec2 }
+export type Command =
+  | { type: 'scout' | 'decline' | 'enter' | 'retreat' | 'return' | 'swap' | 'target'; id?: string }
+  | { type: 'aim'; skill: 'ability1' | 'ultimate'; direction: Vec2 }
+  | { type: 'cancel-aim' };
+export interface MovementRequest extends Vec2 { id: string; radius: number; vx: number; vy: number }
+export type MovementPort = (requests: readonly MovementRequest[], walls: readonly Rect[], bounds: Rect, dt: number) => Record<string, Vec2>;
+
+const finite = (n: unknown): n is number => typeof n === 'number' && Number.isFinite(n);
+const clamp = (n: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, n));
+const distance = (a: Vec2, b: Vec2) => Math.hypot(a.x - b.x, a.y - b.y);
+function unit(v: Vec2): Vec2 { const l = Math.hypot(v.x, v.y); return l > 0.00001 ? { x: v.x / l, y: v.y / l } : { x: 0, y: 0 }; }
+function freshHeroCombat(c: Content): HeroCombatState { return { cooldowns: { auto: 0, ability1: 0, ability2: 0 }, ultimate: c.combat.ultimateStart }; }
+const level = (n: number) => Number.isSafeInteger(n) && n >= 1;
+
+/** Additional content is compatible; owned references must still resolve. No starter grants occur here. */
+function validateProgress(content: Content, progress: ProgressView): void {
+  if (!progress || !progress.point || !Array.isArray(progress.squad) || !progress.squad.length || progress.squad.length > content.combat.defaultSquadSize || new Set(progress.squad).size !== progress.squad.length || !progress.squad.includes(progress.activeHeroId)) throw new Error('Invalid squad projection');
+  const region = getDefinition(content.regions, progress.regionId);
+  if (!progress.heroes || !progress.items || !progress.equipment || !Array.isArray(progress.restoredIds) || !Array.isArray(progress.rewardedIds)) throw new Error('Invalid progress projection');
+  for (const [id, owned] of Object.entries(progress.heroes)) {
+    getDefinition(content.heroes, id);
+    if (!validId(id) || !owned || !level(owned.level)) throw new Error('Invalid owned hero');
+  }
+  for (const [id, item] of Object.entries(progress.items)) {
+    if (!validId(id) || !item || !level(item.level)) throw new Error('Invalid owned item');
+    getDefinition(content.weapons, item.definitionId);
+  }
+  const equipped = new Set<string>();
+  for (const [heroId, instanceId] of Object.entries(progress.equipment)) {
+    const hero = getDefinition(content.heroes, heroId), item = progress.items[instanceId];
+    if (!progress.heroes[heroId] || !item || equipped.has(instanceId) || !hero.weaponKinds.includes(getDefinition(content.weapons, item.definitionId).kind)) throw new Error('Invalid or duplicate equipment ownership');
+    equipped.add(instanceId);
+  }
+  for (const id of progress.squad) if (!progress.heroes[id] || !progress.equipment[id]) throw new Error('Squad must own compatible equipment');
+  if (new Set(progress.restoredIds).size !== progress.restoredIds.length || new Set(progress.rewardedIds).size !== progress.rewardedIds.length) throw new Error('Duplicate progress IDs');
+  for (const id of progress.restoredIds) getDefinition(content.restorations, id);
+  for (const id of progress.rewardedIds) getDefinition(content.rewards, id);
+  if (!canStand(progress.point, 18, getWorldZone(content, progress.regionId, progress.restoredIds).walls, region.zone.bounds)) throw new Error('Invalid checkpoint position');
+}
+function heroMaxHp(content: Content, progress: ProgressView, id: string): number {
+  return Math.round(getDefinition(content.heroes, id).maxHp * (1 + 0.08 * (progress.heroes[id]!.level - 1)));
+}
+export function createState(content: Content, progress: ProgressView): GameState {
+  validateContent(content); validateProgress(content, progress);
+  const c = structuredClone(content), p = structuredClone(progress), hero = getDefinition(c.heroes, p.activeHeroId);
+  const item = p.items[p.equipment[hero.id]!]!, weapon = getDefinition(c.weapons, item.definitionId);
+  const heroHp: Record<string, number> = {}, heroCombat: Record<string, HeroCombatState> = {};
+  p.squad.forEach(id => { heroHp[id] = heroMaxHp(c, p, id); heroCombat[id] = freshHeroCombat(c); });
+  const maxHp = heroHp[hero.id]!;
+  return {
+    phase: 'world', tick: 0, time: 0, content: c, progress: p, regionId: p.regionId,
+    player: { id: 'player', ...p.point, radius: 18, hp: maxHp, maxHp, facing: { x: 1, y: 0 }, pose: 'idle', poseTime: 0, poseRemaining: 0, heroId: hero.id, weaponId: weapon.id },
+    enemies: [], effects: [], events: [], eventSerial: 0, effectSerial: 0,
+    activeHeroId: hero.id, selectedWeaponId: weapon.id, heroHp, heroCombat, encounterId: null, returnPoint: null, result: null,
+    targetId: null, aim: null, pendingHits: [], dodgeCharges: c.combat.dodgeCharges, dodgeRechargeRemaining: 0,
+    dodgeRemaining: 0, dodgeDirection: { x: 1, y: 0 }, invulnerableFor: 0, swapCooldown: 0,
+    message: 'Подойдите к переправе или исследуйте дорогу к мастерской.', movementCalls: 0, movementMode: 'reference'
+  };
+}
+export function getActiveHero(s: GameState): HeroDef { return getDefinition(s.content.heroes, s.activeHeroId); }
+export function getWeapon(s: GameState): WeaponDef { return getDefinition(s.content.weapons, s.selectedWeaponId); }
+export function getSkillRange(s: GameState, which: 'ability1' | 'ability2' | 'ultimate'): number {
+  return getActiveHero(s).skills[which].range + (getWeapon(s).kind === 'staff' && which === 'ability1' ? 70 : 0);
+}
+export function getEncounter(s: GameState): EncounterDef | null { return s.content.encounters.find(e => e.id === s.encounterId) ?? null; }
+export function getZone(s: GameState): ZoneDef {
+  const encounter = getEncounter(s);
+  return (s.phase === 'arena' || s.phase === 'result') && encounter ? getDefinition(s.content.arenas, encounter.arenaId).zone : getWorldZone(s.content, s.regionId, s.progress.restoredIds);
+}
+export function getCheckpoint(s: GameState): { regionId: string; point: Vec2; activeHeroId: string; squadIds: string[] } {
+  const point = s.returnPoint && (s.phase === 'arena' || s.phase === 'result') ? s.returnPoint : s.player;
+  return { regionId: s.regionId, point: { x: point.x, y: point.y }, activeHeroId: s.activeHeroId, squadIds: [...s.progress.squad] };
+}
+function nearby(s: GameState): EncounterDef | null {
+  return s.content.encounters.filter(e => e.regionId === s.regionId && canApproachEncounter(s.player, e)).sort((a, b) => distance(s.player, a) - distance(s.player, b))[0] ?? null;
+}
+export function getView(s: GameState) {
+  const boss = s.enemies.find(e => e.kind === 'boss') ?? null, combat = s.heroCombat[s.activeHeroId]!;
+  const encounter = getEncounter(s) ?? nearby(s), hero = getActiveHero(s), weapon = getWeapon(s);
+  const cooldowns: Cooldowns = { ...combat.cooldowns, swap: s.swapCooldown, dodge: s.dodgeCharges > 0 ? 0 : s.dodgeRechargeRemaining };
+  const service = s.content.restorations.find(r => r.regionId === s.regionId && r.kind === 'workshop' && s.progress.restoredIds.includes(r.id) && distance(s.player, r.point) <= 165) ?? null;
+  return {
+    phase: s.phase, hero, weapon, hp: s.player.hp, maxHp: s.player.maxHp, boss, bossHp: boss?.hp ?? 0, maxBossHp: boss?.maxHp ?? 0,
+    encounter, cooldowns, ultimate: combat.ultimate, ultimateMax: s.content.combat.ultimateMax,
+    dodgeCharges: s.dodgeCharges, maxDodgeCharges: s.content.combat.dodgeCharges, dodgeRechargeRemaining: s.dodgeRechargeRemaining,
+    weaponLevel: s.progress.items[s.progress.equipment[s.activeHeroId]!]!.level,
+    targetId: s.phase === 'arena' ? targetFor(s, weapon.range)?.id ?? null : null, manualTargetId: s.targetId,
+    aim: s.aim, message: s.message, result: s.result, service,
+    nextEncounter: s.content.encounters.find(e => e.regionId === s.regionId && !s.progress.rewardedIds.includes(e.rewardId)) ?? null,
+    canScout: s.phase === 'world' && nearby(s) !== null, canEnter: s.phase === 'scout', canDecline: s.phase === 'scout',
+    canRetreat: s.phase === 'arena', canReturn: s.phase === 'result' && !!s.result?.committed,
+    canSwap: s.phase !== 'result' && s.swapCooldown <= 0, canEquip: s.phase === 'world' || s.phase === 'scout',
+    canUpgrade: s.phase === 'world' && service !== null,
+    canAbility1: s.phase === 'arena' && combat.cooldowns.ability1 <= 0 && s.dodgeRemaining <= 0,
+    canAbility2: s.phase === 'arena' && combat.cooldowns.ability2 <= 0 && s.dodgeRemaining <= 0,
+    canUltimate: s.phase === 'arena' && combat.ultimate >= s.content.combat.ultimateMax && s.dodgeRemaining <= 0
+  };
+}
+
+function event(s: GameState, type: GameEvent['type'], sourceId = 'player', targetId?: string): void {
+  const entry: GameEvent = { id: ++s.eventSerial, tick: s.tick, type, sourceId };
+  if (targetId !== undefined) entry.targetId = targetId;
+  s.events.push(entry); if (s.events.length > 32) s.events.splice(0, s.events.length - 32);
+}
+function effect(s: GameState, kind: Effect['kind'], at: Vec2, radius: number, duration: number, color: number, angle = 0): void {
+  s.effects.push({ id: ++s.effectSerial, kind, x: at.x, y: at.y, radius, ttl: duration, maxTtl: duration, color, angle });
+  if (s.effects.length > 128) s.effects.splice(0, s.effects.length - 128);
+}
+function pose(actor: Actor, next: Pose, duration: number): void { actor.pose = next; actor.poseTime = 0; actor.poseRemaining = duration; }
+function selectHero(s: GameState, id: string): void {
+  s.heroHp[s.activeHeroId] = s.player.hp;
+  const hero = getDefinition(s.content.heroes, id), item = s.progress.items[s.progress.equipment[id]!]!;
+  s.activeHeroId = hero.id; s.selectedWeaponId = item.definitionId;
+  s.player.heroId = id; s.player.weaponId = item.definitionId; s.player.maxHp = heroMaxHp(s.content, s.progress, id); s.player.hp = s.heroHp[id]!;
+  s.pendingHits = []; s.aim = null; s.dodgeRemaining = 0; pose(s.player, 'idle', 0);
+}
+function resetCombat(s: GameState): void {
+  for (const id of s.progress.squad) { s.heroHp[id] = heroMaxHp(s.content, s.progress, id); s.heroCombat[id] = freshHeroCombat(s.content); }
+  s.player.maxHp = heroMaxHp(s.content, s.progress, s.activeHeroId); s.player.hp = s.player.maxHp;
+  s.dodgeCharges = s.content.combat.dodgeCharges; s.dodgeRechargeRemaining = 0; s.dodgeRemaining = 0; s.invulnerableFor = 0; s.swapCooldown = 0;
+  s.pendingHits = []; s.targetId = null; s.aim = null;
+}
+/** Call only with a projection returned after a durable transaction commits. */
+export function applyProgress(s: GameState, progress: ProgressView): void {
+  if (s.phase === 'arena') throw new Error('Cannot replace progress during combat');
+  validateProgress(s.content, progress);
+  if (s.phase === 'result' && s.result?.kind === 'victory' && (!progress.rewardedIds.includes(s.result.rewardId) || !progress.restoredIds.includes(s.result.restorationId))) throw new Error('Victory is not committed');
+  const changedRegion = progress.regionId !== s.regionId;
+  if (changedRegion && s.phase === 'result') throw new Error('Cannot change result region');
+  s.progress = structuredClone(progress); s.regionId = progress.regionId;
+  if (s.phase === 'result' && s.result) {
+    s.result.committed = true;
+    s.message = s.result.kind === 'victory' ? (s.result.firstClear ? 'Победа сохранена. Место восстановлено, награда получена.' : 'Победа сохранена. Первая награда уже получена ранее.') : 'Результат сохранён. Прежний прогресс остаётся с вами.';
+    return;
+  }
+  s.activeHeroId = progress.activeHeroId;
+  const item = progress.items[progress.equipment[s.activeHeroId]!]!;
+  s.selectedWeaponId = item.definitionId; s.player.heroId = s.activeHeroId; s.player.weaponId = item.definitionId;
+  if (changedRegion) { s.player.x = progress.point.x; s.player.y = progress.point.y; s.phase = 'world'; s.encounterId = null; }
+  resetCombat(s);
+}
+function finish(s: GameState, kind: Result['kind']): void {
+  const encounter = getEncounter(s);
+  if (s.phase !== 'arena' || !encounter) return;
+  s.result = { kind, encounterId: encounter.id, rewardId: encounter.rewardId, restorationId: encounter.restorationId, firstClear: kind === 'victory' && !s.progress.rewardedIds.includes(encounter.rewardId), committed: false };
+  s.phase = 'result'; s.pendingHits = []; s.aim = null; s.dodgeRemaining = 0;
+  s.enemies.forEach(e => { e.telegraph = null; });
+  s.message = kind === 'victory' ? 'Победа. Сохраняем результат…' : kind === 'retreat' ? 'Отступление. Сохраняем возвращение…' : 'Отряд выбыл. Сохраняем возвращение…';
+  event(s, 'result');
+}
+
+export function command(s: GameState, action: Command): boolean {
+  if (action.type === 'scout') {
+    if (s.phase !== 'world') return false;
+    const encounter = action.id ? s.content.encounters.find(e => e.id === action.id && e.regionId === s.regionId) : nearby(s);
+    if (!encounter || !canApproachEncounter(s.player, encounter)) return false;
+    s.encounterId = encounter.id; s.phase = 'scout'; s.message = encounter.threat;
+    event(s, 'scout', 'player', encounter.id); return true;
+  }
+  if (action.type === 'decline') {
+    if (s.phase !== 'scout') return false;
+    s.phase = 'world'; s.encounterId = null; s.message = 'Можно исследовать карту дальше.'; return true;
+  }
+  if (action.type === 'enter') {
+    const encounter = getEncounter(s);
+    if (s.phase !== 'scout' || !encounter || !canApproachEncounter(s.player, encounter)) return false;
+    s.returnPoint = { x: s.player.x, y: s.player.y };
+    const arena = getDefinition(s.content.arenas, encounter.arenaId).zone;
+    resetCombat(s); s.player.x = arena.spawn.x; s.player.y = arena.spawn.y; s.player.facing = { x: 1, y: 0 }; pose(s.player, 'idle', 0);
+    s.enemies = encounter.enemySpawns.map(spawn => {
+      const def = getDefinition(s.content.enemies, spawn.enemyId);
+      return { id: 'enemy:' + encounter.id + ':' + spawn.id, definitionId: def.id, x: spawn.x, y: spawn.y, radius: def.radius, hp: def.maxHp, maxHp: def.maxHp, facing: { x: -1, y: 0 }, pose: 'idle' as const, poseTime: 0, poseRemaining: 0, kind: def.kind, color: def.color, damage: def.damage, attackCooldown: 1, telegraph: null };
+    });
+    s.phase = 'arena'; s.result = null; s.effects = [];
+    s.message = 'Автоатака в пределах дальности. Двигайтесь, используйте навыки и уклонение.';
+    event(s, 'enter', 'player', encounter.id); return true;
+  }
+  if (action.type === 'retreat') { if (s.phase !== 'arena') return false; finish(s, 'retreat'); return true; }
+  if (action.type === 'return') {
+    if (s.phase !== 'result' || !s.returnPoint || !s.result?.committed) return false;
+    s.player.x = s.returnPoint.x; s.player.y = s.returnPoint.y; s.phase = 'world'; s.enemies = []; s.effects = []; s.result = null; s.encounterId = null; s.returnPoint = null;
+    resetCombat(s); pose(s.player, 'idle', 0); s.message = 'Вы вернулись к месту входа.'; event(s, 'return'); return true;
+  }
+  if (action.type === 'swap') {
+    if (s.phase === 'result' || s.swapCooldown > 0) return false;
+    const squad = s.progress.squad, current = squad.indexOf(s.activeHeroId);
+    const id = action.id ?? [...squad.slice(current + 1), ...squad.slice(0, current)].find(id => s.phase !== 'arena' || s.heroHp[id]! > 0);
+    if (!id || id === s.activeHeroId || !squad.includes(id) || (s.phase === 'arena' && s.heroHp[id]! <= 0)) return false;
+    selectHero(s, id); s.swapCooldown = s.phase === 'arena' ? s.content.combat.swapCooldown : 0;
+    s.message = 'Активный герой: ' + getActiveHero(s).name; event(s, 'swap'); return true;
+  }
+  if (action.type === 'target') {
+    if (s.phase !== 'arena') return false;
+    if (action.id === undefined) { s.targetId = null; return true; }
+    const enemy = s.enemies.find(e => e.id === action.id && e.hp > 0);
+    if (!enemy) return false;
+    s.targetId = enemy.id; return true;
+  }
+  if (action.type === 'aim') {
+    if (s.phase !== 'arena' || ![action.direction.x, action.direction.y].every(finite) || Math.hypot(action.direction.x, action.direction.y) < 0.001) return false;
+    s.aim = { skill: action.skill, direction: unit(action.direction) }; return true;
+  }
+  if (action.type === 'cancel-aim') { const existed = s.aim !== null; s.aim = null; return existed; }
+  return false;
+}
+
+/** Pure reference solver used by core tests. The live host supplies actual Arcade. */
+export const resolveMovement: MovementPort = (requests, walls, bounds, dt) => {
+  const out: Record<string, Vec2> = {};
+  for (const request of requests) {
+    let x = request.x, y = request.y;
+    const dx = request.vx * dt, dy = request.vy * dt;
+    const slices = Math.max(1, Math.ceil(Math.max(Math.abs(dx), Math.abs(dy)) / Math.max(1, request.radius * 0.45)));
+    if (slices > 512) throw new Error('Movement exceeds reference collision budget');
+    for (let i = 0; i < slices; i++) {
+      const nx = clamp(x + dx / slices, bounds.x + request.radius, bounds.x + bounds.width - request.radius);
+      if (canStand({ x: nx, y }, request.radius, walls, bounds)) x = nx;
+      const ny = clamp(y + dy / slices, bounds.y + request.radius, bounds.y + bounds.height - request.radius);
+      if (canStand({ x, y: ny }, request.radius, walls, bounds)) y = ny;
+    }
+    out[request.id] = { x, y };
+  }
+  return out;
+};
+function clearLine(a: Vec2, b: Vec2, walls: readonly Rect[]): boolean {
+  for (const wall of walls) {
+    let lo = 0, hi = 1;
+    const dx = b.x - a.x, dy = b.y - a.y;
+    const p = [-dx, dx, -dy, dy], q = [a.x - wall.x, wall.x + wall.width - a.x, a.y - wall.y, wall.y + wall.height - a.y];
+    let hit = true;
+    for (let i = 0; i < 4; i++) {
+      if (Math.abs(p[i]!) < 1e-10) { if (q[i]! < 0) { hit = false; break; } }
+      else { const t = q[i]! / p[i]!; if (p[i]! < 0) lo = Math.max(lo, t); else hi = Math.min(hi, t); if (lo > hi) { hit = false; break; } }
+    }
+    if (hit && lo <= hi) return false;
+  }
+  return true;
+}
+function steering(enemy: Enemy, target: Vec2, zone: ZoneDef): Vec2 {
+  if (distance(enemy, target) < 112 || enemy.telegraph) return { x: 0, y: 0 };
+  const desired = unit({ x: target.x - enemy.x, y: target.y - enemy.y }), angle = Math.atan2(desired.y, desired.x);
+  let best: Vec2 = { x: 0, y: 0 }, score = -Infinity;
+  // The foundation has bounded local steering, not general pathfinding or adaptive AI.
+  for (const turn of [0, 0.6, -0.6, 1.1, -1.1, 1.57, -1.57]) {
+    const dir = { x: Math.cos(angle + turn), y: Math.sin(angle + turn) };
+    const probe = { x: enemy.x + dir.x * 36, y: enemy.y + dir.y * 36 };
+    if (!canStand(probe, enemy.radius, zone.walls, zone.bounds)) continue;
+    const candidate = desired.x * dir.x + desired.y * dir.y - Math.abs(turn) * 0.02;
+    if (candidate > score) { best = dir; score = candidate; }
+  }
+  return best;
+}
+function gainUltimate(s: GameState, amount: number): void {
+  const combat = s.heroCombat[s.activeHeroId]!; combat.ultimate = Math.min(s.content.combat.ultimateMax, combat.ultimate + amount);
+}
+function hurtEnemy(s: GameState, enemy: Enemy, damage: number, grantsCharge = true): void {
+  if (enemy.hp <= 0 || damage <= 0) return;
+  enemy.hp = Math.max(0, enemy.hp - damage); pose(enemy, enemy.hp > 0 ? 'hit' : 'dead', enemy.hp > 0 ? 0.15 : 999);
+  if (enemy.hp <= 0) { enemy.telegraph = null; if (s.targetId === enemy.id) s.targetId = null; }
+  if (grantsCharge) gainUltimate(s, s.content.combat.ultimateGainPerHit);
+  effect(s, 'hit', enemy, 28, 0.2, 0xffd791); event(s, 'hit', 'player', enemy.id);
+}
+function hurtPlayer(s: GameState, damage: number, sourceId: string): void {
+  if (s.invulnerableFor > 0 || s.phase !== 'arena') return;
+  const passive = getActiveHero(s).passive;
+  const amount = Math.max(1, Math.round(damage * (passive.kind === 'guard' ? 1 - passive.amount : 1)));
+  s.player.hp = Math.max(0, s.player.hp - amount); s.heroHp[s.activeHeroId] = s.player.hp;
+  effect(s, 'hit', s.player, 24, 0.2, 0xf48691); event(s, 'hit', sourceId, 'player');
+  if (s.player.hp > 0) pose(s.player, 'hit', 0.15);
+  else {
+    const next = s.progress.squad.find(id => s.heroHp[id]! > 0);
+    if (next) { selectHero(s, next); event(s, 'swap'); }
+    else { pose(s.player, 'dead', 999); finish(s, 'defeat'); }
+  }
+}
+function targetFor(s: GameState, range: number): Enemy | null {
+  const walls = getZone(s).walls;
+  const valid = s.enemies.filter(e => e.hp > 0 && distance(s.player, e) <= range + e.radius && clearLine(s.player, e, walls));
+  return valid.find(e => e.id === s.targetId) ?? valid.sort((a, b) => distance(s.player, a) - distance(s.player, b))[0] ?? null;
+}
+function damageScale(s: GameState): number {
+  const hero = getActiveHero(s), item = s.progress.items[s.progress.equipment[s.activeHeroId]!]!;
+  return hero.damageScale * (1 + 0.08 * (s.progress.heroes[s.activeHeroId]!.level - 1)) * (1 + 0.12 * (item.level - 1));
+}
+function beginAbility(s: GameState, which: 'ability1' | 'ability2' | 'ultimate', explicitAim?: Vec2): void {
+  const combat = s.heroCombat[s.activeHeroId]!, hero = getActiveHero(s), skill = hero.skills[which], weapon = getWeapon(s);
+  if (s.dodgeRemaining > 0 || (which === 'ultimate' ? combat.ultimate < s.content.combat.ultimateMax : combat.cooldowns[which] > 0)) return;
+  if (which === 'ultimate') combat.ultimate = 0;
+  else combat.cooldowns[which] = skill.cooldown;
+  const range = getSkillRange(s, which);
+  const target = targetFor(s, range);
+  const supplied = explicitAim && finite(explicitAim.x) && finite(explicitAim.y) && Math.hypot(explicitAim.x, explicitAim.y) > 0.001 ? unit(explicitAim) : null;
+  const direction = supplied ?? (s.aim?.skill === which ? s.aim.direction : null) ?? (target ? unit({ x: target.x - s.player.x, y: target.y - s.player.y }) : { ...s.player.facing });
+  s.player.facing = { ...direction };
+  const kind = which === 'ultimate' ? 'ultimate' : which === 'ability1' ? 'wave' : 'ward';
+  const coneCos = which === 'ability1' ? (weapon.kind === 'blade' ? 0.2 : 0.82) : which === 'ultimate' ? 0.1 : -1;
+  s.pendingHits.push({ remaining: 0.12, targetId: null, damage: Math.round(skill.damage * damageScale(s)), range, kind, heroId: s.activeHeroId, direction: { ...direction }, coneCos });
+  if (skill.heal > 0) {
+    const before = s.player.hp; s.player.hp = Math.min(s.player.maxHp, s.player.hp + skill.heal); s.heroHp[s.activeHeroId] = s.player.hp;
+    if (s.player.hp > before && which !== 'ultimate') gainUltimate(s, Math.min(10, s.player.hp - before));
+  }
+  s.aim = null; pose(s.player, 'skill', 0.35); event(s, 'skill', 'player', which);
+}
+
+export function step(s: GameState, input: Input, dt: number = FIXED_DT, movement: MovementPort = resolveMovement): void {
+  if (!finite(dt) || Math.abs(dt - FIXED_DT) > 1e-9) throw new Error('Core requires fixed 60 Hz ticks');
+  s.tick++; s.time = s.tick * FIXED_DT;
+  s.effects = s.effects.filter(e => { e.ttl -= dt; return e.ttl > 1e-9; });
+  if (s.phase === 'scout' || s.phase === 'result') return;
+  for (const combat of Object.values(s.heroCombat)) for (const key of ['auto', 'ability1', 'ability2'] as const) combat.cooldowns[key] = Math.max(0, combat.cooldowns[key] - dt);
+  s.swapCooldown = Math.max(0, s.swapCooldown - dt); s.invulnerableFor = Math.max(0, s.invulnerableFor - dt);
+  if (s.dodgeCharges < s.content.combat.dodgeCharges) {
+    s.dodgeRechargeRemaining = Math.max(0, s.dodgeRechargeRemaining - dt);
+    if (s.dodgeRechargeRemaining <= 1e-9) {
+      s.dodgeCharges++; s.dodgeRechargeRemaining = s.dodgeCharges < s.content.combat.dodgeCharges ? s.content.combat.dodgeRechargeSeconds : 0;
+    }
+  }
+  const raw = { x: finite(input.x) ? clamp(input.x, -1, 1) : 0, y: finite(input.y) ? clamp(input.y, -1, 1) : 0 };
+  const length = Math.hypot(raw.x, raw.y), move = length > 1 ? unit(raw) : raw;
+  if (length > 0.001) s.player.facing = unit(raw);
+  if (s.phase === 'arena') {
+    if (input.dodge && s.dodgeCharges > 0 && s.dodgeRemaining <= 0) {
+      s.dodgeCharges--; if (s.dodgeRechargeRemaining <= 0) s.dodgeRechargeRemaining = s.content.combat.dodgeRechargeSeconds;
+      s.dodgeDirection = length > 0.001 ? unit(raw) : { ...s.player.facing };
+      s.dodgeRemaining = 0.16; s.invulnerableFor = 0.2; s.pendingHits = []; s.aim = null;
+      pose(s.player, 'dodge', 0.22); event(s, 'dodge');
+    }
+    if (input.ability1) beginAbility(s, 'ability1', input.aim);
+    if (input.ability2) beginAbility(s, 'ability2');
+    if (input.ultimate) beginAbility(s, 'ultimate', input.aim);
+  }
+  const zone = getZone(s), hero = getActiveHero(s), dashing = s.dodgeRemaining > 0;
+  const velocity = dashing ? { x: s.dodgeDirection.x * 650, y: s.dodgeDirection.y * 650 } : { x: move.x * hero.speed, y: move.y * hero.speed };
+  const requests: MovementRequest[] = [{ id: 'player', x: s.player.x, y: s.player.y, radius: s.player.radius, vx: velocity.x, vy: velocity.y }];
+  const alive = s.enemies.filter(e => e.hp > 0);
+  for (const enemy of alive) {
+    const direction = steering(enemy, s.player, zone), def = getDefinition(s.content.enemies, enemy.definitionId);
+    if (Math.hypot(direction.x, direction.y) > 0.001) enemy.facing = direction;
+    requests.push({ id: enemy.id, x: enemy.x, y: enemy.y, radius: enemy.radius, vx: direction.x * def.speed, vy: direction.y * def.speed });
+  }
+  const positions = movement(requests, zone.walls, zone.bounds, dt);
+  s.movementCalls++; s.movementMode = movement === resolveMovement ? 'reference' : 'adapter';
+  for (const actor of [s.player, ...alive]) {
+    const point = positions[actor.id];
+    if (!point || !finite(point.x) || !finite(point.y)) throw new Error('Movement adapter omitted finite position for ' + actor.id);
+    const moved = distance(actor, point) > 0.001;
+    actor.x = point.x; actor.y = point.y; actor.poseTime += dt; actor.poseRemaining = Math.max(0, actor.poseRemaining - dt);
+    if (actor.poseRemaining <= 0) { const next = moved ? 'walk' : 'idle'; if (actor.pose !== next) pose(actor, next, 0); }
+  }
+  s.dodgeRemaining = Math.max(0, s.dodgeRemaining - dt);
+  if (s.phase !== 'arena') return;
+  if (s.targetId) {
+    const target = s.enemies.find(e => e.id === s.targetId);
+    const selectionRange = Math.max(getWeapon(s).range, hero.skills.ability1.range + 70, hero.skills.ultimate.range);
+    if (!target || target.hp <= 0 || distance(s.player, target) > selectionRange + target.radius || !clearLine(s.player, target, zone.walls)) s.targetId = null;
+  }
+  for (const hit of [...s.pendingHits]) {
+    hit.remaining -= dt;
+    if (hit.remaining > 1e-9) continue;
+    s.pendingHits.splice(s.pendingHits.indexOf(hit), 1);
+    if (hit.heroId !== s.activeHeroId) continue;
+    const targets = hit.targetId ? s.enemies.filter(e => e.id === hit.targetId) : s.enemies;
+    for (const enemy of targets) {
+      const direction = unit({ x: enemy.x - s.player.x, y: enemy.y - s.player.y });
+      const inCone = hit.coneCos <= -1 || direction.x * hit.direction.x + direction.y * hit.direction.y >= hit.coneCos;
+      if (enemy.hp > 0 && inCone && distance(s.player, enemy) <= hit.range + enemy.radius && clearLine(s.player, enemy, zone.walls)) hurtEnemy(s, enemy, hit.damage, hit.kind !== 'ultimate');
+    }
+    effect(s, hit.kind === 'blade' ? 'slash' : hit.kind === 'bolt' ? 'bolt' : 'pulse', s.player, hit.range, 0.22, hit.kind === 'ward' ? 0x88dcb7 : getWeapon(s).color, Math.atan2(hit.direction.y, hit.direction.x));
+  }
+  if (s.enemies.length && s.enemies.every(e => e.hp <= 0)) { finish(s, 'victory'); return; }
+  const weapon = getWeapon(s), combat = s.heroCombat[s.activeHeroId]!;
+  if (combat.cooldowns.auto <= 0 && s.dodgeRemaining <= 0 && s.player.pose !== 'skill' && !s.aim) {
+    const target = targetFor(s, weapon.range);
+    if (target) {
+      const direction = unit({ x: target.x - s.player.x, y: target.y - s.player.y }); s.player.facing = direction;
+      const passive = hero.passive;
+      s.pendingHits.push({ remaining: weapon.windup, targetId: weapon.kind === 'staff' ? target.id : null, damage: Math.round(weapon.damage * damageScale(s) * (passive.kind === 'power' ? 1 + passive.amount : 1)), range: weapon.range, kind: weapon.kind === 'staff' ? 'bolt' : 'blade', heroId: hero.id, direction: { ...direction }, coneCos: weapon.kind === 'staff' ? -1 : 0.15 });
+      combat.cooldowns.auto = weapon.cooldown * (passive.kind === 'haste' ? 1 - passive.amount : 1);
+      pose(s.player, 'attack', weapon.windup + 0.12); event(s, 'attack', 'player', target.id);
+    }
+  }
+  for (const enemy of alive) {
+    if (enemy.hp <= 0 || s.phase !== 'arena') continue;
+    const def = getDefinition(s.content.enemies, enemy.definitionId);
+    enemy.attackCooldown = Math.max(0, enemy.attackCooldown - dt);
+    if (enemy.telegraph) {
+      enemy.telegraph.remaining -= dt;
+      if (enemy.telegraph.remaining <= 1e-9) {
+        const warning = enemy.telegraph; enemy.telegraph = null; pose(enemy, 'attack', 0.2); effect(s, 'pulse', warning, warning.radius, 0.25, 0xdf697d);
+        if (distance(s.player, warning) <= warning.radius + s.player.radius && clearLine(enemy, s.player, zone.walls)) hurtPlayer(s, enemy.damage, enemy.id);
+        enemy.attackCooldown = def.cooldown;
+      }
+    } else if (enemy.attackCooldown <= 0 && distance(enemy, s.player) < def.attackRange && clearLine(enemy, s.player, zone.walls)) {
+      enemy.telegraph = { x: s.player.x, y: s.player.y, radius: def.telegraphRadius, remaining: def.telegraphSeconds, duration: def.telegraphSeconds };
+      pose(enemy, 'skill', def.telegraphSeconds); effect(s, 'telegraph', enemy.telegraph, def.telegraphRadius, def.telegraphSeconds, 0xe58c73);
+    }
+  }
+}

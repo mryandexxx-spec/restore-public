@@ -1,0 +1,219 @@
+import Phaser from 'phaser';
+import { getZone, getWeapon, getView, getSkillRange, type Actor, type GameState, type MovementPort, type Rect, type Vec2 } from './core.js';
+import { getDefinition } from './content.js';
+import { BODY_ATLAS, BODY_SCALE, BODY_HANDS, BODY_FOOT_Y, BODY_FRAME_HEIGHT, ISO_X, ISO_Y, preloadActors, project, screenToWorldInput, bodyFrame } from './assets.js';
+export { screenToWorldInput } from './assets.js';
+
+export interface RendererOptions {
+  getState(): GameState; onFrame(time: number): void; onReady(): void; onError(error: Error): void;
+  onContextLost(): void; onContextRestored(): void; onTarget(id?: string): void; fps: 30 | 60;
+}
+export interface RendererHandle {
+  moveActors: MovementPort; setFps(fps: 30 | 60): void; pause(): void; resume(): void; destroy(): void;
+  diagnostics(): { ready: boolean; contextLost: boolean; fpsLimit: number; activeScene: string; canvasCount: number; actorViews: number; dynamicBodies: number; staticBodies: number; physicsSteps: number; renderFrames: number; textureCount: number; cameraZoom: number; displayObjects: number };
+}
+type Location = 'world' | 'arena';
+type ActorView = { container: Phaser.GameObjects.Container; body: Phaser.GameObjects.Image; weapon: Phaser.GameObjects.Image; health: Phaser.GameObjects.Graphics };
+const locationFor = (s: GameState): Location => s.phase === 'world' || s.phase === 'scout' ? 'world' : 'arena';
+const corners = (r: Rect) => [project(r.x, r.y), project(r.x + r.width, r.y), project(r.x + r.width, r.y + r.height), project(r.x, r.y + r.height)];
+function polygon(g: Phaser.GameObjects.Graphics, points: Vec2[], color: number, alpha = 1): void {
+  g.fillStyle(color, alpha).beginPath().moveTo(points[0]!.x, points[0]!.y);
+  for (const p of points.slice(1)) g.lineTo(p.x, p.y);
+  g.closePath().fillPath();
+}
+
+/** Two presentation scenes; rules and the single simulation clock remain outside Phaser. */
+export function createRenderer(host: HTMLElement, options: RendererOptions): RendererHandle {
+  let game: Phaser.Game, active: PlayScene | null = null, ready = false, destroyed = false, contextLost = false;
+  let fpsLimit = options.fps, physicsSteps = 0, renderFrames = 0;
+  let canvas: HTMLCanvasElement | null = null;
+  const fail = (error: unknown) => options.onError(error instanceof Error ? error : new Error(String(error)));
+  class BootScene extends Phaser.Scene {
+    constructor() { super('game-boot'); }
+    preload(): void {
+      preloadActors(this);
+      this.load.on(Phaser.Loader.Events.FILE_LOAD_ERROR, () => fail(new Error('Не удалось загрузить изображение персонажа.')));
+    }
+    create(): void {
+      if (!this.textures.exists(BODY_ATLAS)) { fail(new Error('Изображения ещё не готовы.')); return; }
+      this.scene.start('game-' + locationFor(options.getState()));
+    }
+  }
+  class PlayScene extends Phaser.Scene {
+    private views = new Map<string, ActorView>();
+    private bodies = new Map<string, Phaser.Physics.Arcade.Body>();
+    private wallBodies: Phaser.Physics.Arcade.StaticBody[] = [];
+    private wallsSignature = '';
+    private layoutSignature = '';
+    private scenery: Phaser.GameObjects.GameObject[] = [];
+    private ground!: Phaser.GameObjects.Graphics;
+    private effects!: Phaser.GameObjects.Graphics;
+    private focus: Vec2 | null = null;
+    private resizing = () => this.fitCamera();
+    constructor(readonly location: Location) { super('game-' + location); }
+    create(): void {
+      active = this; this.views.clear(); this.bodies.clear(); this.wallBodies = [];
+      this.wallsSignature = this.layoutSignature = ''; this.scenery = []; this.focus = null;
+      this.physics.disableUpdate(); this.physics.world.setFPS(60);
+      this.ground = this.add.graphics().setDepth(-10000);
+      this.effects = this.add.graphics().setDepth(10000);
+      this.cameras.main.setBackgroundColor(this.location === 'world' ? '#1a3832' : '#1c3038');
+      this.scale.on(Phaser.Scale.Events.RESIZE, this.resizing);
+      this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+        this.scale.off(Phaser.Scale.Events.RESIZE, this.resizing);
+        this.views.clear(); this.bodies.clear(); this.wallBodies = []; this.scenery = []; if (active === this) active = null;
+      });
+      this.rebuild(options.getState()); this.fitCamera(); this.drawActors(options.getState(), 0);
+      if (!ready) { ready = true; queueMicrotask(() => { if (!destroyed) options.onReady(); }); }
+    }
+    update(time: number, delta: number): void {
+      if (destroyed || contextLost) return;
+      try {
+        options.onFrame(time);
+        const state = options.getState();
+        if (locationFor(state) !== this.location) { this.scene.start('game-' + locationFor(state)); return; }
+        this.rebuild(state); this.drawActors(state, delta);
+      } catch (error) { game.pause(); fail(error); }
+    }
+    move: MovementPort = (requests, walls, bounds, dt) => {
+      const signature = JSON.stringify([bounds, walls]);
+      if (signature !== this.wallsSignature) {
+        this.wallBodies.forEach(body => body.destroy());
+        this.wallBodies = walls.map(wall => this.physics.add.staticBody(wall.x, wall.y, wall.width, wall.height));
+        this.physics.world.setBounds(bounds.x, bounds.y, bounds.width, bounds.height, true, true, true, true);
+        this.wallsSignature = signature;
+      }
+      const present = new Set(requests.map(request => request.id));
+      for (const [id, body] of this.bodies) if (!present.has(id)) { body.destroy(); this.bodies.delete(id); }
+      for (const request of requests) {
+        let body = this.bodies.get(request.id);
+        if (!body) {
+          body = this.physics.add.body(0, 0, request.radius * 2, request.radius * 2);
+          body.setAllowGravity(false).setAllowDrag(false).setCollideWorldBounds(true); this.bodies.set(request.id, body);
+        }
+        body.setCircle(request.radius); body.reset(request.x - request.radius, request.y - request.radius); body.setVelocity(request.vx, request.vy);
+      }
+      this.physics.world.step(dt); physicsSteps++;
+      if (this.wallBodies.length && this.bodies.size) this.physics.world.collide([...this.bodies.values()], this.wallBodies);
+      const result: Record<string, Vec2> = {};
+      for (const request of requests) { const body = this.bodies.get(request.id)!; result[request.id] = { x: body.center.x, y: body.center.y }; }
+      return result;
+    };
+    private fitCamera(): void {
+      if (active !== this || destroyed) return;
+      const points = corners(getZone(options.getState()).bounds);
+      const left = Math.min(...points.map(p => p.x)) - 90, top = Math.min(...points.map(p => p.y)) - 155;
+      const width = Math.max(...points.map(p => p.x)) - left + 90, height = Math.max(...points.map(p => p.y)) - top + 90;
+      const fit = Math.min(this.scale.width / width, this.scale.height / height);
+      this.cameras.main.setZoom(Math.max(0.65, Math.min(1.05, fit))).setBounds(left, top, width, height);
+    }
+    private wall(rect: Rect, color: number, height = 50): void {
+      const g = this.add.graphics(), feet = corners(rect), roof = feet.map(p => ({ x: p.x, y: p.y - height }));
+      polygon(g, [feet[1]!, feet[2]!, roof[2]!, roof[1]!], color);
+      polygon(g, [feet[2]!, feet[3]!, roof[3]!, roof[2]!], Phaser.Display.Color.ValueToColor(color).darken(18).color);
+      polygon(g, roof, Phaser.Display.Color.ValueToColor(color).lighten(15).color);
+      g.lineStyle(1.5, 0xccdac0, 0.3); roof.forEach((p, i) => { const next = roof[(i + 1) % 4]!; g.lineBetween(p.x, p.y, next.x, next.y); });
+      g.setDepth(feet[2]!.y); this.scenery.push(g);
+    }
+    private marker(id: string, name: string, point: Vec2, restored: boolean, workshop = false): void {
+      const p = project(point.x, point.y), g = this.add.graphics(), color = restored ? 0x94d7ae : 0xe7be79;
+      g.fillStyle(color, 0.1).fillEllipse(p.x, p.y, 135, 57).lineStyle(2, color, 0.85).strokeEllipse(p.x, p.y, 100, 43);
+      g.lineStyle(10, restored ? 0x769886 : 0x66796f).lineBetween(p.x - 27, p.y - 5, p.x - 27, p.y - 62).lineBetween(p.x + 27, p.y - 5, p.x + 27, p.y - 62);
+      g.lineStyle(12, restored ? 0xb6b999 : 0x829084).lineBetween(p.x - 33, p.y - 62, p.x + 33, p.y - 62);
+      if (workshop) polygon(g, [{x:p.x - 45,y:p.y - 66},{x:p.x,y:p.y - 104},{x:p.x + 45,y:p.y - 66}], restored ? 0x8b8064 : 0x475f5a);
+      g.fillStyle(color, restored ? 1 : 0.35).fillCircle(p.x, p.y - 42, restored ? 7 : 12);
+      g.setDepth(p.y - 3).setName('place-' + id);
+      const label = this.add.text(p.x, p.y + 25, name + (restored ? '  ✓' : ''), { fontFamily: 'Georgia, serif', fontSize: '17px', color: restored ? '#d0ebc9' : '#f3d9aa', stroke: '#1b3631', strokeThickness: 4, align: 'center' }).setOrigin(0.5, 0).setDepth(p.y + 25);
+      this.scenery.push(g, label);
+    }
+    private rebuild(s: GameState): void {
+      const zone = getZone(s), signature = JSON.stringify([this.location, s.regionId, s.encounterId, s.progress.restoredIds, zone]);
+      if (signature === this.layoutSignature) return;
+      this.layoutSignature = signature; this.scenery.forEach(object => object.destroy()); this.scenery = []; this.ground.clear();
+      polygon(this.ground, corners(zone.bounds), this.location === 'world' ? 0x355d49 : 0x3d5553);
+      this.ground.lineStyle(1, this.location === 'world' ? 0x86ab79 : 0xa2b4a1, 0.12);
+      for (let x = zone.bounds.x; x <= zone.bounds.x + zone.bounds.width; x += 80) { const a=project(x,zone.bounds.y),b=project(x,zone.bounds.y+zone.bounds.height); this.ground.lineBetween(a.x,a.y,b.x,b.y); }
+      for (let y = zone.bounds.y; y <= zone.bounds.y + zone.bounds.height; y += 80) { const a=project(zone.bounds.x,y),b=project(zone.bounds.x+zone.bounds.width,y); this.ground.lineBetween(a.x,a.y,b.x,b.y); }
+      if (this.location === 'world') {
+        const region = getDefinition(s.content.regions, s.regionId);
+        const spawn = project(region.zone.spawn.x, region.zone.spawn.y);
+        for (const encounter of s.content.encounters.filter(e => e.regionId === s.regionId)) {
+          const p = project(encounter.x, encounter.y);
+          this.ground.lineStyle(30, 0xabaf7c, 0.18).lineBetween(spawn.x, spawn.y, p.x, p.y);
+          this.marker(encounter.id, encounter.name, encounter, s.progress.restoredIds.includes(encounter.restorationId), getDefinition(s.content.restorations, encounter.restorationId).kind === 'workshop');
+        }
+        for (const gate of region.gates) if (s.progress.restoredIds.includes(gate.restorationId)) {
+          polygon(this.ground, corners(gate.wall), 0xc3b08a, 0.8);
+          const a=project(gate.wall.x,gate.wall.y),b=project(gate.wall.x+gate.wall.width,gate.wall.y);
+          this.ground.lineStyle(4,0xd3dcc0).lineBetween(a.x,a.y,b.x,b.y);
+        }
+        const bounds=zone.bounds;
+        for(let i=0;i<16;i++) {
+          const x=bounds.x+35+(i%8)*(bounds.width-70)/7,y=i<8?bounds.y+25:bounds.y+bounds.height-25,p=project(x,y),g=this.add.graphics();
+          g.lineStyle(8,0x6e684a).lineBetween(p.x,p.y,p.x,p.y-45);
+          g.fillStyle(i%2?0x47775b:0x5c8860).fillEllipse(p.x,p.y-62,55,76).fillStyle(0x9ab883,0.3).fillEllipse(p.x-8,p.y-76,32,28);
+          g.setDepth(p.y);this.scenery.push(g);
+        }
+      } else {
+        const p=project(zone.bounds.x+zone.bounds.width/2,zone.bounds.y+zone.bounds.height/2);
+        this.ground.lineStyle(9,0xc5c2a0,0.4).strokeEllipse(p.x,p.y,680,325).lineStyle(2,0xd9bf82,0.6).strokeEllipse(p.x,p.y,635,300);
+      }
+      zone.walls.forEach(wall => this.wall(wall, this.location === 'world' ? 0x6a8072 : 0x7d8c87));
+      this.fitCamera();
+    }
+    private actor(actor: Actor, s: GameState, player: boolean): void {
+      let view = this.views.get(actor.id);
+      const scale = player ? BODY_SCALE : BODY_SCALE * 1.3;
+      if (!view) {
+        const shadow=this.add.image(0,0,BODY_ATLAS,'shadow').setScale(player?0.48:0.65);
+        const body=this.add.image(0,0,BODY_ATLAS,'body-0').setOrigin(0.5,BODY_FOOT_Y/BODY_FRAME_HEIGHT).setScale(scale);
+        const weapon=this.add.image(0,0,BODY_ATLAS,'weapon-blade').setOrigin(0.5,144/192).setScale(scale*0.76);
+        view={container:this.add.container(0,0,[shadow,body,weapon]).setName('actor-'+actor.id),body,weapon,health:this.add.graphics()};this.views.set(actor.id,view);
+      }
+      const p=project(actor.x,actor.y),face=project(actor.facing.x,actor.facing.y),left=face.x<0,sign=left?-1:1;
+      const weapon=player?getWeapon(s):s.content.weapons[0]!,windup=actor.pose==='skill'?0.12:weapon.windup,frame=bodyFrame(actor,windup),hand=BODY_HANDS[frame]!;
+      view.container.setPosition(p.x,p.y).setDepth(p.y+0.5).setAlpha(actor.hp>0?1:0.38);
+      const color=player?getDefinition(s.content.heroes,s.activeHeroId).color:s.enemies.find(e=>e.id===actor.id)!.color;
+      const channel=(shift:number)=>Math.round(155+((color>>shift)&255)*0.38);
+      view.body.setFrame('body-'+frame).setFlipX(left).setTint((channel(16)<<16)|(channel(8)<<8)|channel(0));
+      view.weapon.setFrame('weapon-'+weapon.kind).setVisible(actor.hp>0).setFlipX(left).setPosition(sign*(hand[0]-64)*scale,(hand[1]-BODY_FOOT_Y)*scale);
+      const angle=actor.pose==='attack'||actor.pose==='skill'?(actor.poseTime<windup?-0.8:1.15):-0.18;
+      view.weapon.setRotation(sign*angle);
+      if(face.y<0&&actor.pose!=='attack'&&actor.pose!=='skill')view.container.moveBelow(view.weapon,view.body);else view.container.moveAbove(view.weapon,view.body);
+      view.health.clear();
+      if(!player&&actor.hp>0){const ratio=Math.max(0,Math.min(1,actor.hp/actor.maxHp));view.health.fillStyle(0x152b2a,.9).fillRoundedRect(p.x-38,p.y-178,76,10,5).fillStyle(color).fillRoundedRect(p.x-35,p.y-175,70*ratio,4,2).setDepth(p.y+2);}
+    }
+    private drawActors(s: GameState, delta: number): void {
+      const actors:Actor[]=[s.player,...(this.location==='arena'?s.enemies:[])],ids=new Set(actors.map(a=>a.id));
+      actors.forEach(a=>this.actor(a,s,a===s.player));
+      for(const [id,view]of this.views)if(!ids.has(id)){view.container.destroy(true);view.health.destroy();this.views.delete(id);}
+      this.effects.clear();
+      for(const effect of s.effects){const p=project(effect.x,effect.y),alpha=Math.min(1,Math.max(0,effect.ttl/effect.maxTtl)),w=effect.radius*2*ISO_X*Math.SQRT2,h=effect.radius*2*ISO_Y*Math.SQRT2;
+        this.effects.fillStyle(effect.color,effect.kind==='telegraph'?.13+.2*(1-alpha):alpha*.18).fillEllipse(p.x,p.y,w,h).lineStyle(effect.kind==='slash'?5:2.5,effect.color,.85*alpha+.1).strokeEllipse(p.x,p.y,w,h);
+      }
+      const targetId=getView(s).targetId,target=s.enemies.find(e=>e.id===targetId&&e.hp>0);
+      if(target){const p=project(target.x,target.y);this.effects.lineStyle(3,0xffdb9c,.95).strokeEllipse(p.x,p.y,95,46);}
+      const p=project(s.player.x,s.player.y);
+      if(s.aim){const range=getSkillRange(s,s.aim.skill),end=project(s.player.x+s.aim.direction.x*range,s.player.y+s.aim.direction.y*range);this.effects.lineStyle(7,0xd1f8d7,.6).lineBetween(p.x,p.y,end.x,end.y).fillStyle(0xd1f8d7,.7).fillCircle(end.x,end.y,7);}
+      if(!this.focus)this.focus={x:p.x,y:p.y-60};
+      const t=delta>0?1-Math.exp(-delta/160):1;this.focus.x+=(p.x-this.focus.x)*t;this.focus.y+=(p.y-60-this.focus.y)*t;this.cameras.main.centerOn(this.focus.x,this.focus.y);
+    }
+    targetAt(clientX: number, clientY: number): string | undefined {
+      if(!canvas)return;
+      const rect=canvas.getBoundingClientRect(),at=this.cameras.main.getWorldPoint((clientX-rect.left)*this.scale.width/rect.width,(clientY-rect.top)*this.scale.height/rect.height);
+      return options.getState().enemies.filter(e=>e.hp>0).sort((a,b)=>{const pa=project(a.x,a.y),pb=project(b.x,b.y);return Math.hypot(pa.x-at.x,pa.y-50-at.y)-Math.hypot(pb.x-at.x,pb.y-50-at.y);}).find(e=>{const p=project(e.x,e.y);return Math.hypot(p.x-at.x,p.y-50-at.y)<85;})?.id;
+    }
+    counts(){return{actorViews:this.views.size,dynamicBodies:this.physics.world.bodies.size,staticBodies:this.physics.world.staticBodies.size,displayObjects:this.children.length,cameraZoom:this.cameras.main.zoom};}
+  }
+  const pointer=(event:PointerEvent)=>{if(options.getState().phase==='arena'&&active){event.preventDefault();options.onTarget(active.targetAt(event.clientX,event.clientY));}};
+  const lost=(event:Event)=>{event.preventDefault();contextLost=true;game.pause();options.onContextLost();};
+  const restored=()=>{contextLost=false;options.onContextRestored();};
+  const rendered=()=>{renderFrames++;};
+  game=new Phaser.Game({type:Phaser.WEBGL,parent:host,width:Math.max(1,host.clientWidth),height:Math.max(1,host.clientHeight),backgroundColor:'#1a3832',scale:{mode:Phaser.Scale.RESIZE,autoCenter:Phaser.Scale.CENTER_BOTH},render:{antialias:true,roundPixels:false},fps:{target:60,limit:fpsLimit,smoothStep:false},input:{keyboard:false,mouse:false,touch:false},audio:{noAudio:true},physics:{default:'arcade',arcade:{gravity:{x:0,y:0},debug:false,customUpdate:true}},scene:[new BootScene(),new PlayScene('world'),new PlayScene('arena')],callbacks:{postBoot:(booted:Phaser.Game)=>{canvas=booted.canvas;canvas.setAttribute('aria-label','Карта мира и арена');canvas.addEventListener('pointerdown',pointer);canvas.addEventListener('webglcontextlost',lost);canvas.addEventListener('webglcontextrestored',restored);booted.events.on(Phaser.Core.Events.POST_RENDER,rendered);}}});
+  return {
+    moveActors:(requests,walls,bounds,dt)=>{if(!active||destroyed||contextLost)throw new Error('Physics scene unavailable');return active.move(requests,walls,bounds,dt);},
+    setFps(fps){fpsLimit=fps;game.loop.setFPSLimit(fps);},pause(){if(!destroyed)game.pause();},resume(){if(!destroyed&&!contextLost&&!document.hidden)game.resume();},
+    destroy(){if(destroyed)return;destroyed=true;ready=false;canvas?.removeEventListener('pointerdown',pointer);canvas?.removeEventListener('webglcontextlost',lost);canvas?.removeEventListener('webglcontextrestored',restored);game.events.off(Phaser.Core.Events.POST_RENDER,rendered);game.destroy(true);},
+    diagnostics(){const counts=active?.counts();return{ready,contextLost,fpsLimit,activeScene:active?.scene.key??'boot',canvasCount:host.querySelectorAll('canvas').length,actorViews:counts?.actorViews??0,dynamicBodies:counts?.dynamicBodies??0,staticBodies:counts?.staticBodies??0,physicsSteps,renderFrames,textureCount:destroyed?0:Object.keys(game.textures.list).length,cameraZoom:counts?.cameraZoom??0,displayObjects:counts?.displayObjects??0};}
+  };
+}
