@@ -1,3 +1,4 @@
+import {waterWalls,type RiverShape} from './waterway.js';
 /** Public foundation fixtures. These values are demonstrators, not production balance. */
 export interface Vec2 { x: number; y: number }
 export type Point = Vec2;
@@ -6,7 +7,7 @@ export interface ZoneDef { bounds: Rect; walls: Rect[]; spawn: Vec2 }
 export type WeaponKind = 'blade' | 'staff';
 export interface EpicDef { id: string; name: string }
 export interface GateDef { id: string; restorationId: string; wall: Rect }
-export interface RegionDef { id: string; epicId: string; name: string; zone: ZoneDef; gates: GateDef[] }
+export interface RegionDef { id: string; epicId: string; name: string; zone: ZoneDef; gates: GateDef[]; river?:RiverShape; previousGeometry?:Array<{version:number;zone:ZoneDef;gates:GateDef[]}> }
 export interface SkillDef { name: string; damage: number; range: number; cooldown: number; heal: number }
 export interface HeroDef {
   id: string; epicId: string; name: string; color: number; maxHp: number; speed: number; damageScale: number;
@@ -53,15 +54,21 @@ export function canApproachEncounter(point: Vec2, encounter: EncounterDef): bool
 }
 
 const skill = (name: string, damage: number, range: number, cooldown: number, heal = 0): SkillDef => ({ name, damage, range, cooldown, heal });
+const WORLD_V1={zone:{bounds:{x:40,y:40,width:1040,height:680},spawn:{x:260,y:380},walls:[{x:520,y:100,width:70,height:200},{x:520,y:460,width:70,height:200}]},gates:[{id:'bridge-gap',restorationId:'old-bridge',wall:{x:520,y:300,width:70,height:160}}]};
+const WORLD_RIVER:RiverShape={x:390,y:100,width:345,height:560,knots:[
+  {y:100,centre:625,width:175},{y:180,centre:625,width:220},{y:260,centre:575,width:190},
+  {y:300,centre:555,width:150},{y:380,centre:555,width:150},{y:460,centre:555,width:150},
+  {y:520,centre:500,width:210},{y:600,centre:505,width:230},{y:660,centre:565,width:190}
+]};
+const WORLD_BRIDGE:Rect={x:480,y:300,width:150,height:160};
 export const DEFAULT_CONTENT: Content = {
-  schemaVersion: 1, configId: 'restore-foundation', configVersion: 1, startRegionId: 'borderland',
+  schemaVersion: 1, configId: 'restore-foundation', configVersion: 2, startRegionId: 'borderland',
   epics: [{ id: 'slavic', name: 'Пограничные земли' }],
   regions: [{
     id: 'borderland', epicId: 'slavic', name: 'Забытая долина',
-    zone: { bounds: { x: 40, y: 40, width: 1040, height: 680 }, spawn: { x: 260, y: 380 }, walls: [
-      { x: 520, y: 100, width: 70, height: 200 }, { x: 520, y: 460, width: 70, height: 200 }
-    ] },
-    gates: [{ id: 'bridge-gap', restorationId: 'old-bridge', wall: { x: 520, y: 300, width: 70, height: 160 } }]
+    zone:{bounds:{...WORLD_V1.zone.bounds},spawn:{...WORLD_V1.zone.spawn},walls:waterWalls(WORLD_RIVER,WORLD_BRIDGE)},
+    gates:[{id:'bridge-gap',restorationId:'old-bridge',wall:WORLD_BRIDGE}],
+    river:WORLD_RIVER,previousGeometry:[{version:1,...WORLD_V1}]
   }],
   heroes: [
     { id: 'vanguard', epicId: 'slavic', name: 'Страж', color: 0x54baa5, maxHp: 120, speed: 175, damageScale: 1, weaponKinds: ['blade', 'staff'],
@@ -141,6 +148,11 @@ export function validateContent(c: Content): void {
   getDefinition(c.regions, c.startRegionId);
   for (const region of c.regions) {
     getDefinition(c.epics, region.epicId); zone(region.zone);
+    if(region.river) {
+      const r=region.river;
+      if(!rect(r)||!r.knots||r.knots.length<2||r.knots.some((k,i)=>![k.y,k.centre,k.width].every(finite)||k.width<=0||(i>0&&k.y<=r.knots![i-1]!.y)||k.y<r.y||k.y>r.y+r.height||k.centre-k.width/2<r.x||k.centre+k.width/2>r.x+r.width))throw new Error('Invalid river profile');
+    }
+    if(region.previousGeometry)for(const history of region.previousGeometry){if(!Number.isSafeInteger(history.version)||history.version<1||history.version>=c.configVersion)throw new Error('Invalid geometry history');zone(history.zone);if(!Array.isArray(history.gates)||history.gates.some(g=>!validId(g.id)||!validId(g.restorationId)||!rect(g.wall)))throw new Error('Invalid historical gate');}
     if (!Array.isArray(region.gates) || new Set(region.gates.map(g => g.id)).size !== region.gates.length) throw new Error('Invalid region gates');
     for (const gate of region.gates) {
       const restored = getDefinition(c.restorations, gate.restorationId);

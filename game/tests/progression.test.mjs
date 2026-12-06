@@ -93,7 +93,7 @@ test('compatible content and resource additions preserve old collection and valu
   validateSave(save, content, config);
   const extended = applyAction(save, { type: 'settings', settings: { fps: 30, sound: false } }, content, config).save;
   assert.deepEqual(extended.heroes, save.heroes); assert.deepEqual(extended.items, save.items); assert.deepEqual(extended.rewardedIds, save.rewardedIds);
-  assert.equal(extended.balances.supplies, 8); assert.equal(extended.balances['synthetic-resource'], 0); assert.equal(extended.contentVersion, 2); assert.equal(extended.configVersion, 2);
+  assert.equal(extended.balances.supplies, 8); assert.equal(extended.balances['synthetic-resource'], 0); assert.equal(extended.contentVersion, content.configVersion); assert.equal(extended.configVersion, 2);
   assert.equal(extended.heroes['synthetic-hero'], undefined, 'new definitions are not automatic entitlements');
   const newRun = initialSave(content, config, 1000);
   assert.equal(newRun.heroes['synthetic-hero'], undefined, 'new-game ownership uses explicit starter data, not the whole catalogue');

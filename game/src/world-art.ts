@@ -170,7 +170,7 @@ export function buildWorldArt(scene: Phaser.Scene, ground: Phaser.GameObjects.Gr
   ].entries()) {const p=project(at.x,at.y);sprite('rock',at,p.y,.8+index*.07);}
   if(river&&gate) {
     for(const y of [river.y+45,river.y+river.height-45]) {
-      const at={x:river.x+river.width/2,y},p=project(at.x,at.y);sprite('rock',at,p.y,.65);
+      const section=riverSection(river,y),at={x:section.left+6,y},p=project(at.x,at.y);sprite('rock',at,p.y,.65);
     }
   }
 
@@ -206,7 +206,7 @@ export function buildWorldArt(scene: Phaser.Scene, ground: Phaser.GameObjects.Gr
       water.clear();
       if(river)for(let i=0;i<12;i++) {
         const y=river.y+12+((i*43+s.time*9)%(river.height-24));
-        const section=riverSection(river,y),x=section.left+8+(i%3)*7,a=project(x,y),b=project(Math.min(section.right-4,x+11),y+3);
+        const section=riverSection(river,y),x=section.left+14+(section.right-section.left-50)*(i%4)/3,a=project(x,y),b=project(Math.min(section.right-4,x+11),y+3);
         water.lineStyle(1.3,0xb9d1b3,.16+.08*Math.sin(s.time+i)).lineBetween(a.x,a.y,b.x,b.y);
       }
       warmth.clear();

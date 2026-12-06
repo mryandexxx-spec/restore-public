@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import 'fake-indexeddb/auto';
 import { IDBObjectStore } from 'fake-indexeddb';
 import { openDB, deleteDB } from 'idb';
-import { DEFAULT_CONTENT } from '../test-build/content.js';
+import { DEFAULT_CONTENT,canStand,getWorldZone } from '../test-build/content.js';
 import { DEMO_LEDGER, initialSave, ProgressionError } from '../test-build/progression.js';
 import { openPersistence, DATABASE_NAME, DATABASE_VERSION } from '../test-build/persistence.js';
 import { createMockCommerce } from '../test-build/mock-commerce.js';
@@ -213,4 +213,38 @@ test('wall clock rollback never lowers committed time; canonical command keys to
   assert.equal(backwards.save.savedAt, 5000); assert.equal(backwards.receipt.committedAt, 5000);
   assert.equal(backwards.save.balances.supplies, 4);
   f.store.close(); await assert.rejects(f.store.load(), code('closed'));
+});
+
+function previousRiverContent(){
+ const c=structuredClone(DEFAULT_CONTENT);c.configVersion=1;
+ for(const r of c.regions){const old=r.previousGeometry?.find(h=>h.version===1);if(old){r.zone=old.zone;r.gates=old.gates;}delete r.previousGeometry;delete r.river;}
+ return c;
+}
+test('river geometry transition relocates a valid legacy checkpoint and interrupted return atomically without changing ownership or journal',async t=>{
+ const old=previousRiverContent(),f=await fixture(t,{content:old});
+ const entered=await f.store.execute(op('legacy-water-entry',f.save,{type:'begin-encounter',sessionId:'legacy-water-session',encounterId:'crossing',checkpoint:point(f.save,490,380)}),2000);
+ const next=await f.connect({content:DEFAULT_CONTENT,buildId:'build-b',workerProof:proof('build-b')});
+ await assert.rejects(next.load(),code('stale-build'));
+ await next.adoptActivatedBuild('build-a',proof('build-b'));
+ const migrated=await next.load(9000),zone=getWorldZone(DEFAULT_CONTENT,'borderland',migrated.restoredIds);
+ assert.equal(migrated.contentVersion,DEFAULT_CONTENT.configVersion);assert.equal(migrated.revision,entered.save.revision+1);
+ assert.notDeepEqual(migrated.checkpoint.point,entered.save.checkpoint.point);assert.ok(canStand(migrated.checkpoint.point,18,zone.walls,zone.bounds));
+ assert.ok(migrated.checkpoint.point.x<480,'Legacy left-bank checkpoint moved to the opposite bank');
+ assert.deepEqual(migrated.session.checkpoint,migrated.checkpoint);
+ for(const k of ['savedAt','heroes','items','equipment','balances','restoredIds','rewardedIds','reservations','counters','settings'])assert.deepEqual(migrated[k],entered.save[k],k);
+ const raw=await rawConnection(t,f.dbName);assert.equal(await raw.count('receipts'),1);assert.deepEqual(await raw.get('state','current'),migrated);
+ assert.deepEqual(await next.load(12000),migrated,'Geometry migration repeated');
+ await assert.rejects(f.store.execute(op('stale-after-river',entered.save,{type:'settings',settings:{fps:30,sound:false}})),code('stale-build'));
+ const recovered=await next.execute(op('recover-legacy-river',migrated,{type:'finish-encounter',sessionId:'legacy-water-session',outcome:'interrupted'}));
+ assert.deepEqual(recovered.save.balances,migrated.balances);assert.deepEqual(recovered.save.rewardedIds,[]);assert.equal(recovered.save.session,null);
+});
+test('river transition keeps a valid restored-bridge point and refuses corrupt legacy input without rewriting it',async t=>{
+ const old=previousRiverContent(),f=await fixture(t,{content:old});
+ const win=await victory(f.store,f.save,'crossing','legacy-river-win');
+ const crossed=await f.store.execute(op('legacy-deck',win.save,{type:'checkpoint',checkpoint:point(win.save,555,380)}));
+ f.store.close();const next=await f.connect({content:DEFAULT_CONTENT});const updated=await next.load();
+ assert.deepEqual(updated.checkpoint.point,{x:555,y:380});assert.deepEqual(updated.balances,crossed.save.balances);assert.deepEqual(updated.rewardedIds,crossed.save.rewardedIds);
+ const bad=initialSave(old);bad.checkpoint.point={x:490,y:380};bad.items['starter-vanguard'].level=0;
+ const dbName=await seed(t,bad);const store=track(t,await openPersistence({dbName,buildId:'build-a',workerProof:proof('build-a')}));
+ await assert.rejects(store.load(),code('corrupt'));const raw=await rawConnection(t,dbName);assert.deepEqual(await raw.get('state','current'),bad);assert.equal(await raw.count('receipts'),0);
 });

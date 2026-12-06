@@ -35,7 +35,7 @@ test('visual river stays inside real blocked water and leaves both existing bypa
 test('terrain preserves coherent routes, safe endpoints and finite materials for shifted geography',()=>{
   const source=worldMeadowPlan(DEFAULT_CONTENT,DEFAULT_CONTENT.startRegionId);
   for(const offset of [0,3700]) {
-    const shift=p=>({...p,x:p.x+offset,y:p.y-offset});
+    const shift=p=>({...p,x:p.x+offset,y:p.y-offset,...(p.knots?{knots:p.knots.map(k=>({...k,centre:k.centre+offset,y:k.y-offset}))}:{})});
     const plan={...source,bounds:shift(source.bounds),water:source.water.map(shift),trails:source.trails.map(t=>({...t,points:t.points.map(shift)}))};
     for(const trail of plan.trails)for(const p of [trail.points[0],trail.points.at(-1),trail.points[Math.floor(trail.points.length/2)]]) {
       const m=terrainMaterial(plan,p);assert.ok(m.earth>.95,'A route has a broken surface');

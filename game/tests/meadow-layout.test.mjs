@@ -34,7 +34,7 @@ function inspectPlacements(plan, placements, physicalWalls = [], interactions = 
     assert.ok(frameIds.has(plant.frame), 'Placement selects a frame absent from the shipped atlas');
     const b = plan.bounds;
     assert.ok(plant.x - plant.radius >= b.x && plant.x + plant.radius <= b.x + b.width && plant.y - plant.radius >= b.y && plant.y + plant.radius <= b.y + b.height, 'Grass ground footprint leaves playable bounds');
-    for (const rect of [...plan.blocked, ...plan.water, ...physicalWalls]) outsideRect(plant, plant.radius, rect);
+    for (const rect of [...plan.blocked, ...plan.water.filter(r=>!r.knots), ...physicalWalls]) outsideRect(plant, plant.radius, rect);
     for (const clearing of [...plan.clearings, ...interactions]) assert.ok(distance(plant, clearing) >= plant.radius + clearing.radius - 1e-6, 'Grass covers a protected spawn or interaction');
     for (const trail of plan.trails) for (let i = 1; i < trail.points.length; i++) {
       assert.ok(segmentDistance(plant, trail.points[i - 1], trail.points[i]) >= plant.radius + trail.width * 2 / 3 - 1e-6, 'Grass overlaps the complete painted trail shoulder');
