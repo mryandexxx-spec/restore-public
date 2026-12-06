@@ -1,0 +1,90 @@
+{
+  "sources": {
+    "base": {
+      "pngBytes": 2256369,
+      "alphaMin": 0,
+      "alphaMedian": 0.0,
+      "webpBytes": 1509444,
+      "sha256": "0ef6d6e199f85858e4e56ab07ce4ac0e5f543a3081918d377d9d7c01e870dc08"
+    },
+    "costume": {
+      "pngBytes": 2202942,
+      "alphaMin": 0,
+      "alphaMedian": 0.0,
+      "webpBytes": 1483948,
+      "sha256": "311cb5d70be3356e4b623b20909e35483dce7f04dc93ee1ad7df351d82ed2f93"
+    },
+    "combined": {
+      "pngBytes": 2291705,
+      "alphaMin": 0,
+      "alphaMedian": 0.0,
+      "webpBytes": 1528972,
+      "sha256": "70c724e8b814392cfdabdb5985ef0e3e0a506aa8ab3b9e49e2c359ffc04d2d7c"
+    }
+  },
+  "manualFrameAnchors": 0,
+  "motionAuthoringChanges": 0,
+  "interpolation": false,
+  "factorialMatrixComplete": false,
+  "missingControl": "original costume + alternate bow; isolated edit blocked twice",
+  "sameCostumeWeaponChangeBodyRegions": [
+    {
+      "frame": 0,
+      "pixels": 25957,
+      "exactRGBAUnchanged": 37,
+      "meanRGBDelta": 8.749457436015975,
+      "rgbDeltaOver16Percent": 19.374349886350505
+    },
+    {
+      "frame": 1,
+      "pixels": 19338,
+      "exactRGBAUnchanged": 18,
+      "meanRGBDelta": 12.542937911538594,
+      "rgbDeltaOver16Percent": 28.777536456717346
+    },
+    {
+      "frame": 2,
+      "pixels": 18834,
+      "exactRGBAUnchanged": 31,
+      "meanRGBDelta": 10.50175215036636,
+      "rgbDeltaOver16Percent": 24.418604651162788
+    },
+    {
+      "frame": 3,
+      "pixels": 19697,
+      "exactRGBAUnchanged": 25,
+      "meanRGBDelta": 11.322164119747509,
+      "rgbDeltaOver16Percent": 25.841498705386606
+    },
+    {
+      "frame": 4,
+      "pixels": 24017,
+      "exactRGBAUnchanged": 36,
+      "meanRGBDelta": 8.979417357149797,
+      "rgbDeltaOver16Percent": 18.686763542490738
+    },
+    {
+      "frame": 5,
+      "pixels": 20438,
+      "exactRGBAUnchanged": 13,
+      "meanRGBDelta": 10.121049026323515,
+      "rgbDeltaOver16Percent": 23.877091691946376
+    },
+    {
+      "frame": 6,
+      "pixels": 20182,
+      "exactRGBAUnchanged": 20,
+      "meanRGBDelta": 12.52208238364219,
+      "rgbDeltaOver16Percent": 27.598850460806663
+    },
+    {
+      "frame": 7,
+      "pixels": 20410,
+      "exactRGBAUnchanged": 21,
+      "meanRGBDelta": 11.227731504164625,
+      "rgbDeltaOver16Percent": 24.904458598726116
+    }
+  ],
+  "independentBodyPixelsPreserved": false,
+  "sameTimingHashAllVariants": "d3c82cbac92fd1cf6573559b28a13a93c98f2ddea98f068e0a10f222dfd9d704"
+}
