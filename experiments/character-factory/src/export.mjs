@@ -10,9 +10,9 @@ export function exportClip(doc,textures,name,ids){
  const spec=CLIPS[name];if(!spec)throw Error('Unsupported motion: '+name);
  const options={fps:FPS,scale:SCALE,loop:spec.loop,maxWidth:2048,padding:2,trim:true,dedupe:true};
  const estimate=estimateSheet(doc,[name],options);if(!estimate)throw Error('Empty character');
- // estimateSheet does not expose a stable frame size API; bounds are sampled without pixels.
+ // The pinned native estimator samples bounds without allocating raw frame pixels.
  const count=frameCount(spec.duration,FPS,spec.loop);
- guardPixels(600,600,count); // conservative maximum for this bounded original fixture
+ guardPixels(estimate.frameWidth,estimate.frameHeight,estimate.frames);
  const output=buildSpriteSheet(doc,imageLookup(textures),{...options,name,animations:[name],format:'json'});
  if(output.gpu)throw Error('CPU qualification unexpectedly changed renderer');
  const snapshots=[];const anim=doc.animations.find(a=>a.name===name);
