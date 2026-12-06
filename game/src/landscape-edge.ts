@@ -1,7 +1,8 @@
-import type Phaser from 'phaser';
+import Phaser from 'phaser';
 import type { Rect, Vec2 } from './content.js';
 import { project } from './assets.js';
 import { GRASS_TEXTURE, grassFrame, registerGrassFrames, type GrassFrame } from './grass-assets.js';
+import { getWorldAsset } from './world-assets.js';
 
 /** Far forest soil continues into the camera background; it has no island outline. */
 export const FOREST_FLOOR_COLOR = 0x294337;
@@ -38,6 +39,62 @@ export function paintLandscapeBackdrop(g: Phaser.GameObjects.Graphics, bounds: R
     const at = { x: bounds.x - 1100 + random() * (bounds.width + 2200), y: bounds.y - 1100 + random() * (bounds.height + 2200) };
     patch(g, at, 120 + random() * 260, 100 + random() * 220, i % 3 ? 0x162f29 : 0x71805a, .035 + random() * .045, random);
   }
+}
+
+/**
+ * Static woodland continues well beyond every supported camera position. The
+ * near trees belong to the ordinary depth-sorted scene; these quieter groves
+ * form the middle/distant planes. Fog is expressed in the distant tree colors,
+ * never as a screen overlay that could wash out a foot or an attack warning.
+ */
+export function buildLandscapeDepth(scene: Phaser.Scene, bounds: Rect, seed: number, water: readonly Rect[] = []): Phaser.GameObjects.GameObject[] {
+  const random = seeded(seed), objects: Phaser.GameObjects.GameObject[] = [];
+  const asset = getWorldAsset('pine'), source = scene.textures.get(asset.key).getSourceImage();
+  const ratio = source.height / source.width;
+  const map = [project(bounds.x,bounds.y),project(bounds.x+bounds.width,bounds.y),
+    project(bounds.x+bounds.width,bounds.y+bounds.height),project(bounds.x,bounds.y+bounds.height)];
+  const left = Math.min(...map.map(p=>p.x))-960, right = Math.max(...map.map(p=>p.x))+960;
+  const top = Math.min(...map.map(p=>p.y))-1120, bottom = Math.max(...map.map(p=>p.y))+1040;
+  const inverse = (x:number,y:number):Vec2=>({x:x/1.44+y/.72,y:y/.72-x/1.44});
+  const floor = scene.add.graphics().setDepth(-9700).setName('landscape-distant-soil'); objects.push(floor);
+  const trees: Array<{x:number;y:number;width:number;height:number;distance:number;variation:number}> = [];
+  // Jittered groves have overlapping crowns and uneven gaps, not concentric
+  // rings outlining the rectangular collision limit. All placements are fixed.
+  for(let y=top;y<bottom;y+=145) for(let x=left;x<right;x+=185) {
+    const px=x+(random()-.5)*140, py=y+(random()-.5)*115;
+    const width=185+random()*95, height=width*ratio;
+    const quad=[[px-width*asset.anchorX,py-height*asset.anchorY],
+      [px+width*(1-asset.anchorX),py-height*asset.anchorY],
+      [px+width*(1-asset.anchorX),py+height*(1-asset.anchorY)],
+      [px-width*asset.anchorX,py+height*(1-asset.anchorY)]].map(p=>inverse(p[0]!,p[1]!));
+    // Exclude the COMPLETE upright image from traversable space, including
+    // foreground crowns. Root-only exclusion would put scenery over the player.
+    const outside = Math.max(...quad.map(p=>p.x))<bounds.x-18 || Math.min(...quad.map(p=>p.x))>bounds.x+bounds.width+18 ||
+      Math.max(...quad.map(p=>p.y))<bounds.y-18 || Math.min(...quad.map(p=>p.y))>bounds.y+bounds.height+18;
+    if(!outside)continue;
+    if(water.some(r=>!(Math.max(...quad.map(p=>p.x))<r.x || Math.min(...quad.map(p=>p.x))>r.x+r.width ||
+      Math.max(...quad.map(p=>p.y))<r.y || Math.min(...quad.map(p=>p.y))>r.y+r.height)))continue;
+    const root=inverse(px,py);
+    const dx=Math.max(bounds.x-root.x,0,root.x-bounds.x-bounds.width),dy=Math.max(bounds.y-root.y,0,root.y-bounds.y-bounds.height);
+    trees.push({x:px,y:py,width,height,distance:Math.hypot(dx,dy),variation:random()});
+    if(Math.hypot(dx,dy)>280) patch(floor,root,120+random()*90,100+random()*80,0x354f3e,.25,random);
+  }
+  trees.sort((a,b)=>a.y-b.y);
+  for(const [index,tree] of trees.entries()) {
+    const distant=tree.distance>580+tree.variation*180;
+    const image=scene.add.image(tree.x,tree.y,asset.key).setOrigin(asset.anchorX,asset.anchorY)
+      .setScale(tree.width/source.width,tree.height/source.height).setDepth(-9400+index*.01)
+      .setName(distant?'landscape-far-forest':'landscape-middle-forest');
+    // Only flat silhouettes may be flipped: detailed trees retain painted light.
+    image.setFlipX(distant&&tree.variation>.54);
+    if(distant) image.setTint([0x3a594d,0x416052,0x345348][index%3]!).setTintMode(Phaser.TintModes.FILL).setAlpha(.72+tree.variation*.14);
+    else {
+      image.setTint([0x92ac94,0x829e8c,0xa0b49a][index%3]!).setAlpha(.88);
+      floor.fillStyle(0x18352c,.4).fillEllipse(tree.x,tree.y,tree.width*.38,tree.height*.12);
+    }
+    objects.push(image);
+  }
+  return objects;
 }
 
 export interface LandscapeMarginOptions {

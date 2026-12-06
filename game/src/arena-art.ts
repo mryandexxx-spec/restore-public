@@ -7,7 +7,7 @@ import { paintGroundPatch, paintNaturalGround, paintTrail } from './world-art.js
 import { arenaMeadowPlan } from './meadow-layout.js';
 import { buildMeadowArt, type MeadowDiagnostics } from './meadow-art.js';
 import { createSceneryShadow } from './scenery-light.js';
-import { paintLandscapeBackdrop, buildLandscapeMargin } from './landscape-edge.js';
+import { paintLandscapeBackdrop, buildLandscapeMargin, buildLandscapeDepth } from './landscape-edge.js';
 
 export interface ArenaArtLayer {
   objects: Phaser.GameObjects.GameObject[];
@@ -49,6 +49,7 @@ export function buildArenaArt(scene:Phaser.Scene,ground:Phaser.GameObjects.Graph
   const river=meadowPlan.water[0]??null;
   paintLandscapeBackdrop(ground,bounds,seed-1);
   paintNaturalGround(ground,bounds,seed);
+  objects.push(...buildLandscapeDepth(scene,bounds,seed-2,meadowPlan.water));
   const centre={x:bounds.x+bounds.width*.54,y:bounds.y+bounds.height*.55};
   // A quiet irregular clearing leaves room for silhouettes and danger telegraphs.
   // There is no decorative target ring competing with actual attack warnings.

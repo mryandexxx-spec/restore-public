@@ -6,7 +6,7 @@ import { getWorldAsset } from './world-assets.js';
 import { worldMeadowPlan, type MeadowTrail } from './meadow-layout.js';
 import { buildMeadowArt, type MeadowDiagnostics } from './meadow-art.js';
 import { createSceneryShadow } from './scenery-light.js';
-import { paintLandscapeBackdrop, buildLandscapeMargin } from './landscape-edge.js';
+import { paintLandscapeBackdrop, buildLandscapeMargin, buildLandscapeDepth } from './landscape-edge.js';
 
 /** Presentation only. The existing zone and committed progress remain authoritative. */
 export interface WorldArtLayer {
@@ -130,6 +130,7 @@ export function buildWorldArt(scene: Phaser.Scene, ground: Phaser.GameObjects.Gr
 
   paintLandscapeBackdrop(ground,bounds,70930);
   paintNaturalGround(ground,bounds,70931);
+  objects.push(...buildLandscapeDepth(scene,bounds,70929));
   const random=seeded(70931);
 
   const bridgePoint=gate?{x:gate.wall.x+gate.wall.width/2,y:gate.wall.y+gate.wall.height/2}:null;

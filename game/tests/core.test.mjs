@@ -77,6 +77,33 @@ test('free movement never starts combat; scouting freezes movement and can be de
   assert.equal(s.phase, 'world'); assert.deepEqual(s.progress, before);
 });
 
+test('exploration is quicker across heroes while arena pace and analogue precision remain intact', () => {
+  for (const hero of DEFAULT_CONTENT.heroes) {
+    const make = arena => {
+      const progress = progressFor(); progress.activeHeroId = hero.id;
+      progress.point = { x: 100, y: 380 };
+      const state = createState(DEFAULT_CONTENT, progress);
+      if (arena) {
+        state.player.x = DEFAULT_CONTENT.encounters[0].x;
+        assert.equal(command(state, { type: 'scout', id: DEFAULT_CONTENT.encounters[0].id }), true);
+        assert.equal(command(state, { type: 'enter' }), true);
+        state.player.x = 100; state.player.y = 380;
+        state.enemies.forEach(enemy => { enemy.attackCooldown = 999; });
+      }
+      return state;
+    };
+    // This existing clear lane stays before the closed bridge in all three cases.
+    const world = make(false), precise = make(false), arena = make(true);
+    ticks(world, 60, { x: 1, y: 0 }); ticks(precise, 60, { x: .5, y: 0 }); ticks(arena, 60, { x: 1, y: 0 });
+    const worldDistance = world.player.x - 100, arenaDistance = arena.player.x - 100;
+    assert.ok(worldDistance > arenaDistance * 1.45 && worldDistance < arenaDistance * 1.55, hero.id + ' should cross open ground at the quicker exploration pace');
+    assert.ok(Math.abs(arenaDistance - hero.speed) < 1e-8, hero.id + ' arena pace must retain its authored combat speed');
+    assert.ok(Math.abs((precise.player.x - 100) * 2 - worldDistance) < 1e-8, hero.id + ' half-stick should retain precise half-speed movement');
+    assert.equal(world.phase, 'world'); assert.equal(precise.phase, 'world'); assert.equal(arena.phase, 'arena');
+    assert.equal(world.player.y, 380); assert.equal(precise.player.y, 380); assert.equal(arena.player.y, 380);
+  }
+});
+
 test('scout preview and encounter entry share the same exact approach boundary', () => {
   const encounter = DEFAULT_CONTENT.encounters[0], radius = encounter.radius + SCOUT_APPROACH_MARGIN;
   const s = createState(DEFAULT_CONTENT, progressFor());
