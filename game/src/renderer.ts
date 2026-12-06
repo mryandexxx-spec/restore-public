@@ -27,6 +27,8 @@ export interface ArtDiagnostics {
   camera: { scrollX: number; scrollY: number; zoom: number };
   arena: string | null;
   meadow: MeadowDiagnostics | null;
+  terrain: import('./terrain-art.js').TerrainDiagnostics | null;
+  landscapeSurfaceCount: number;
   actors: { ready: boolean; loaded: string[]; missing: string[]; views: PaintedActorDiagnostics[]; observed: PaintedActorDiagnostics[] };
 }
 type Location = 'world' | 'arena';
@@ -291,7 +293,7 @@ export function createRenderer(host: HTMLElement, options: RendererOptions): Ren
       return options.getState().enemies.filter(e=>e.hp>0).sort((a,b)=>{const pa=project(a.x,a.y),pb=project(b.x,b.y);return Math.hypot(pa.x-at.x,pa.y-50-at.y)-Math.hypot(pb.x-at.x,pb.y-50-at.y);}).find(e=>{const p=project(e.x,e.y);return Math.hypot(p.x-at.x,p.y-50-at.y)<85;})?.id;
     }
     counts(){return{actorViews:this.views.size+this.paintedViews.size,dynamicBodies:this.physics.world.bodies.size,staticBodies:this.physics.world.staticBodies.size,displayObjects:this.children.length,cameraZoom:this.cameras.main.zoom};}
-    artState(){return{bridge:this.worldArt?.bridge??null,workshop:this.worldArt?.workshop??null,arena:this.arenaArt?.arenaId??null,meadow:this.worldArt?.meadowDiagnostics()??this.arenaArt?.meadowDiagnostics()??null,actors:[...this.paintedViews.values()].map(view=>view.diagnostics()),camera:{scrollX:this.cameras.main.scrollX,scrollY:this.cameras.main.scrollY,zoom:this.cameras.main.zoom}};}
+    artState(){return{terrain:this.worldArt?.terrainDiagnostics()??null,bridge:this.worldArt?.bridge??null,workshop:this.worldArt?.workshop??null,arena:this.arenaArt?.arenaId??null,meadow:this.worldArt?.meadowDiagnostics()??this.arenaArt?.meadowDiagnostics()??null,actors:[...this.paintedViews.values()].map(view=>view.diagnostics()),camera:{scrollX:this.cameras.main.scrollX,scrollY:this.cameras.main.scrollY,zoom:this.cameras.main.zoom}};}
   }
   const pointer=(event:PointerEvent)=>{if(options.getState().phase==='arena'&&active){event.preventDefault();options.onTarget(active.targetAt(event.clientX,event.clientY));}};
   const lost=(event:Event)=>{event.preventDefault();contextLost=true;game.pause();options.onContextLost();};
@@ -309,7 +311,7 @@ export function createRenderer(host: HTMLElement, options: RendererOptions): Ren
       const actorsLoaded=artPilot&&!destroyed?ACTOR_TEXTURE_ASSETS.filter(asset=>game.textures.exists(asset.key)).map(asset=>asset.id):[];
       const actorsMissing=artPilot?ACTOR_TEXTURE_ASSETS.filter(asset=>!actorsLoaded.includes(asset.id)).map(asset=>asset.id):[];
       return{ready,contextLost,fpsLimit,activeScene:active?.scene.key??'boot',canvasCount:host.querySelectorAll('canvas').length,actorViews:counts?.actorViews??0,dynamicBodies:counts?.dynamicBodies??0,staticBodies:counts?.staticBodies??0,physicsSteps,renderFrames,textureCount:destroyed?0:Object.keys(game.textures.list).length,cameraZoom:counts?.cameraZoom??0,displayObjects:counts?.displayObjects??0,
-        art:{mode:artPilot?'pilot':'baseline',ready:artPilot&&!destroyed&&missing.length===0&&actorsMissing.length===0,loaded,missing,bridge:scenery?.bridge??null,workshop:scenery?.workshop??null,arena:scenery?.arena??null,meadow:scenery?.meadow??null,camera:scenery?.camera??{scrollX:0,scrollY:0,zoom:0},actors:{ready:artPilot&&!destroyed&&actorsMissing.length===0,loaded:actorsLoaded,missing:actorsMissing,views:scenery?.actors??[],observed:[...observedActors.values()]}}};
+        art:{landscapeSurfaceCount:game.textures.getTextureKeys().filter(key=>key==='world-landscape-surface').length,mode:artPilot?'pilot':'baseline',ready:artPilot&&!destroyed&&missing.length===0&&actorsMissing.length===0,loaded,missing,bridge:scenery?.bridge??null,workshop:scenery?.workshop??null,arena:scenery?.arena??null,meadow:scenery?.meadow??null,terrain:scenery?.terrain??null,camera:scenery?.camera??{scrollX:0,scrollY:0,zoom:0},actors:{ready:artPilot&&!destroyed&&actorsMissing.length===0,loaded:actorsLoaded,missing:actorsMissing,views:scenery?.actors??[],observed:[...observedActors.values()]}}};
     }
   };
 }

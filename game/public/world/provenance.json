@@ -114,6 +114,24 @@
       },
       "usage": "atlas",
       "frameMetadata": "src/grass-assets.ts"
+    },
+    {
+      "id": "landscape-kit",
+      "file": "world/landscape-kit.png",
+      "sha256": "a21f593b3330d62ce78da8c2f6bf0dd01b1de1adc66027d3d1a15c50e5149fa7",
+      "bytes": 1133861,
+      "width": 1254,
+      "height": 1254,
+      "source": {
+        "type": "generated",
+        "tool": "native-imagegen",
+        "date": "2026-12-06",
+        "attempts": 1,
+        "origin": "Original six-frame landscape materials and undergrowth atlas; no third-party source art",
+        "variantOf": null
+      },
+      "usage": "atlas",
+      "frameMetadata": "src/landscape-assets.ts"
     }
   ]
 }

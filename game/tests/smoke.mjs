@@ -5,6 +5,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { webkit } from 'playwright';
 import { WORLD_ASSETS } from '../test-build/world-assets.js';
+import { assertTerrainArt } from './terrain-render-check.mjs';
 import { DEFAULT_CONTENT } from '../test-build/content.js';
 import { assertActorArt, assertActorAttachment } from './actor-render-check.mjs';
 import { assertMeadowArt } from './meadow-render-check.mjs';
@@ -73,7 +74,7 @@ async function snapshot() {
   if (value.renderer) assert.equal(value.renderer.contextLost, false, 'WebGL context was lost');
   if (value.ready && value.renderer?.art?.mode === 'pilot') {
     const art = assertActorArt(value); actorSnapshots++;
-    assertMeadowArt(value);
+    assertMeadowArt(value); assertTerrainArt(value);
     for (const sample of [...art.views, ...art.observed]) {
       const key = [sample.actorId, sample.bodyId, sample.pose, sample.weaponId, sample.mirrored, sample.weaponFront].join('/');
       if (!actorSamples.has(key)) actorSamples.set(key, { ...sample, errors: assertActorAttachment(sample) });
@@ -119,7 +120,7 @@ async function screenshot(name) {
   // Attachment comparisons need the entire actor and weapon, not three duplicate
   // full-scene backgrounds. Matched restoration captures still retain full views.
   const clip = name.startsWith('actor-') ? actorClip() : undefined;
-  await page.screenshot({ path: join(evidenceRoot, file), clip, ...(scene ? {type:'jpeg',quality:92} : {}), fullPage: false, timeout: 5000 }); evidence.screenshots.push(file);
+  await page.screenshot({ path: join(evidenceRoot, file), clip, ...(scene ? {type:'jpeg',quality:82} : {}), fullPage: false, timeout: 5000 }); evidence.screenshots.push(file);
   return file;
 }
 function screenPoint(value, point) {
@@ -335,7 +336,7 @@ async function captureNaturalPerimeter() {
       const foot=screenPoint(value,paintedPlayer(value).rootPoint);
       assert.ok(foot.x>=70&&foot.x<=viewport.width-70&&foot.y>=170&&foot.y<=viewport.height-115,'Actual camera put the hero outside the reviewed play frame');
       const file='game-edge-'+corner+'-'+orientation+'.jpg';
-      await page.screenshot({path:join(evidenceRoot,file),type:'jpeg',quality:92,fullPage:false,timeout:5000});evidence.screenshots.push(file);
+      await page.screenshot({path:join(evidenceRoot,file),type:'jpeg',quality:82,fullPage:false,timeout:5000});evidence.screenshots.push(file);
       frames[orientation]={player:{x:value.player.x,y:value.player.y},camera:assertPilotArt(value).camera,foot,layout,root,displayObjects:value.renderer.displayObjects,textureCount:value.renderer.textureCount,screenshot:file};
     }
     contacts[corner]={actualBoundaryContact:true,frames};
@@ -417,7 +418,7 @@ async function captureLiveWarning(before) {
   const enemy = before.enemies.find(value => value.hp > 0 && value.telegraph?.remaining > 0.6);
   if (!enemy) return before;
   // Capture during an existing played fight without pausing or changing simulation state.
-  const bytes = await page.screenshot({ type:'jpeg',quality:92,fullPage: false, timeout: 5000 });
+  const bytes = await page.screenshot({ type:'jpeg',quality:82,fullPage: false, timeout: 5000 });
   const after = await snapshot(); assert.ok(after);
   const source = after.enemies.find(value => value.id === enemy.id), warning = source?.telegraph;
   const elapsed = (after.clock.steps - before.clock.steps) / 60;
@@ -718,7 +719,7 @@ try {
   try { await browser?.close(); } catch { /* Evidence remains available if shutdown fails. */ }
   evidence.elapsedMs = Date.now() - startedAt; evidence.completedAt = new Date().toISOString();
   if (evidence.status !== 'passed') evidence.actorSamplesAtCompletion = [...actorSamples.values()];
-  writeFileSync(join(evidenceRoot, 'game-webkit-smoke.json'), JSON.stringify(evidence, null, 2) + '\n');
+  writeFileSync(join(evidenceRoot, 'game-webkit-smoke.json'), JSON.stringify(evidence) + '\n');
 }
 
 

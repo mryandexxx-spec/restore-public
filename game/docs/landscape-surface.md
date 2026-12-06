@@ -1,0 +1,13 @@
+# World landscape surface
+
+The optional `?art=pilot` world uses one original RGBA atlas with three flat material frames (moss, litter, earth) and three independent silhouettes (sapling, thicket, stump). `landscape-assets.ts` holds measured frame regions and ground contacts. Native PNG bytes remain unchanged; `world/provenance.json` records size and SHA-256. Existing world/actor PNGs and dependencies are unchanged.
+
+`terrain-layout.ts` samples a deterministic world-space material field from the existing meadow trails, river barrier and workshop point. Soft shoulders and rounded trail caps connect the actual routes. The continuous material masks combine overlapping authored patches into one `CanvasTexture` built on world-layout creation, below feet, objects and warnings. No per-frame texture upload, shader, physics or save mutation. A fixed texture key is released with the owning image, including restoration rebuilds and world-to-arena transitions; browser smoke checks this actual ownership. The original ground/arena painters remain available; arena appearance is outside this package.
+
+The current surface is bounded to 2048 pixels per axis. This reference supports the current zone; a larger region needs bounded chunks before rendering, rather than a silently oversized allocation. A cropped atlas frame is not a new physics object. Young trees retain original light and use the existing cast-shadow path. Small bushes and root stumps are placed beyond the existing world movement boundary.
+
+The river's outer bank covers the existing blocked rectangle. Its waterline varies inside that barrier; shallow bands and broken soil/rock faces communicate the stop without moving it. The upper and lower bypasses stay dry; the real ruined/restored deck and progression remain authoritative. Water motion follows simulation time through the existing cosmetic update.
+
+Verification: source typecheck, provenance/PNG/offline coverage, atlas frame separation, river containment and walkable bypass contracts; existing real mobile journey exercises both orientations, corner contacts, both real restoration states, arenas, replay, reload and offline/update. Actual screenshots and owner review determine artistic quality; passing numerical checks does not prove a natural river, final landscape quality or physical device performance.
+
+Evidence budget: full-scene captures use native JPEG quality 82; pixel-sensitive cropped actor/contact PNGs and full-resolution motion clips remain unchanged. The PWA update overview also uses JPEG. JSON journey receipts preserve every field with compact serialization. All existing scenarios and the 25 MB payload gate remain mandatory.

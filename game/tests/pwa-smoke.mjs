@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 import { DEMO_LEDGER } from '../test-build/progression.js';
 import { WORLD_ASSETS } from '../test-build/world-assets.js';
+import { assertTerrainArt } from './terrain-render-check.mjs';
 import { ACTOR_ART_ASSETS } from '../test-build/actor-assets.js';
 import { assertActorArt } from './actor-render-check.mjs';
 import { assertMeadowArt } from './meadow-render-check.mjs';
@@ -128,7 +129,7 @@ async function ready(target = page, allowNavigation = false) {
 function assertPilotArt(value) {
   const art = value.renderer?.art;
   assert.ok(art, 'World art diagnostics missing');
-  assert.equal(art.mode, 'pilot'); assert.equal(art.ready, true);
+  assert.equal(art.mode, 'pilot'); assert.equal(art.ready, true); assertTerrainArt(value);
   assert.deepEqual([...art.loaded].sort(), moduleIds); assert.deepEqual(art.missing, []);
   assert.equal(art.bridge, value.progress.restoredIds.includes('old-bridge') ? 'restored' : 'ruined');
   assert.equal(art.workshop, value.progress.restoredIds.includes('old-forge') ? 'restored' : 'ruined');
@@ -559,7 +560,7 @@ try {
     assert.deepEqual(after.save.rewardedIds, profile.rewardedIds);
     assert.equal(after.control.activeBuildId, candidateId);
     evidence.activation = { workers: activated, controller: newWorkers, preservedProfile: profile, nextActionRevision: granted.progress.revision, nextActionBalance: after.save.balances[offer.resourceId] };
-    await page.screenshot({ path: join(evidenceRoot, 'pwa-after-update.png'), fullPage: false });
+    await page.screenshot({ path: join(evidenceRoot, 'pwa-after-update.jpg'), type:'jpeg', quality:82, fullPage: false });
   });
 
   const expectedOfflineWorkerFailure = value => value.stage === offlineStage && value.originUnavailable === true &&
@@ -592,7 +593,7 @@ try {
   try { assert.deepEqual(treeHashes(production), originalHashes); }
   catch (error) { evidence.outcome = 'failed'; evidence.artifactFailure = error.message; process.exitCode = 1; }
   evidence.elapsedMs = Date.now() - startedAt;
-  writeFileSync(join(evidenceRoot, 'pwa-smoke.json'), JSON.stringify(evidence, null, 2) + '\n');
+  writeFileSync(join(evidenceRoot, 'pwa-smoke.json'), JSON.stringify(evidence) + '\n');
   rmSync(temporary, { recursive: true, force: true });
   console.log('PWA platform smoke: ' + evidence.outcome + ' in ' + evidence.elapsedMs + ' ms');
 }
