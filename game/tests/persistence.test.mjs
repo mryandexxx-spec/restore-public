@@ -1,0 +1,216 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import 'fake-indexeddb/auto';
+import { IDBObjectStore } from 'fake-indexeddb';
+import { openDB, deleteDB } from 'idb';
+import { DEFAULT_CONTENT } from '../test-build/content.js';
+import { DEMO_LEDGER, initialSave, ProgressionError } from '../test-build/progression.js';
+import { openPersistence, DATABASE_NAME, DATABASE_VERSION } from '../test-build/persistence.js';
+import { createMockCommerce } from '../test-build/mock-commerce.js';
+import { createCommercialCommerce } from '../test-build/commerce.js';
+
+let sequence = 0;
+// Node-only synthetic identities exercise the storage contract, not actual worker verification.
+const proof = buildId => ({ controllerBuildId: buildId, activeBuildId: buildId });
+const code = expected => error => error instanceof ProgressionError && error.code === expected;
+const resources = new WeakMap();
+function owned(t) {
+  let group = resources.get(t);
+  if (!group) {
+    group = { names: new Set(), handles: new Set() }; resources.set(t, group);
+    t.after(async () => { for (const handle of group.handles) handle.close(); for (const name of group.names) await deleteDB(name); });
+  }
+  return group;
+}
+function name(t) { const result = 'restore-game-test-' + ++sequence; owned(t).names.add(result); return result; }
+function track(t, handle) { owned(t).handles.add(handle); return handle; }
+async function fixture(t, options = {}) {
+  const dbName = name(t);
+  const connect = async extra => {
+    const config = { buildId: 'build-a', workerProof: proof('build-a'), dbName, ...options, ...extra };
+    return track(t, await openPersistence(config));
+  };
+  const store = await connect(), save = await store.load(1000);
+  return { dbName, connect, store, save };
+}
+const op = (id, save, action) => ({ id, expectedRevision: save.revision, action });
+const point = (save, x = 420, y = 380) => ({ ...structuredClone(save.checkpoint), point: { x, y } });
+async function enter(store, save, id = 'crossing', prefix = 'run') {
+  const checkpoint = id === 'crossing' ? point(save) : point(save, 820, 410);
+  return store.execute(op(prefix + '-begin', save, { type: 'begin-encounter', sessionId: prefix, encounterId: id, checkpoint }), save.savedAt + 1);
+}
+async function victory(store, save, id = 'crossing', prefix = 'run') {
+  const entry = await enter(store, save, id, prefix);
+  return store.execute(op(prefix + '-finish', entry.save, { type: 'finish-encounter', sessionId: prefix, outcome: 'victory' }), entry.save.savedAt + 1);
+}
+async function rawConnection(t, dbName, version = DATABASE_VERSION) { return track(t, await openDB(dbName, version)); }
+async function seed(t, value, { version = 2, control = { activeBuildId: 'build-a' } } = {}) {
+  const dbName = name(t), db = track(t, await openDB(dbName, version, { upgrade(database) { database.createObjectStore('state'); if (version >= 2) { database.createObjectStore('receipts'); database.createObjectStore('control'); } } }));
+  await db.put('state', value, 'current'); if (version >= 2 && control !== undefined) await db.put('control', control, 'current'); db.close(); return dbName;
+}
+
+test('game namespace and exact world checkpoint survive reopen; interrupted combat recovers explicitly without rewards', async t => {
+  assert.equal(DATABASE_NAME, 'restore-game'); assert.notEqual(DATABASE_NAME, 'restore-qualification');
+  const f = await fixture(t);
+  let result = await f.store.execute(op('preferences', f.save, { type: 'settings', settings: { fps: 30, sound: false } }), 2000);
+  result = await enter(f.store, result.save, 'crossing', 'interrupted');
+  assert.deepEqual(result.save.checkpoint.point, { x: 420, y: 380 });
+  f.store.close(); const reopened = await f.connect(), loaded = await reopened.load(86_400_000);
+  assert.deepEqual(loaded, result.save, 'read neither clears activity nor simulates elapsed combat');
+  assert.deepEqual(loaded.settings, { fps: 30, sound: false }); assert.equal(loaded.balances.supplies, 0);
+  result = await reopened.execute(op('recover', loaded, { type: 'finish-encounter', sessionId: 'interrupted', outcome: 'interrupted' }), 3000);
+  assert.equal(result.save.session, null); assert.deepEqual(result.save.checkpoint.point, { x: 420, y: 380 }); assert.deepEqual(result.save.rewardedIds, []);
+  const next = await victory(reopened, result.save, 'crossing', 'next'); assert.equal(next.save.balances.supplies, 8);
+});
+
+test('first-clear reward, restoration and receipt commit once; later duplicate returns current save and original receipt', async t => {
+  const f = await fixture(t), first = await victory(f.store, f.save, 'crossing', 'first');
+  assert.equal(first.receipt.outcome, 'first-clear'); assert.deepEqual(first.save.restoredIds, ['old-bridge']); assert.deepEqual(first.save.rewardedIds, ['first-crossing']);
+  f.store.close(); const reopened = await f.connect(), loaded = await reopened.load(5000);
+  const repeat = await victory(reopened, loaded, 'crossing', 'again');
+  assert.equal(repeat.receipt.outcome, 'already-claimed'); assert.equal(repeat.save.balances.supplies, 8);
+  const duplicate = await reopened.execute(op('first-finish', f.save, { type: 'finish-encounter', sessionId: 'first', outcome: 'victory' }), 7000);
+  assert.equal(duplicate.duplicate, true); assert.deepEqual(duplicate.receipt, first.receipt); assert.deepEqual(duplicate.save, repeat.save);
+  await assert.rejects(reopened.execute(op('first-finish', repeat.save, { type: 'finish-encounter', sessionId: 'first', outcome: 'retreat' })), code('mismatch'));
+  assert.deepEqual(await reopened.load(), repeat.save);
+});
+
+test('two windows serialize writes and reject stale revisions; loser can reload and complete the next real action', async t => {
+  const f = await fixture(t); const other = await f.connect();
+  const outcomes = await Promise.allSettled([
+    f.store.execute(op('window-a', f.save, { type: 'settings', settings: { fps: 30, sound: false } })),
+    other.execute(op('window-b', f.save, { type: 'equip', heroId: 'vanguard', itemId: 'spare-staff' }))
+  ]);
+  assert.equal(outcomes.filter(item => item.status === 'fulfilled').length, 1);
+  assert.equal(outcomes.find(item => item.status === 'rejected').reason.code, 'conflict');
+  const latest = await other.load(), next = await victory(other, latest, 'crossing', 'after-conflict');
+  assert.equal(next.save.balances.supplies, 8); assert.equal(next.save.revision, 3);
+});
+
+test('simultaneous duplicate operation creates one grant and one durable receipt despite stale expected revision', async t => {
+  const f = await fixture(t, { allowMockCommerce: true }), other = await f.connect();
+  const request = op('one-click', f.save, { type: 'mock-purchase', offerId: 'demo-supplies' });
+  const responses = await Promise.all([f.store.execute(request), other.execute(request)]);
+  assert.deepEqual(responses.map(item => item.duplicate).sort(), [false, true]);
+  const current = await other.load(); assert.equal(current.balances.supplies, 4); assert.equal(current.revision, 1);
+  const db = await rawConnection(t, f.dbName); assert.equal(await db.count('receipts'), 1);
+});
+
+test('reservation debit, commit and refund are mutually exclusive, idempotent and preserve later operations', async t => {
+  const f = await fixture(t); let save = (await victory(f.store, f.save)).save;
+  save = (await f.store.execute(op('reserve-a', save, { type: 'reserve', reservationId: 'a', resourceId: 'supplies', amount: 3 }))).save;
+  assert.equal(save.balances.supplies, 5);
+  save = (await f.store.execute(op('commit-a', save, { type: 'settle', reservationId: 'a', outcome: 'commit' }))).save;
+  save = (await f.store.execute(op('commit-a-again', save, { type: 'settle', reservationId: 'a', outcome: 'commit' }))).save;
+  assert.equal(save.balances.supplies, 5);
+  await assert.rejects(f.store.execute(op('opposite-a', save, { type: 'settle', reservationId: 'a', outcome: 'refund' })), code('reservation'));
+  save = (await f.store.execute(op('reserve-b', save, { type: 'reserve', reservationId: 'b', resourceId: 'supplies', amount: 4 }))).save;
+  f.store.close(); const reopened = await f.connect(); save = await reopened.load();
+  save = (await reopened.execute(op('refund-b', save, { type: 'settle', reservationId: 'b', outcome: 'refund' }))).save;
+  save = (await reopened.execute(op('refund-b-again', save, { type: 'settle', reservationId: 'b', outcome: 'refund' }))).save;
+  assert.equal(save.balances.supplies, 5);
+  await assert.rejects(reopened.execute(op('different-b', save, { type: 'reserve', reservationId: 'b', resourceId: 'supplies', amount: 2 })), code('mismatch'));
+  await assert.rejects(reopened.execute(op('overdraw', save, { type: 'reserve', reservationId: 'c', resourceId: 'supplies', amount: 6 })), code('balance'));
+  assert.deepEqual(await reopened.load(), save);
+  const next = await reopened.execute(op('next-valid', save, { type: 'reserve', reservationId: 'c', resourceId: 'supplies', amount: 1 })); assert.equal(next.save.balances.supplies, 4);
+});
+
+test('injected quota failure between save and receipt aborts both; retry with same ID commits once', async t => {
+  const f = await fixture(t), entered = await enter(f.store, f.save, 'crossing', 'quota');
+  const db = await rawConnection(t, f.dbName), original = IDBObjectStore.prototype.add;
+  IDBObjectStore.prototype.add = function (...args) { if (this.name === 'receipts') throw new DOMException('Injected quota failure', 'QuotaExceededError'); return original.apply(this, args); };
+  const operation = op('quota-finish', entered.save, { type: 'finish-encounter', sessionId: 'quota', outcome: 'victory' });
+  try { await assert.rejects(f.store.execute(operation), error => error.code === 'storage' && error.cause?.name === 'QuotaExceededError'); }
+  finally { IDBObjectStore.prototype.add = original; }
+  assert.deepEqual(await f.store.load(), entered.save); assert.equal(await db.get('receipts', 'quota-finish'), undefined);
+  const retried = await f.store.execute(operation); assert.equal(retried.save.balances.supplies, 8); assert.equal(retried.duplicate, false);
+  const duplicate = await f.store.execute(operation); assert.equal(duplicate.duplicate, true); assert.equal(duplicate.save.balances.supplies, 8);
+});
+
+test('durable acknowledgement follows transaction completion, not the successful receipt request', async t => {
+  const f = await fixture(t), original = IDBObjectStore.prototype.add, events = []; let resolved = false;
+  IDBObjectStore.prototype.add = function (...args) {
+    const request = original.apply(this, args);
+    if (this.name === 'receipts') {
+      request.addEventListener('success', () => { events.push('request-success'); assert.equal(resolved, false); });
+      this.transaction.addEventListener('complete', () => events.push('transaction-complete'));
+    }
+    return request;
+  };
+  try { await f.store.execute(op('commit-order', f.save, { type: 'settings', settings: { fps: 30, sound: false } })).then(() => { resolved = true; events.push('acknowledged'); }); }
+  finally { IDBObjectStore.prototype.add = original; }
+  assert.deepEqual(events, ['request-success', 'transaction-complete', 'acknowledged']);
+});
+
+test('synthetic schema-1 migration preserves collection, settings and first-clear ownership, and happens once', async t => {
+  const fixtureSave = initialSave(DEFAULT_CONTENT, DEMO_LEDGER, 4000);
+  fixtureSave.revision = 8; fixtureSave.balances.supplies = 19; fixtureSave.restoredIds = ['old-bridge']; fixtureSave.rewardedIds = ['first-crossing']; fixtureSave.settings = { fps: 30, sound: false }; fixtureSave.items['starter-vanguard'].level = 2;
+  const legacy = { ...fixtureSave, schema: 1 }; delete legacy.counters;
+  const dbName = await seed(t, legacy, { version: 1 });
+  const store = track(t, await openPersistence({ buildId: 'build-a', workerProof: proof('build-a'), dbName }));
+  const migrated = await store.load(9000);
+  assert.equal(migrated.schema, 2); assert.equal(migrated.revision, 9); assert.equal(migrated.savedAt, 4000); assert.equal(migrated.balances.supplies, 19);
+  assert.deepEqual(migrated.items, fixtureSave.items); assert.deepEqual(migrated.settings, fixtureSave.settings); assert.deepEqual(migrated.rewardedIds, fixtureSave.rewardedIds);
+  assert.deepEqual(await store.load(20000), migrated);
+  const next = await victory(store, migrated, 'crossing', 'legacy-replay'); assert.equal(next.save.balances.supplies, 19); assert.equal(next.receipt.outcome, 'already-claimed');
+
+  const updatedName = await seed(t, legacy), updated = track(t, await openPersistence({ buildId: 'build-b', workerProof: proof('build-b'), dbName: updatedName }));
+  await assert.rejects(updated.load(), code('stale-build'));
+  const previousOwner = await updated.readControl(); await updated.adoptActivatedBuild(previousOwner.activeBuildId, proof('build-b'));
+  const updatedMigration = await updated.load(); assert.equal(updatedMigration.revision, 9); assert.deepEqual(updatedMigration.items, fixtureSave.items); assert.equal(updatedMigration.balances.supplies, 19);
+});
+
+test('malformed, future and missing-authority records are preserved with explicit errors, never replaced', async t => {
+  for (const variant of ['negative', 'future', 'missing-control', 'removed-owned-id']) {
+    const saved = initialSave();
+    if (variant === 'negative') saved.balances.supplies = -1;
+    if (variant === 'future') saved.schema = 999;
+    if (variant === 'removed-owned-id') saved.items['starter-vanguard'].definitionId = 'removed-weapon';
+    const dbName = await seed(t, saved, { control: variant === 'missing-control' ? null : { activeBuildId: 'build-a' } });
+    if (variant === 'missing-control') { const raw = await rawConnection(t, dbName); await raw.delete('control', 'current'); }
+    const store = track(t, await openPersistence({ buildId: 'build-a', workerProof: proof('build-a'), dbName }));
+    await assert.rejects(store.load(), code(variant === 'future' ? 'future-schema' : variant === 'removed-owned-id' ? 'content-mismatch' : 'corrupt'));
+    const raw = await rawConnection(t, dbName); assert.deepEqual(await raw.get('state', 'current'), saved);
+  }
+  const dbName = name(t), future = track(t, await openDB(dbName, DATABASE_VERSION + 1, { upgrade(db) { db.createObjectStore('untouched'); } }));
+  await future.put('untouched', 'keep', 'proof'); future.close();
+  await assert.rejects(openPersistence({ buildId: 'build-a', workerProof: proof('build-a'), dbName }), code('future-schema'));
+  const read = await rawConnection(t, dbName, DATABASE_VERSION + 1); assert.equal(await read.get('untouched', 'proof'), 'keep');
+});
+
+test('build proof and compare-and-swap fence old windows, including duplicate commands, without touching saves', async t => {
+  await assert.rejects(openPersistence({ buildId: 'build-b', workerProof: proof('build-a'), dbName: name(t) }), code('stale-build'));
+  const f = await fixture(t), saved = await f.store.execute(op('saved-a', f.save, { type: 'settings', settings: { fps: 30, sound: true } }));
+  const next = await f.connect({ buildId: 'build-b', workerProof: proof('build-b') });
+  assert.deepEqual(await next.load(), saved.save); assert.equal((await next.readControl()).activeBuildId, 'build-a');
+  await assert.rejects(next.execute(op('too-early', saved.save, { type: 'settings', settings: { fps: 60, sound: true } })), code('stale-build'));
+  const observed = await next.readControl(); await next.adoptActivatedBuild(observed.activeBuildId, proof('build-b'));
+  assert.deepEqual(await next.load(), saved.save);
+  await assert.rejects(f.store.adoptActivatedBuild(observed.activeBuildId, proof('build-a')), code('stale-build'));
+  await assert.rejects(f.store.execute(op('saved-a', f.save, { type: 'settings', settings: { fps: 30, sound: true } })), code('stale-build'));
+  const valid = await victory(next, saved.save, 'crossing', 'new-owner'); assert.equal(valid.save.balances.supplies, 8);
+});
+
+test('mock grants require independent adapter and storage permissions; commercial contract grants nothing', async t => {
+  const f = await fixture(t);
+  assert.throws(() => createMockCommerce(f.store, 'commercial'), code('mock-disabled'));
+  const demo = createMockCommerce(f.store, 'demo');
+  await assert.rejects(demo.purchase({ operationId: 'denied', expectedRevision: f.save.revision, offerId: 'demo-supplies' }), code('mock-disabled'));
+  await assert.rejects(createCommercialCommerce().purchase({ operationId: 'commercial', expectedRevision: f.save.revision, offerId: 'demo-supplies' }), /not connected/);
+  assert.deepEqual(await f.store.load(), f.save);
+  const allowed = await f.connect({ allowMockCommerce: true }), adapter = createMockCommerce(allowed, 'demo');
+  const first = await adapter.purchase({ operationId: 'allowed', expectedRevision: f.save.revision, offerId: 'demo-supplies' });
+  const again = await adapter.purchase({ operationId: 'allowed', expectedRevision: f.save.revision, offerId: 'demo-supplies' });
+  assert.equal(first.save.balances.supplies, 4); assert.equal(again.save.balances.supplies, 4); assert.equal(again.duplicate, true);
+});
+
+test('wall clock rollback never lowers committed time; canonical command keys tolerate object order', async t => {
+  const f = await fixture(t, { allowMockCommerce: true });
+  const first = await f.store.execute(op('ordered', f.save, { type: 'mock-purchase', offerId: 'demo-supplies' }), 5000);
+  const duplicate = await f.store.execute(op('ordered', f.save, { offerId: 'demo-supplies', type: 'mock-purchase' }), 6000);
+  assert.equal(duplicate.duplicate, true);
+  const backwards = await f.store.execute(op('backwards', first.save, { type: 'settings', settings: { fps: 30, sound: false } }), 100);
+  assert.equal(backwards.save.savedAt, 5000); assert.equal(backwards.receipt.committedAt, 5000);
+  assert.equal(backwards.save.balances.supplies, 4);
+  f.store.close(); await assert.rejects(f.store.load(), code('closed'));
+});

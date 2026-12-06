@@ -1,0 +1,125 @@
+name: Game foundation
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'game/**'
+      - '!game/README.md'
+      - '!game/docs/**'
+      - '.github/workflows/game.yml'
+      - '.github/workflows/lab-pages.yml'
+permissions:
+  contents: read
+concurrency:
+  group: game-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+jobs:
+  game:
+    name: Foundation, transactions, mobile journey, and offline shell
+    if: github.repository == 'mryandexxx-spec/restore-public' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    defaults:
+      run:
+        working-directory: game
+    env:
+      GAME_SOURCE_SHA: ${{ github.event.pull_request.head.sha }}
+      GAME_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+      GAME_TEST_TARGET_SHA: ${{ github.event.pull_request.head.sha }}
+      GAME_PR_NUMBER: ${{ github.event.pull_request.number }}
+      GAME_BUILD_CONTEXT: pull-request-foundation
+      GAME_BUILD_MODE: demo
+      GAME_BASE_URL: http://127.0.0.1:4173/restore-public/game/
+      npm_config_registry: https://registry.npmjs.org
+      npm_config_ignore_scripts: 'true'
+      npm_config_audit: 'false'
+      npm_config_fund: 'false'
+      LIBGL_ALWAYS_SOFTWARE: '1'
+    steps:
+      - name: Check out the exact PR head
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 1
+          persist-credentials: false
+      - name: Use the qualified Node toolchain
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '24.23.0'
+      - name: Verify source, base, lockfile and affected scope
+        id: inputs
+        run: |
+          set -euo pipefail
+          git fetch --no-tags --depth=1 origin "$GAME_BASE_SHA"
+          npm run verify:inputs
+      - name: Install the exact lockfile without lifecycle scripts
+        id: install
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Typecheck all foundation code
+        id: typecheck
+        run: npm run typecheck
+      - name: Check affected domain, storage and build contracts
+        id: unit
+        run: npm test
+      - name: Build the game and exact provenance
+        id: build
+        run: npm run build
+      - name: Install pinned mobile WebKit and Chromium headless shell
+        id: browser
+        run: npm exec -- playwright install --with-deps --only-shell webkit chromium
+      - name: Exercise the mobile game journey
+        id: smoke
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p evidence
+          npm exec -- vite preview --host 127.0.0.1 --port 4173 --strictPort > evidence/preview.log 2>&1 &
+          preview_pid=$!
+          trap 'kill "$preview_pid" 2>/dev/null || true' EXIT
+          ready=false
+          for attempt in $(seq 1 30); do
+            kill -0 "$preview_pid"
+            if curl --fail --silent "$GAME_BASE_URL" > /dev/null; then
+              ready=true
+              break
+            fi
+            sleep 1
+          done
+          test "$ready" = true
+          npm run smoke
+      - name: Exercise real offline launch and native waiting update
+        id: platform
+        run: npm run smoke:pwa
+      - name: Verify checked-in sources remain unchanged
+        id: clean
+        run: |
+          git diff --exit-code
+          test -z "$(git status --porcelain --untracked-files=all)"
+      - name: Record the aggregate verdict and explicit exclusions
+        if: always()
+        env:
+          CHECK_INPUTS: ${{ steps.inputs.outcome }}
+          CHECK_INSTALL: ${{ steps.install.outcome }}
+          CHECK_TYPECHECK: ${{ steps.typecheck.outcome }}
+          CHECK_UNIT: ${{ steps.unit.outcome }}
+          CHECK_BUILD: ${{ steps.build.outcome }}
+          CHECK_BROWSER: ${{ steps.browser.outcome }}
+          CHECK_SMOKE: ${{ steps.smoke.outcome }}
+          CHECK_PLATFORM: ${{ steps.platform.outcome }}
+          CHECK_CLEAN: ${{ steps.clean.outcome }}
+        run: node scripts/result.mjs
+      - name: Bound the review artifact
+        id: artifact_limit
+        if: always()
+        run: node scripts/artifact-size.mjs
+      - name: Upload source-bound build and evidence
+        if: always() && steps.artifact_limit.outcome == 'success'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: game-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            game/dist/
+            game/evidence/
+          retention-days: 7
+          if-no-files-found: error
+          compression-level: 6

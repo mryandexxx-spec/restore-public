@@ -1,4 +1,4 @@
-name: Publish experimental lab
+name: Publish RESTORE
 on:
   push:
     branches: [main]
@@ -10,6 +10,9 @@ on:
       - 'qualify/**'
       - '!qualify/README.md'
       - '!qualify/docs/**'
+      - 'game/**'
+      - '!game/README.md'
+      - '!game/docs/**'
       - '.github/workflows/lab-pages.yml'
   workflow_dispatch:
 permissions:
@@ -23,13 +26,16 @@ jobs:
   publish:
     if: github.ref == 'refs/heads/main' && github.repository == 'mryandexxx-spec/restore-public'
     runs-on: ubuntu-24.04
-    timeout-minutes: 12
+    timeout-minutes: 18
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     env:
       QUALIFY_SOURCE_SHA: ${{ github.sha }}
       QUALIFY_BUILD_CONTEXT: pages-build
+      GAME_SOURCE_SHA: ${{ github.sha }}
+      GAME_BUILD_CONTEXT: pages-build
+      GAME_BUILD_MODE: demo
     steps:
       - name: Check out the exact publication source
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -54,26 +60,34 @@ jobs:
       - name: Build the qualification fixture
         working-directory: qualify
         run: npm run build
-      - name: Assemble both public fixtures
+      - name: Install the isolated game lockfile
+        working-directory: game
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Build the game foundation
+        working-directory: game
+        run: npm run build
+      - name: Assemble the game and historical fixtures
         shell: bash
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          mkdir -p site/lab site/qualify
+          mkdir -p site/lab site/qualify site/game
           cp -R lab/. site/lab/
           cp -R qualify/dist/. site/qualify/
+          cp -R game/dist/. site/game/
           cat > site/index.html <<'HTML'
           <!doctype html>
-          <html lang="en">
+          <html lang="ru">
           <head>
             <meta charset="utf-8">
             <meta name="viewport" content="width=device-width,initial-scale=1">
-            <title>RESTORE experiments</title>
+            <title>RESTORE</title>
           </head>
           <body>
             <main>
-              <h1>RESTORE experiments</h1>
+              <h1>RESTORE</h1>
               <ul>
+                <li><a href="game/">Играть в RESTORE</a></li>
                 <li><a href="qualify/">Phaser PWA qualification fixture</a></li>
                 <li><a href="lab/">Experimental lab</a></li>
               </ul>
@@ -83,6 +97,7 @@ jobs:
           HTML
           printf '%s\n' "$GITHUB_SHA" > site/lab/build-sha.txt
           printf '%s\n' "$GITHUB_SHA" > site/qualify/build-sha.txt
+          printf '%s\n' "$GITHUB_SHA" > site/game/build-sha.txt
           git diff --exit-code
       - uses: actions/configure-pages@983d7736d9b0ae728b81ab479565c72886d7745b # v5
       - name: Upload this run attempt's Pages artifact
@@ -96,3 +111,4 @@ jobs:
         id: deployment
         with:
           artifact_name: github-pages-${{ github.run_id }}-${{ github.run_attempt }}
+
