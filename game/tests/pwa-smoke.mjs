@@ -18,6 +18,8 @@ const evidenceRoot = join(root, 'evidence');
 const production = join(root, 'dist');
 const basePath = '/restore-public/game/';
 const offlineStage = 'prepared fresh offline document and reload preserve progress; unprepared launch fails';
+const delayedPrecachePath = basePath + 'THIRD_PARTY_NOTICES.txt';
+const delayedInstallHoldMs = 23000;
 const moduleIds = WORLD_ASSETS.map(asset => asset.id).sort();
 const source = JSON.parse(readFileSync(join(production, 'build-info.json'), 'utf8'));
 assert.equal(source.buildMode, 'demo');
@@ -43,10 +45,13 @@ const evidence = {
     offline: 'A new opt-in art pilot document and reload with all world modules loaded in a prepared browser profile, plus an unprepared profile negative control. Not physical iPhone standalone or OS process termination.',
     rendering: 'Headless Chromium with software GL; no hardware frame-rate, heat or battery measurement.',
     commerce: 'Explicitly labelled demo grant only; no payment network or SDK.',
+    startup: 'One real precache response during first installation is held for at least 23 seconds after observing an installing worker. No worker/cache identity is mocked and no manual startup reload is performed.',
   },
 };
 let browser, context, page, keeper, second, server, origin, release = 'a';
 let currentStage = 'build-candidate', lastSnapshot, failure;
+let firstPrecacheHold, reportPrecacheHold;
+const precacheHeld = new Promise(resolveHeld => { reportPrecacheHold = resolveHeld; });
 
 function treeHashes(directory) {
   const hashes = {};
@@ -265,10 +270,23 @@ try {
     const directory = release === 'a' ? production : candidate;
     const file = resolve(directory, pathname.slice(basePath.length) || 'index.html');
     if (!file.startsWith(directory + sep)) { response.writeHead(403); response.end('Forbidden'); return; }
-    try {
-      response.setHeader('Content-Type', mime[extname(file)] || 'application/octet-stream');
-      response.end(readFileSync(file));
-    } catch { response.writeHead(404); response.end('Not found'); }
+    const serveFile = () => {
+      try {
+        response.setHeader('Content-Type', mime[extname(file)] || 'application/octet-stream');
+        response.end(readFileSync(file));
+      } catch { response.writeHead(404); response.end('Not found'); }
+    };
+    // Hold one genuine precache response, not an app script or a mocked worker.
+    // Workbox cannot finish this first installation until the test releases it.
+    if (release === 'a' && pathname === delayedPrecachePath && !firstPrecacheHold) {
+      firstPrecacheHold = { path: pathname, requestedAt: Date.now(), releasedAt: null, release() {
+        assert.equal(this.releasedAt, null, 'Delayed precache response was released twice');
+        this.releasedAt = Date.now(); serveFile();
+      } };
+      reportPrecacheHold(firstPrecacheHold);
+      return;
+    }
+    serveFile();
   });
   await new Promise((resolveListen, rejectListen) => { server.once('error', rejectListen); server.listen(0, '127.0.0.1', resolveListen); });
   origin = 'http://127.0.0.1:' + server.address().port;
@@ -290,9 +308,63 @@ try {
   let profile;
 
   await stage('first install is controlled and saves a real settings choice and demo grant', async () => {
+    const navigations = [];
+    const recordNavigation = frame => {
+      if (frame === page.mainFrame() && frame.url().startsWith(url)) navigations.push({ url: frame.url(), atMs: Date.now() - startedAt });
+    };
+    page.on('framenavigated', recordNavigation);
     await page.goto(pilotUrl, { waitUntil: 'domcontentloaded', timeout: 20000 });
+    const held = await bounded(precacheHeld, 15000, 'Real first-install precache request');
+    const beforeHold = await waitState('first install is still loading', state => !state.ready && state.progress === null);
+    const pendingInstallation = () => bounded(page.evaluate(async scope => {
+      const registration = await navigator.serviceWorker.getRegistration(scope);
+      const databases = await indexedDB.databases();
+      return {
+        scope: registration?.scope ?? null,
+        installingState: registration?.installing?.state ?? null,
+        activeState: registration?.active?.state ?? null,
+        waitingState: registration?.waiting?.state ?? null,
+        controlled: navigator.serviceWorker.controller !== null,
+        gameDatabaseOpen: databases.some(database => database.name === 'restore-game'),
+      };
+    }, url), 5000, 'Pending first-install state');
+    const beforeWorker = await pendingInstallation();
+    assert.equal(beforeWorker.scope, url); assert.equal(beforeWorker.installingState, 'installing');
+    assert.equal(beforeWorker.activeState, null); assert.equal(beforeWorker.waitingState, null);
+    assert.equal(beforeWorker.controlled, false); assert.equal(beforeWorker.gameDatabaseOpen, false);
+    assert.equal(beforeHold.error, null); assert.equal(navigations.length, 1);
+    const holdObservedAt = Date.now();
+    const delayedPrecache = { path: held.path, requestedAtMs: held.requestedAt - startedAt,
+      observedAtMs: holdObservedAt - startedAt, holdTargetMs: delayedInstallHoldMs,
+      beforeHold: beforeWorker, beforeRelease: null, releasedAtMs: null, navigations, manualReloads: 0,
+    };
+    // Keep the controlled delay visible in a failure receipt as well as a pass.
+    evidence.firstInstall = { delayedPrecache };
+    while (Date.now() - holdObservedAt < delayedInstallHoldMs) {
+      const pending = await snapshot();
+      assert.equal(pending?.ready, false, 'Game became ready before the precache installed');
+      assert.equal(pending.progress, null, 'Save access started before worker proof');
+      await delay(Math.min(250, Math.max(1, delayedInstallHoldMs - (Date.now() - holdObservedAt))));
+    }
+    const heldForMs = Date.now() - holdObservedAt;
+    const afterHold = await snapshot(), afterWorker = await pendingInstallation();
+    assert.ok(heldForMs >= delayedInstallHoldMs, 'Delayed installation did not cross the previous 20-second timeout');
+    assert.equal(afterHold.ready, false); assert.equal(afterHold.error, null); assert.equal(afterHold.progress, null);
+    assert.deepEqual(afterWorker, beforeWorker, 'Installation or storage changed before the held response was released');
+    assert.equal(navigations.length, 1, 'Pending installation reloaded the document');
+    assert.equal(await page.locator('#loading').isVisible(), true);
+    const loadingMessage = (await page.locator('#loading-message').textContent()).trim();
+    assert.ok(loadingMessage, 'Pending installation has no visible loading message');
+    delayedPrecache.heldForMs = heldForMs;
+    delayedPrecache.beforeRelease = { worker: afterWorker, ready: afterHold.ready, error: afterHold.error, progress: afterHold.progress, loadingMessage };
+    held.release();
+    delayedPrecache.releasedAtMs = held.releasedAt - startedAt;
+    delayedPrecache.totalResponseDelayMs = held.releasedAt - held.requestedAt;
     // The application owns the one safe initial reload needed by clientsClaim:false.
     const initial = await ready(page, true);
+    page.off('framenavigated', recordNavigation);
+    assert.equal(navigations.length, 2, 'Expected one initial document and one application-owned control reload');
+    assert.ok(navigations.every(navigation => navigation.url === pilotUrl), 'Startup navigated away from the pilot');
     assert.equal(initial.buildId, source.sourceSha);
     const installed = await waitWorkers('matching active worker and controller', value => value.activeId === source.sourceSha && value.controllerId === source.sourceSha && value.activeState === 'activated');
     assert.equal(installed.scope, url);
@@ -305,7 +377,7 @@ try {
     assert.equal(stored.control.activeBuildId, source.sourceSha);
     assert.equal(profile.restoredIds.length, 0, 'Demo purchase cannot restore a location');
     assert.equal(profile.rewardedIds.length, 0, 'Demo purchase cannot claim a first-clear reward');
-    evidence.firstInstall = { workers: installed, profile, revision: stored.save.revision };
+    evidence.firstInstall = { workers: installed, profile, revision: stored.save.revision, delayedPrecache };
   });
 
   await stage(offlineStage, async () => {
