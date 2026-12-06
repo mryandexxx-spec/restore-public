@@ -131,9 +131,41 @@ export function createRenderer(host: HTMLElement, options: RendererOptions): Ren
       const left = Math.min(...points.map(p => p.x)) - 90, top = Math.min(...points.map(p => p.y)) - 155;
       const width = Math.max(...points.map(p => p.x)) - left + 90, height = Math.max(...points.map(p => p.y)) - top + 90;
       const fit = Math.min(this.scale.width / width, this.scale.height / height);
-      // A portrait viewport can be taller than the projected map; keep follow centred.
-      // Actor movement remains bounded by the independent Arcade world bounds.
+      // Preserve the accepted actor scale in both layouts. The dressed scenic
+      // envelope and focus target handle edges, independently of collision bounds.
       this.cameras.main.setZoom(Math.max(0.65, Math.min(1.05, fit))).removeBounds();
+      if(this.focus){this.focus=this.safeCameraFocus(options.getState(),this.focus);this.cameras.main.centerOn(this.focus.x,this.focus.y);}
+    }
+    private cameraTarget(s: GameState): Vec2 {
+      const p=project(s.player.x,s.player.y);
+      if(!artPilot)return{x:p.x,y:p.y-60};
+      let at:Vec2;
+      if(this.location==='world') {
+        const bounds=getZone(s).bounds;
+        const insetX=Math.min(180,bounds.width*.25),insetY=Math.min(180,bounds.height*.25);
+        // The camera gently gives more of the frame to the clearing at a limit;
+        // player movement and the visible environmental boundary are unchanged.
+        at=project(Math.max(bounds.x+insetX,Math.min(bounds.x+bounds.width-insetX,s.player.x)),
+          Math.max(bounds.y+insetY,Math.min(bounds.y+bounds.height-insetY,s.player.y)));
+        at.y-=60;
+      } else {
+        const target=s.enemies.filter(e=>e.hp>0).sort((a,b)=>Math.hypot(a.x-s.player.x,a.y-s.player.y)-Math.hypot(b.x-s.player.x,b.y-s.player.y))[0];
+        const enemy=target?project(target.x,target.y):p;
+        // Share the fighting frame between hero and nearest threat, including
+        // portrait entry where the old player-only focus cropped the opponent.
+        at={x:(p.x+enemy.x)*.5,y:(p.y+enemy.y)*.5-30};
+      }
+      return this.safeCameraFocus(s,at);
+    }
+    private safeCameraFocus(s: GameState, at: Vec2): Vec2 {
+      if(!artPilot)return at;
+      const p=project(s.player.x,s.player.y),width=this.scale.width,height=this.scale.height,zoom=this.cameras.main.zoom;
+      // Apply to the actual interpolated camera too, including a layout change.
+      // Insets reserve space for the current responsive header and controls.
+      const side=Math.min(84,width*.19),top=Math.min(height*.43,height<=500?180:215);
+      const bottom=Math.max(top+24,height-(height<=500?122:235));
+      return{x:Math.max(p.x-(width-side-width/2)/zoom,Math.min(p.x-(side-width/2)/zoom,at.x)),
+        y:Math.max(p.y-(bottom-height/2)/zoom,Math.min(p.y-(top-height/2)/zoom,at.y))};
     }
     private wall(rect: Rect, color: number, height = 50): void {
       const g = this.add.graphics(), feet = corners(rect), roof = feet.map(p => ({ x: p.x, y: p.y - height }));
@@ -248,8 +280,10 @@ export function createRenderer(host: HTMLElement, options: RendererOptions): Ren
       if(target){const p=project(target.x,target.y);this.effects.lineStyle(3,0xffdb9c,.95).strokeEllipse(p.x,p.y,95,46);}
       const p=project(s.player.x,s.player.y);
       if(s.aim){const range=getSkillRange(s,s.aim.skill),end=project(s.player.x+s.aim.direction.x*range,s.player.y+s.aim.direction.y*range);this.effects.lineStyle(7,0xd1f8d7,.6).lineBetween(p.x,p.y,end.x,end.y).fillStyle(0xd1f8d7,.7).fillCircle(end.x,end.y,7);}
-      if(!this.focus)this.focus={x:p.x,y:p.y-60};
-      const t=delta>0?1-Math.exp(-delta/160):1;this.focus.x+=(p.x-this.focus.x)*t;this.focus.y+=(p.y-60-this.focus.y)*t;this.cameras.main.centerOn(this.focus.x,this.focus.y);
+      const focus=this.cameraTarget(s);
+      if(!this.focus)this.focus={...focus};
+      const t=delta>0?1-Math.exp(-delta/160):1;this.focus.x+=(focus.x-this.focus.x)*t;this.focus.y+=(focus.y-this.focus.y)*t;
+      this.focus=this.safeCameraFocus(s,this.focus);this.cameras.main.centerOn(this.focus.x,this.focus.y);
     }
     targetAt(clientX: number, clientY: number): string | undefined {
       if(!canvas)return;

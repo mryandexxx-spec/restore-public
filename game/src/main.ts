@@ -26,6 +26,7 @@ let state: GameState | null = null, save: SaveSnapshot | null = null, store: Gam
 let renderer: RendererHandle | null = null, platform: PlatformHandle | null = null, commerce: CommercePort | null = null;
 let ready = false, disposed = false, saving = false, userPaused = false, modal: Modal = null;
 let pending: Pending | null = null, error: { code: string; message: string } | null = null;
+let queuedHeroId: string | null = null;
 let lastCommit: { id: string; outcome: string; duplicate: boolean } | null = null;
 let lastUI = 0, lastSoundEvent = 0, rosterSignature = '', upgradeSignature = '', squadSignature = '';
 let noticeTimer: ReturnType<typeof setTimeout> | null = null;
@@ -80,6 +81,7 @@ function fail(cause: unknown): void {
   show('error-panel', true); updateUI();
 }
 function canAct(): boolean { return ready && !saving && !pending && !error && !disposed; }
+function canQueueHero(): boolean { return ready && !error && !disposed && backgroundCheckpoint(); }
 function applyCommitted(result: CommitResult): void {
   if (state && (state.phase === 'world' || state.phase === 'scout') && result.save.session) throw new ProgressionError('conflict', 'Another window started a battle before this acknowledgement');
   save = result.save; lastCommit = { id: result.receipt.id, outcome: result.receipt.outcome, duplicate: result.duplicate };
@@ -101,8 +103,15 @@ async function executePending(): Promise<void> {
     current.after(result);
   } catch (cause) {
     // The operation ID and payload survive a retry; a committed-but-unseen result is replay-safe.
+    queuedHeroId = null;
     fail(cause);
-  } finally { saving = false; if (!background) clock.reset(); syncAudio(); updateUI(); }
+  } finally {
+    saving = false; if (!background) clock.reset(); syncAudio(); updateUI();
+    // Keep a tap made during a background checkpoint. Submit it only after the
+    // current ACK, through the ordinary guarded transaction with its new revision.
+    const heroId = queuedHeroId; queuedHeroId = null;
+    if (heroId && !error && !disposed && state?.phase === 'world') swap(heroId);
+  }
 }
 function perform(action: SaveAction, after: (result: CommitResult) => void = applyCommitted, purchase = false): void {
   if (!canAct() || !save) return;
@@ -142,7 +151,9 @@ function returnToWorld(): void {
 }
 function scout(): void { if (canAct() && state && !paused() && command(state, { type: 'scout' })) { resetInputs(); updateUI(); } }
 function swap(heroId: string): void {
-  if (!canAct() || !state || (userPaused && modal !== 'collection')) return;
+  if (!state || (userPaused && modal !== 'collection')) return;
+  if (canQueueHero()) { if (state.progress.squad.includes(heroId)) queuedHeroId = heroId; return; }
+  if (!canAct()) return;
   if (state.phase === 'arena') { command(state, { type: 'swap', id: heroId }); updateUI(); return; }
   if (state.phase === 'world' || state.phase === 'scout') {
     perform({ type: 'checkpoint', checkpoint: { ...getCheckpoint(state), activeHeroId: heroId } });
@@ -197,7 +208,7 @@ function updateSquad(): void {
     const max = Math.round(getDefinition(DEFAULT_CONTENT.heroes, heroId).maxHp * (1 + 0.08 * (save.heroes[heroId]!.level - 1)));
     b.classList.toggle('active', state.activeHeroId === heroId); b.classList.toggle('dead', hp <= 0);
     b.setAttribute('aria-pressed', String(state.activeHeroId === heroId));
-    b.disabled = !canAct() || state.phase === 'result' || !!modal || userPaused || (state.phase === 'arena' && (hp <= 0 || state.swapCooldown > 0));
+    b.disabled = !(canAct() || canQueueHero()) || state.phase === 'result' || !!modal || userPaused || (state.phase === 'arena' && (hp <= 0 || state.swapCooldown > 0));
     b.querySelector('.hero-hp')!.textContent = Math.ceil(hp) + '/' + max;
     (b.querySelector('.hero-health') as HTMLElement).style.width = Math.max(0, hp / max * 100) + '%';
   }

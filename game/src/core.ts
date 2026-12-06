@@ -376,7 +376,10 @@ export function step(s: GameState, input: Input, dt: number = FIXED_DT, movement
     if (input.ultimate) beginAbility(s, 'ultimate', input.aim);
   }
   const zone = getZone(s), hero = getActiveHero(s), dashing = s.dodgeRemaining > 0;
-  const velocity = dashing ? { x: s.dodgeDirection.x * 650, y: s.dodgeDirection.y * 650 } : { x: move.x * hero.speed, y: move.y * hero.speed };
+  // Free exploration has a brisker travel pace. Arena movement, dodge timing and
+  // enemy pursuit retain their combat values; analogue strength and hero ratios stay intact.
+  const moveSpeed = hero.speed * (s.phase === 'world' ? 1.5 : 1);
+  const velocity = dashing ? { x: s.dodgeDirection.x * 650, y: s.dodgeDirection.y * 650 } : { x: move.x * moveSpeed, y: move.y * moveSpeed };
   const requests: MovementRequest[] = [{ id: 'player', x: s.player.x, y: s.player.y, radius: s.player.radius, vx: velocity.x, vy: velocity.y }];
   const alive = s.enemies.filter(e => e.hp > 0);
   for (const enemy of alive) {

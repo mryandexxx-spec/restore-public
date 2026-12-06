@@ -5,8 +5,10 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { webkit } from 'playwright';
 import { WORLD_ASSETS } from '../test-build/world-assets.js';
+import { DEFAULT_CONTENT } from '../test-build/content.js';
 import { assertActorArt, assertActorAttachment } from './actor-render-check.mjs';
 import { assertMeadowArt } from './meadow-render-check.mjs';
+import { beginMotionVideo, finishMotionVideo } from './video-evidence.mjs';
 
 const packageRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const evidenceRoot = join(packageRoot, 'evidence');
@@ -30,7 +32,7 @@ const evidence = {
   context: { viewport: { width: 956, height: 440 }, deviceScaleFactor: 1, isMobile: true, hasTouch: true, LIBGL_ALWAYS_SOFTWARE: '1' },
   limits: {
     browserBudgetMs: 240000,
-    scope: 'Baseline boot then one opt-in art pilot journey, a real replay, interrupted recovery, matched restoration views and actual boundary contact in two viewport layouts, and two real alternating gait captures per representative hero body.',
+    scope: 'Baseline boot then one opt-in art pilot journey, a real replay, interrupted recovery, matched restoration views, two opposite boundary contacts and both river bypasses, real full/.4-stick travel, and bounded continuous gait video with opposite-contact captures for both representative bodies. Foot slip is measured, not claimed absent.',
     input: 'Movement uses native Playwright mouse input on the visible joystick; battle actions use keyboard and visible buttons. Aim cancellation dispatches explicitly labelled synthetic touch PointerEvents to the real controls.',
     stateAccess: 'Only read-only restoreGame.snapshot and DOM/platform inspection. No state seeding, direct core commands, artificial victory, or save modification.',
     actorArt: 'Actual image transforms, trim anchors, independent weapon changes, joystick facing, and rendered pose samples. Numerical attachment checks do not prove that the authored hand pixels or animation look correct.',
@@ -112,15 +114,24 @@ async function arenaReady() {
   return value;
 }
 async function screenshot(name) {
-  const file = 'game-' + name + '.png';
+  const scene = !name.startsWith('actor-');
+  const file = 'game-' + name + (scene ? '.jpg' : '.png');
   // Attachment comparisons need the entire actor and weapon, not three duplicate
   // full-scene backgrounds. Matched restoration captures still retain full views.
   const clip = name.startsWith('actor-') ? actorClip() : undefined;
-  await page.screenshot({ path: join(evidenceRoot, file), clip, fullPage: false, timeout: 5000 }); evidence.screenshots.push(file);
+  await page.screenshot({ path: join(evidenceRoot, file), clip, ...(scene ? {type:'jpeg',quality:92} : {}), fullPage: false, timeout: 5000 }); evidence.screenshots.push(file);
+  return file;
+}
+function screenPoint(value, point) {
+  const camera=value.renderer.art.camera,viewport=page.viewportSize();
+  return{x:(point.x-camera.scrollX-viewport.width/2)*camera.zoom+viewport.width/2,
+    y:(point.y-camera.scrollY-viewport.height/2)*camera.zoom+viewport.height/2};
 }
 function actorClip() {
   const viewport = page.viewportSize();
-  return { x: Math.floor(viewport.width / 2 - 120), y: Math.floor(viewport.height / 2 - 140), width: 270, height: 260 };
+  const feet=screenPoint(lastSnapshot,paintedPlayer(lastSnapshot).rootPoint);
+  return { x: Math.floor(Math.max(0,Math.min(viewport.width-270,feet.x-120))),
+    y: Math.floor(Math.max(0,Math.min(viewport.height-260,feet.y-180))), width: 270, height: 260 };
 }
 function assertPilotArt(value) {
   const art = value.renderer?.art;
@@ -168,8 +179,8 @@ async function captureRestoration(place, variant, match = null) {
     assert.ok(rootScroll.scrollWidth <= rootScroll.width + 1 && rootScroll.scrollHeight <= rootScroll.height + 1, 'World view introduced root overflow');
     assert.equal(rootScroll.scrollX, 0); assert.equal(rootScroll.scrollY, 0);
     const shot = `art-${place}-${variant}-${orientation}`;
-    await screenshot(shot);
-    frames[orientation] = { player: point(value.player), heroId: value.player.heroId, weaponId: value.player.weaponId, camera: { ...art.camera }, art: { ...art }, layout, rootScroll, screenshot: 'game-' + shot + '.png' };
+    const file=await screenshot(shot);
+    frames[orientation] = { player: point(value.player), heroId: value.player.heroId, weaponId: value.player.weaponId, camera: { ...art.camera }, art: { ...art }, layout, rootScroll, screenshot: file };
   }
   await page.setViewportSize(originalViewport); await settledWorld();
   evidence.observations.art ??= {};
@@ -229,56 +240,134 @@ async function exerciseWeaponFacing(weaponId) {
   }
   return settledWorld();
 }
+async function captureTravelPace(bodyId, orientation) {
+  const samples=[];
+  for(const strength of [1,.4]) {
+    await goTo({x:100,y:380}); await settledWorld();
+    const box=await beginStick(1,0);await steer(box,1,0,strength);
+    let sampleError;
+    try {
+      const before=await waitState('real joystick travel started',v=>v.phase==='world'&&v.player.pose==='walk'&&v.player.x>108&&v.controls.pointerActive);
+      const after=await waitState('half second of real world travel',v=>v.clock.steps-before.clock.steps>=30,2500);
+      assert.equal(after.phase,'world');assert.equal(after.controls.pointerActive,true);
+      assert.ok(after.player.x<440,'Pace sample reached an obstacle');
+      // Integer pointer positions can rotate this isometric +x command slightly.
+      assert.ok(Math.abs(after.player.y-before.player.y)<distance(before.player,after.player)*.03,'Pace sample left its clear travel direction');
+      const seconds=(after.clock.steps-before.clock.steps)/60,unitsPerSecond=distance(before.player,after.player)/seconds;
+      const hero=DEFAULT_CONTENT.heroes.find(h=>h.id===before.player.heroId);assert.ok(hero);
+      const relativeToBaseline=unitsPerSecond/(hero.speed*strength);
+      // Real mouse coordinates are quantized. The old .4-stick receipt was
+      // 68.48 rather than70u/s; a narrow 5% envelope still distinguishes 1.5x.
+      assert.ok(relativeToBaseline>1.425&&relativeToBaseline<1.575,'Exploration did not gain the intended practical pace');
+      samples.push({strength,box,seconds,unitsPerSecond,relativeToBaseline,bodyId,orientation,
+        before:{steps:before.clock.steps,player:point(before.player),view:paintedPlayer(before)},
+        after:{steps:after.clock.steps,player:point(after.player),view:paintedPlayer(after)}});
+    } catch(error){sampleError=error;throw error;}
+    finally {try {await endStick();} catch(error){if(!sampleError)throw error;}}
+  }
+  assert.ok(samples[1].unitsPerSecond<samples[0].unitsPerSecond*.45,'Small-stick precision was lost');
+  evidence.observations.travelPace??={};evidence.observations.travelPace[bodyId]=samples;
+}
 async function captureAlternatingGait(bodyId, orientation) {
   await goTo({ x: 200, y: 380 });
   const originalViewport=page.viewportSize();
   if(orientation==='portrait')await page.setViewportSize({width:440,height:956});
   await settledWorld();
-  const box=await beginStick(1,0);await steer(box,1,0,.4);
-  const frames=[];
+  const motion=await beginMotionVideo(page,{name:'game-motion-'+bodyId+'-'+orientation,size:page.viewportSize()});
+  const frames=[];let causalError;
   try {
-    for(const [support,lower,upper]of [['near',.105,.25],['far',.605,.75]]) {
+    await captureTravelPace(bodyId,orientation);
+    await goTo({x:200,y:380});await settledWorld();
+    const box=await beginStick(1,0);await steer(box,1,0,.4);
+    for(const support of ['near','far']) {
       let accepted=false;
       for(let attempt=0;attempt<3&&!accepted;attempt++) {
-        const before=await waitState('opposite planted gait '+bodyId+'/'+support,value=>{
+        const before=await waitState('opposite contact gait '+bodyId+'/'+support,value=>{
           const view=paintedPlayer(value),gait=view.gait;
-          return view.bodyId===bodyId&&value.player.pose==='walk'&&gait?.blend===1&&gait.phase>=lower&&gait.phase<=upper;
+          const leg=gait?.legs.find(l=>l.id===support),other=gait?.legs.find(l=>l.id!==support);
+          return view.bodyId===bodyId&&value.player.pose==='walk'&&gait?.blend===1&&leg?.planted&&other?.planted===false&&leg.phase>=.16&&leg.phase<=.30;
         },3500);
-        const bytes=await page.screenshot({clip:actorClip(),fullPage:false,timeout:5000});
+        const clip=actorClip(),bytes=await page.screenshot({clip,fullPage:false,timeout:5000});
         const after=await snapshot(),a=paintedPlayer(before),b=paintedPlayer(after);
         const sameSupport=view=>view.gait?.legs.find(leg=>leg.id===support)?.planted===true&&view.gait.legs.find(leg=>leg.id!==support)?.planted===false;
-        if(after.phase==='world'&&after.player.pose==='walk'&&a.bodyId===b.bodyId&&sameSupport(a)&&sameSupport(b)&&after.clock.steps>before.clock.steps&&after.clock.steps-before.clock.steps<18) {
+        const footA=a.gait.legs.find(l=>l.id===support),footB=b.gait?.legs.find(l=>l.id===support);
+        if(after.phase==='world'&&after.player.pose==='walk'&&a.bodyId===b.bodyId&&sameSupport(a)&&sameSupport(b)&&footA.supportId===footB.supportId&&after.clock.steps>before.clock.steps&&after.clock.steps-before.clock.steps<18) {
+          const supportDrift=distance(footA.worldSole,footB.worldSole);
+          // A single painted 3/4 view cannot reproduce depth foreshortening.
+          // The bounded joint animation preserves its silhouette and allows
+          // foot slip; retain that observation without claiming world pinning.
+          assert.ok(Number.isFinite(supportDrift),'Invalid observed support drift');
           const file='game-gait-'+bodyId+'-'+support+'-support.png';
           writeFileSync(join(evidenceRoot,file),bytes);evidence.screenshots.push(file);
-          frames.push({support,orientation,screenshot:file,clip:actorClip(),before:{steps:before.clock.steps,player:point(before.player),view:a},after:{steps:after.clock.steps,player:point(after.player),view:b}});
+          frames.push({support,orientation,screenshot:file,clip,supportDrift,contactIsWorldPinned:false,before:{steps:before.clock.steps,player:point(before.player),view:a},after:{steps:after.clock.steps,player:point(after.player),view:b}});
           accepted=true;
         }
       }
-      assert.ok(accepted,'Could not bracket a real opposite planted foot capture: '+bodyId+'/'+support);
+      assert.ok(accepted,'Could not bracket a real opposite-contact capture: '+bodyId+'/'+support);
     }
-  } finally {await endStick();}
+  } catch(error){causalError=error;throw error;}
+  finally {
+    let cleanupError;
+    try {await endStick();} catch(error){cleanupError=error;}
+    try {const video=await finishMotionVideo(motion);evidence.observations.motionVideo??={};evidence.observations.motionVideo[bodyId]=video;}
+    catch(error){cleanupError??=error;}
+    if(!causalError&&cleanupError)throw cleanupError;
+  }
   evidence.observations.gait??={};evidence.observations.gait[bodyId]=frames;
   await page.setViewportSize(originalViewport);await settledWorld();
-  await goTo({x:200,y:380});
+  await goTo({x:200,y:380});await settledWorld();
 }
 async function captureNaturalPerimeter() {
-  const before=await worldReady(),start=point(before.player),frames={};
-  await goTo({x:100,y:100});await goTo({x:58,y:58},3);
-  await beginStick(-1,-1);
-  try {await observe(450,value=>{assert.equal(value.phase,'world');assert.ok(value.player.x>=57.9&&value.player.y>=57.9,'World boundary was escaped');});}
-  finally {await endStick();}
-  const contact=await settledWorld();samePoint(contact.player,{x:58,y:58},.3);
-  for(const [orientation,viewport]of Object.entries({landscape:evidence.context.viewport,portrait:{width:440,height:956}})) {
-    await page.setViewportSize(viewport);const value=await settledWorld();
-    const layout=await visibleBounds(['#joystick','#collection-open','#hero-vanguard','#hero-ranger','#hero-warden','#settings-open']);
-    const root=await page.evaluate(()=>({width:innerWidth,height:innerHeight,scrollX,scrollY,scrollWidth:document.documentElement.scrollWidth,scrollHeight:document.documentElement.scrollHeight}));
-    assert.ok(root.scrollWidth<=root.width+1&&root.scrollHeight<=root.height+1);assert.equal(root.scrollX,0);assert.equal(root.scrollY,0);
-    const file='game-edge-northwest-'+orientation+'.jpg';
-    await page.screenshot({path:join(evidenceRoot,file),type:'jpeg',quality:92,fullPage:false,timeout:5000});evidence.screenshots.push(file);
-    frames[orientation]={player:point(value.player),camera:assertPilotArt(value).camera,layout,root,screenshot:file};
+  const before=await worldReady(),start=point(before.player),contacts={};
+  await goTo({x:100,y:100});
+  for(const [corner,point,dx,dy]of [['northwest',{x:58,y:58},-1,-1],['southeast',{x:1062,y:702},1,1]]) {
+    if(corner==='southeast'){await goTo({x:650,y:70});await goTo({x:1000,y:600});}
+    await goTo(point,3);await beginStick(dx,dy);
+    try {await observe(450,value=>{assert.equal(value.phase,'world');assert.ok(value.player.x>=57.9&&value.player.y>=57.9&&value.player.x<=1062.1&&value.player.y<=702.1,'World boundary was escaped');});}
+    finally {await endStick();}
+    const contact=await settledWorld();samePoint(contact.player,point,.3);
+    const frames={};
+    for(const [orientation,viewport]of Object.entries({landscape:evidence.context.viewport,portrait:{width:440,height:956}})) {
+      await page.setViewportSize(viewport);const value=await settledWorld();
+      const layout=await visibleBounds(['#joystick','#collection-open','#hero-vanguard','#hero-ranger','#hero-warden','#settings-open']);
+      const root=await page.evaluate(()=>({width:innerWidth,height:innerHeight,scrollX,scrollY,scrollWidth:document.documentElement.scrollWidth,scrollHeight:document.documentElement.scrollHeight}));
+      assert.ok(root.scrollWidth<=root.width+1&&root.scrollHeight<=root.height+1);assert.equal(root.scrollX,0);assert.equal(root.scrollY,0);
+      const foot=screenPoint(value,paintedPlayer(value).rootPoint);
+      assert.ok(foot.x>=70&&foot.x<=viewport.width-70&&foot.y>=170&&foot.y<=viewport.height-115,'Actual camera put the hero outside the reviewed play frame');
+      const file='game-edge-'+corner+'-'+orientation+'.jpg';
+      await page.screenshot({path:join(evidenceRoot,file),type:'jpeg',quality:92,fullPage:false,timeout:5000});evidence.screenshots.push(file);
+      frames[orientation]={player:{x:value.player.x,y:value.player.y},camera:assertPilotArt(value).camera,foot,layout,root,displayObjects:value.renderer.displayObjects,textureCount:value.renderer.textureCount,screenshot:file};
+    }
+    contacts[corner]={actualBoundaryContact:true,frames};
+    await page.setViewportSize(evidence.context.viewport);await settledWorld();
   }
-  evidence.observations.naturalPerimeter={actualBoundaryContact:true,frames};
-  await page.setViewportSize(evidence.context.viewport);await settledWorld();await goTo(start);
+  // Return by the other original river bypass while the bridge is still closed.
+  await goTo({x:650,y:690});await goTo({x:100,y:690});await goTo(start);
+  evidence.observations.naturalPerimeter={contacts,originalRiverBypassesTraversed:['north','south']};
+}
+async function checkQueuedHeroSelection() {
+  await settledWorld();
+  // Two synchronous DOM activations exercise the real production handlers and
+  // asynchronous IndexedDB ACK. This is a timing probe, not physical tap proof;
+  // the separate native single-click switches above remain required.
+  const activation=await page.evaluate(()=>{
+    const before=window.restoreGame.snapshot();
+    if(before.saving||before.paused||before.phase!=='world')throw new Error('Hero timing probe did not start ready');
+    const first=document.getElementById('hero-ranger'),last=document.getElementById('hero-vanguard');
+    first.click();
+    const during=window.restoreGame.snapshot();
+    const latestEnabled=!last.disabled;
+    last.click();
+    return{before:{revision:before.progress.revision,hero:before.player.heroId,player:{x:before.player.x,y:before.player.y},balances:before.progress.balances,equipment:before.progress.equipment},
+      during:{saving:during.saving,hero:during.player.heroId},latestEnabled};
+  });
+  assert.equal(activation.during.saving,true,'First activation did not enter the real pending checkpoint');
+  assert.equal(activation.during.hero,activation.before.hero,'Hero changed before durable acknowledgement');
+  assert.equal(activation.latestEnabled,true,'Background checkpoint disabled the latest hero selection');
+  const after=await waitState('queued hero selection durably acknowledged',v=>!v.saving&&v.player.heroId==='vanguard'&&v.progress.checkpoint.activeHeroId==='vanguard'&&v.progress.revision===activation.before.revision+2);
+  samePoint(after.player,activation.before.player);
+  assert.deepEqual(after.progress.balances,activation.before.balances);assert.deepEqual(after.progress.equipment,activation.before.equipment);
+  evidence.observations.queuedHeroSelection={...activation,after:{revision:after.progress.revision,hero:after.player.heroId,lastCommit:after.lastCommit},method:'synthetic DOM activations; real handlers and durable transactions; native single-click switches checked separately'};
 }
 async function goTo(target, tolerance = 7, timeout = 10000) {
   const end = Math.min(deadline, Date.now() + timeout); let value = await snapshot(); assert.ok(value);
@@ -307,6 +396,16 @@ async function enterEncounter(encounterId) {
   const before = await snapshot(); assert.equal(before.phase, 'scout'); const entry = point(before.player);
   await click('#enter'); const arena = await arenaReady();
   assert.equal(arena.progress.session.encounterId, encounterId); samePoint(arena.progress.session.checkpoint.point, entry);
+  const viewport=page.viewportSize(),orientation=viewport.width>viewport.height?'landscape':'portrait';
+  evidence.observations.arenaFraming??={};
+  if(!evidence.observations.arenaFraming[orientation]) {
+    const views=arena.renderer.art.actors.views;
+    const participants=[views.find(v=>v.actorId==='player'),views.find(v=>v.actorId!=='player'&&arena.enemies.some(e=>e.id===v.actorId&&e.hp>0))];
+    const feet=participants.map(view=>{assert.ok(view,'Arena framing participant is missing');return{actorId:view.actorId,...screenPoint(arena,view.rootPoint)};});
+    for(const foot of feet)assert.ok(foot.x>=40&&foot.x<=viewport.width-40&&foot.y>=150&&foot.y<=viewport.height-100,'Arena entry cropped the hero or immediate threat: '+JSON.stringify(foot));
+    const file=await screenshot('arena-entry-'+orientation);
+    evidence.observations.arenaFraming[orientation]={encounterId,viewport,feet,camera:arena.renderer.art.camera,screenshot:file};
+  }
   return entry;
 }
 async function returnFromResult(entry) {
@@ -318,13 +417,13 @@ async function captureLiveWarning(before) {
   const enemy = before.enemies.find(value => value.hp > 0 && value.telegraph?.remaining > 0.6);
   if (!enemy) return before;
   // Capture during an existing played fight without pausing or changing simulation state.
-  const bytes = await page.screenshot({ fullPage: false, timeout: 5000 });
+  const bytes = await page.screenshot({ type:'jpeg',quality:92,fullPage: false, timeout: 5000 });
   const after = await snapshot(); assert.ok(after);
   const source = after.enemies.find(value => value.id === enemy.id), warning = source?.telegraph;
   const elapsed = (after.clock.steps - before.clock.steps) / 60;
   if (after.phase === 'arena' && !after.paused && source?.hp > 0 && warning?.remaining > 0 &&
       elapsed < enemy.telegraph.remaining && warning.x === enemy.telegraph.x && warning.y === enemy.telegraph.y && warning.radius === enemy.telegraph.radius) {
-    const file = 'game-combat-warning.png';
+    const file = 'game-combat-warning.jpg';
     writeFileSync(join(evidenceRoot, file), bytes); evidence.screenshots.push(file);
     evidence.observations.liveWarning = {
       encounterId: before.progress.session.encounterId, arenaId: before.view.encounter.arenaId, enemyId: enemy.id,
@@ -456,6 +555,7 @@ async function run() {
     await captureAlternatingGait('guardian-variant','portrait');
     await click('#hero-vanguard');
     await waitState('original hero and owned staff restored', value => !value.saving && value.player.heroId === 'vanguard' && value.player.weaponId === 'staff' && paintedPlayer(value).bodyId === 'guardian');
+    await checkQueuedHeroSelection();
     await captureNaturalPerimeter();
     await goTo({ x: 490, y: 380 });
     await beginStick(1, 0);
