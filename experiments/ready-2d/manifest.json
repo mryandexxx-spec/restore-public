@@ -1,0 +1,394 @@
+{
+  "archiveSha256": "c8315808f94870131dd205460116e86a4baf1e3e439ed7057c9f4ca7fcee40ea",
+  "archiveBytes": 429930324,
+  "archiveEntries": 3090,
+  "license": "https://craftpix.net/file-licenses/",
+  "source": "https://craftpix.net/freebies/free-warrior-4-direction-character-sprites/",
+  "publicGameSha": "9ced72f02f2aea046015acfe04c72b92d88a4524",
+  "processing": {
+    "crop": [
+      0,
+      0,
+      1100,
+      1100
+    ],
+    "cell": 160,
+    "pivotSource": [
+      550,
+      850
+    ],
+    "pivotCell": [
+      80,
+      123.63636363636364
+    ],
+    "perFrameRecentering": false,
+    "retiming": false
+  },
+  "sheets": {
+    "Front-1": {
+      "file": "Front-1.png",
+      "frames": 90,
+      "states": {
+        "Idle": {
+          "start": 0,
+          "count": 30,
+          "durationMs": 1000,
+          "fps": 30.0
+        },
+        "Walk": {
+          "start": 30,
+          "count": 30,
+          "durationMs": 1000,
+          "fps": 30.0
+        },
+        "Run": {
+          "start": 60,
+          "count": 15,
+          "durationMs": 500,
+          "fps": 30.0
+        },
+        "Attack_1": {
+          "start": 75,
+          "count": 15,
+          "durationMs": 500,
+          "fps": 30.0
+        }
+      },
+      "width": 2400,
+      "height": 960,
+      "bytes": 921159,
+      "sha256": "c38f6c4b91d8eb2e41b4e362d0e8674f18dd6bda3cc624a666b8ceeb215b36dd"
+    },
+    "Front-2": {
+      "file": "Front-2.png",
+      "frames": 90,
+      "states": {
+        "Idle": {
+          "start": 0,
+          "count": 30,
+          "durationMs": 1000,
+          "fps": 30.0
+        },
+        "Walk": {
+          "start": 30,
+          "count": 30,
+          "durationMs": 1000,
+          "fps": 30.0
+        },
+        "Run": {
+          "start": 60,
+          "count": 15,
+          "durationMs": 500,
+          "fps": 30.0
+        },
+        "Attack_1": {
+          "start": 75,
+          "count": 15,
+          "durationMs": 500,
+          "fps": 30.0
+        }
+      },
+      "width": 2400,
+      "height": 960,
+      "bytes": 1069933,
+      "sha256": "27182e3fd4257fe45d551d6d10f67675456b167a659bffe94d2659bd496fc530"
+    },
+    "Back-1": {
+      "file": "Back-1.png",
+      "frames": 90,
+      "states": {
+        "Idle": {
+          "start": 0,
+          "count": 30,
+          "durationMs": 1000,
+          "fps": 30.0
+        },
+        "Walk": {
+          "start": 30,
+          "count": 30,
+          "durationMs": 1000,
+          "fps": 30.0
+        },
+        "Run": {
+          "start": 60,
+          "count": 15,
+          "durationMs": 500,
+          "fps": 30.0
+        },
+        "Attack_1": {
+          "start": 75,
+          "count": 15,
+          "durationMs": 500,
+          "fps": 30.0
+        }
+      },
+      "width": 2400,
+      "height": 960,
+      "bytes": 774944,
+      "sha256": "f6c7b4db8cfe36734401fb62884def85832a02afe66f8788b4b6470eef696f88"
+    },
+    "Back-2": {
+      "file": "Back-2.png",
+      "frames": 90,
+      "states": {
+        "Idle": {
+          "start": 0,
+          "count": 30,
+          "durationMs": 1000,
+          "fps": 30.0
+        },
+        "Walk": {
+          "start": 30,
+          "count": 30,
+          "durationMs": 1000,
+          "fps": 30.0
+        },
+        "Run": {
+          "start": 60,
+          "count": 15,
+          "durationMs": 500,
+          "fps": 30.0
+        },
+        "Attack_1": {
+          "start": 75,
+          "count": 15,
+          "durationMs": 500,
+          "fps": 30.0
+        }
+      },
+      "width": 2400,
+      "height": 960,
+      "bytes": 821791,
+      "sha256": "222fd3450383cedf47f4c629400c8d0561a2db02d0c5c055ec4954c56f0ce370"
+    },
+    "Left_Side-1": {
+      "file": "Left_Side-1.png",
+      "frames": 90,
+      "states": {
+        "Idle": {
+          "start": 0,
+          "count": 30,
+          "durationMs": 1000,
+          "fps": 30.0
+        },
+        "Walk": {
+          "start": 30,
+          "count": 30,
+          "durationMs": 1000,
+          "fps": 30.0
+        },
+        "Run": {
+          "start": 60,
+          "count": 15,
+          "durationMs": 500,
+          "fps": 30.0
+        },
+        "Attack_1": {
+          "start": 75,
+          "count": 15,
+          "durationMs": 500,
+          "fps": 30.0
+        }
+      },
+      "width": 2400,
+      "height": 960,
+      "bytes": 875068,
+      "sha256": "0641c37093a2ad492bd62a4584849fbc6d14cff8e74f1d96edd6433af21a60df"
+    },
+    "Left_Side-2": {
+      "file": "Left_Side-2.png",
+      "frames": 90,
+      "states": {
+        "Idle": {
+          "start": 0,
+          "count": 30,
+          "durationMs": 1000,
+          "fps": 30.0
+        },
+        "Walk": {
+          "start": 30,
+          "count": 30,
+          "durationMs": 1000,
+          "fps": 30.0
+        },
+        "Run": {
+          "start": 60,
+          "count": 15,
+          "durationMs": 500,
+          "fps": 30.0
+        },
+        "Attack_1": {
+          "start": 75,
+          "count": 15,
+          "durationMs": 500,
+          "fps": 30.0
+        }
+      },
+      "width": 2400,
+      "height": 960,
+      "bytes": 945139,
+      "sha256": "cf12ec379a76acf9f2a85e4ce621706961b7f3499bceb62fdb17541eeae35bdd"
+    },
+    "Right_Side-1": {
+      "file": "Right_Side-1.png",
+      "frames": 90,
+      "states": {
+        "Idle": {
+          "start": 0,
+          "count": 30,
+          "durationMs": 1000,
+          "fps": 30.0
+        },
+        "Walk": {
+          "start": 30,
+          "count": 30,
+          "durationMs": 1000,
+          "fps": 30.0
+        },
+        "Run": {
+          "start": 60,
+          "count": 15,
+          "durationMs": 500,
+          "fps": 30.0
+        },
+        "Attack_1": {
+          "start": 75,
+          "count": 15,
+          "durationMs": 500,
+          "fps": 30.0
+        }
+      },
+      "width": 2400,
+      "height": 960,
+      "bytes": 862160,
+      "sha256": "ce8dc0ebf6d348d03cde5dcb3e4417182ad14ef0b9978f5e931dcdeb595006df"
+    },
+    "Right_Side-2": {
+      "file": "Right_Side-2.png",
+      "frames": 90,
+      "states": {
+        "Idle": {
+          "start": 0,
+          "count": 30,
+          "durationMs": 1000,
+          "fps": 30.0
+        },
+        "Walk": {
+          "start": 30,
+          "count": 30,
+          "durationMs": 1000,
+          "fps": 30.0
+        },
+        "Run": {
+          "start": 60,
+          "count": 15,
+          "durationMs": 500,
+          "fps": 30.0
+        },
+        "Attack_1": {
+          "start": 75,
+          "count": 15,
+          "durationMs": 500,
+          "fps": 30.0
+        }
+      },
+      "width": 2400,
+      "height": 960,
+      "bytes": 959249,
+      "sha256": "c0a1575d0e07a26e979c5339e56085aeda9d60cb53758c64ab24d021beebe1e4"
+    }
+  },
+  "scml": [
+    {
+      "file": "Warrior_animations/Front/Vector Parts/Animations.scml",
+      "timingsMs": {
+        "Idle": 1000,
+        "Idle Blinking": 1000,
+        "Communication": 1000,
+        "Attack_1": 500,
+        "Attack_2": 500,
+        "Walk": 1000,
+        "Run": 500,
+        "Hurt": 500,
+        "Died": 1000
+      },
+      "nonlinearActions": {
+        "Hurt": {
+          "bezier": 1,
+          "cubic": 2
+        },
+        "Died": {
+          "bezier": 2
+        }
+      },
+      "referencedImages": 32,
+      "missingImages": 0
+    },
+    {
+      "file": "Warrior_animations/Back/Vector Parts/Animations.scml",
+      "timingsMs": {
+        "Idle": 1000,
+        "Attack_1": 500,
+        "Attack_2": 500,
+        "Walk": 1000,
+        "Run": 500,
+        "Hurt": 500,
+        "Died": 1000
+      },
+      "nonlinearActions": {
+        "Hurt": {
+          "bezier": 1,
+          "cubic": 2
+        }
+      },
+      "referencedImages": 22,
+      "missingImages": 0
+    },
+    {
+      "file": "Warrior_animations/Left_Side/Vector Parts/Animations.scml",
+      "timingsMs": {
+        "Idle": 1000,
+        "Idle Blinking": 1000,
+        "Communication": 1000,
+        "Attack_1": 500,
+        "Attack_2": 500,
+        "Walk": 1000,
+        "Run": 500,
+        "Hurt": 500,
+        "Died": 1000
+      },
+      "nonlinearActions": {
+        "Hurt": {
+          "cubic": 3
+        },
+        "Died": {
+          "bezier": 2
+        }
+      },
+      "referencedImages": 28,
+      "missingImages": 0
+    },
+    {
+      "file": "Warrior_animations/Right_Side/Vector Parts/Animations.scml",
+      "timingsMs": {
+        "Idle": 1000,
+        "Idle Blinking": 1000,
+        "Communication": 1000,
+        "Attack_1": 500,
+        "Attack_2": 500,
+        "Walk": 1000,
+        "Run": 500,
+        "Hurt": 500,
+        "Died": 1000
+      },
+      "nonlinearActions": {
+        "Hurt": {
+          "bezier": 2
+        }
+      },
+      "referencedImages": 28,
+      "missingImages": 0
+    }
+  ],
+  "runtimeTextureBytesRGBA": 73728000
+}
