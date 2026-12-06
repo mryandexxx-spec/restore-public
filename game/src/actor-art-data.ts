@@ -43,6 +43,22 @@ export const actorFiles = [
   }
 ] as const;
 
+// Reuse the two separate lower legs in each idle cell. The torso overlaps the
+// upper crop edge under the tunic, so moving a leg does not expose a hard seam.
+// These are sampling rectangles in the original PNG, not rewritten pixels.
+export const walkDefinitions = {
+  guardian: {
+    torsoBottom: 302,
+    near: { rect: { x: 124, y: 286, width: 90, height: 118 }, hip: { x: 173, y: 292 }, sole: { x: 151, y: 399 } },
+    far: { rect: { x: 218, y: 286, width: 88, height: 108 }, hip: { x: 246, y: 292 }, sole: { x: 270, y: 378 } }
+  },
+  'guardian-variant': {
+    torsoBottom: 306,
+    near: { rect: { x: 122, y: 292, width: 92, height: 114 }, hip: { x: 173, y: 297 }, sole: { x: 151, y: 401 } },
+    far: { rect: { x: 218, y: 292, width: 88, height: 102 }, hip: { x: 247, y: 297 }, sole: { x: 271, y: 381 } }
+  }
+} as const;
+
 export const bodyDefinitions = {
   "guardian": {
     "id": "guardian",

@@ -11,6 +11,8 @@ presentation does not grant items, reset restoration or create a separate profil
   opponent, a portrait, and a separate equipment texture containing blade/staff.
 - Nine authored keyposes per body: idle, two walk keys, windup, strike, cast,
   dodge, recoil and defeated. Pose selection follows fixed-step simulation time.
+  The two human bodies use independently moving lower-leg crops during walking;
+  the stone opponent retains its authored walk keys.
 - The existing vanguard and ranger reuse the representative guardian body. The
   warden uses the alternate costume. Both existing encounters reuse the same
   opponent. These are explicit visual reuses, not a fully illustrated roster.
@@ -43,8 +45,12 @@ over. Runtime frame extraction does not rewrite the image.
 
 Phaser `Texture.add` addresses the measured crop and `Frame.setTrim` restores the
 original cell dimensions. Image origins therefore use foot/source dimensions.
-Every pose of a body uses one uniform scale; crouched and defeated poses are not
-enlarged to the standing height. Frames are set before explicit origins.
+Every authored pose of a body uses one uniform scale; crouched and defeated poses
+are not enlarged to the standing height. Frames are set before explicit origins.
+The human walk adds three runtime sampling frames from the original idle cell:
+an overlapping tunic/torso and two separate legs. Hips, soles and crop bounds are
+measured separately for each costume. Leg length and rotation follow its sole
+trajectory; shoe width stays fixed. No source PNG is rewritten or repacked.
 
 An inner puppet container mirrors around the foot root with signed X scale. This
 avoids `flipX` reflecting an off-centre anchor around the texture centre. A separate
@@ -64,11 +70,20 @@ Generic active skills use the shared cast pose. Enemy `skill` is its warning pha
 enemy `attack` starts its strike immediately, when the existing core resolves the
 warning. A second player-style windup is not added after damage.
 
-The walk keys are distinct, but the generated sheets still appear to retain the
-same leading leg. One native edit improved the raised trailing leg without
-establishing a true alternating left/right gait. This is a **two-key pilot motion**,
-not a smooth walk animation. There is one idle key and two mirrored side views;
-eight directions and individual animation sets for each skill are not claimed.
+The authored walk keys both retain the same leading leg. Changing their timing
+cannot create the missing opposite step. The human bodies therefore reuse the
+separate original idle legs in a 0.68-second alternating plant/swing cycle, with
+brief double support and a lifted returning foot. The movement plane determines
+the foot trajectory, while the torso, facing and gripping hand retain their
+original orientation. This is a bounded sprite-part pilot, not a fully authored
+animation set. It uses no new source pixels, whole-body half-cycle flipping,
+external rigging dependency or changes to combat timing. The original walk frames
+remain available, and the enemy uses them until its own gait is authored.
+
+There is one idle key and two mirrored side views. The torso remains a single
+painted view; eight directions, bent-knee articulation, production-quality gait
+and individual animation sets for each skill are not claimed. Actual paired
+walking frames require visual review in addition to the matrix checks.
 
 Five included PNGs came from six native generation/edit calls: initial hero,
 targeted hero walk edit, equipment, enemy, alternate costume and portrait. The
@@ -90,6 +105,10 @@ The existing game workflow remains the delivery gate; no dependency, workflow or
 shared publisher change is needed. The unit contract checks real PNG bytes and
 source bounds, trim/anchor consistency, independent texture identity, PWA coverage
 and actual pose-selection timing.
+The walk contract checks continuous opposite support phases and that measured
+leg crops remain inside the original source. During the browser journey actual
+leg image matrices are checked against planted or lifted sole targets; the body
+foot/root and independent weapon/grip checks remain in force.
 
 The existing WebKit journey adds short real joystick movement in four directions
 with each weapon, actual inventory equipment changes, matched weapon screenshots

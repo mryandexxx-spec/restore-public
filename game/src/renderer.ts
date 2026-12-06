@@ -1,3 +1,4 @@
+import { FOREST_FLOOR_COLOR } from './landscape-edge.js';
 import Phaser from 'phaser';
 import { getZone, getWeapon, getView, getSkillRange, type Actor, type GameState, type MovementPort, type Rect, type Vec2 } from './core.js';
 import { getDefinition } from './content.js';
@@ -82,7 +83,7 @@ export function createRenderer(host: HTMLElement, options: RendererOptions): Ren
       this.physics.disableUpdate(); this.physics.world.setFPS(60);
       this.ground = this.add.graphics().setDepth(-10000);
       this.effects = this.add.graphics().setDepth(10000);
-      this.cameras.main.setBackgroundColor(artPilot ? '#162d2c' : this.location === 'world' ? '#1a3832' : '#1c3038');
+      this.cameras.main.setBackgroundColor(artPilot ? FOREST_FLOOR_COLOR : this.location === 'world' ? '#1a3832' : '#1c3038');
       this.scale.on(Phaser.Scale.Events.RESIZE, this.resizing);
       this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
         this.scale.off(Phaser.Scale.Events.RESIZE, this.resizing);

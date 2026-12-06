@@ -5,7 +5,8 @@ import { project } from './assets.js';
 import { getWorldAsset } from './world-assets.js';
 import { worldMeadowPlan, type MeadowTrail } from './meadow-layout.js';
 import { buildMeadowArt, type MeadowDiagnostics } from './meadow-art.js';
-import { paintSceneryShadow } from './scenery-light.js';
+import { createSceneryShadow } from './scenery-light.js';
+import { paintLandscapeBackdrop, buildLandscapeMargin } from './landscape-edge.js';
 
 /** Presentation only. The existing zone and committed progress remain authoritative. */
 export interface WorldArtLayer {
@@ -54,44 +55,21 @@ export function paintGroundPatch(g: Phaser.GameObjects.Graphics, centre: Vec2, r
       if(bounds){x=Math.max(bounds.x,Math.min(bounds.x+bounds.width,x));y=Math.max(bounds.y,Math.min(bounds.y+bounds.height,y));}
       return{x,y};
     });
-    worldPolygon(g,points,color,alpha/3);
+    worldPolygon(g,softLoop(points),color,alpha/3);
   }
-}
-
-/** Dark root/needle ground outside the movement boundary, never a new meadow. */
-export function paintWoodlandEdge(g: Phaser.GameObjects.Graphics, bounds: Rect, seed: number, openRight = false): void {
-  const random=seeded(seed),rings:Vec2[][]=[[],[],[]];
-  // Unequal root shelves dissolve into the scene background instead of drawing
-  // a second straight-sided island. No trail or low meadow extends into them.
-  for(let side=0;side<4;side++)for(let i=0;i<14;i++) {
-    const t=i/14,spread=75+Math.sin((side*14+i)*.63+seed)*23+random()*12;
-    for(let layer=0;layer<rings.length;layer++) {
-      const reach=spread*(1.55-layer*.38);
-      const point=side===0?{x:bounds.x+t*bounds.width,y:bounds.y-reach}
-        :side===1?{x:bounds.x+bounds.width+(openRight?0:reach),y:bounds.y+t*bounds.height}
-        :side===2?{x:bounds.x+(1-t)*bounds.width,y:bounds.y+bounds.height+reach}
-        :{x:bounds.x-reach,y:bounds.y+(1-t)*bounds.height};
-      rings[layer]!.push(point);
-    }
-  }
-  rings.forEach((points,index)=>worldPolygon(g,softLoop(points),[0x18312c,0x1d372e,0x263e2f][index]!,.56));
 }
 
 /** Shared material vocabulary for the traversable meadow and fighting clearing. */
 export function paintNaturalGround(g: Phaser.GameObjects.Graphics, bounds: Rect, seed: number): void {
-  const random=seeded(seed),outline=corners(bounds);
-  polygon(g,outline,0x4d6348);
-  // Broad quiet colour fields support the route and foreground silhouettes.
-  for(let i=0;i<22;i++) {
-    const centre={x:bounds.x+random()*bounds.width,y:bounds.y+random()*bounds.height};
-    const radius=105+random()*125;
-    paintGroundPatch(g,centre,radius,radius*.76,[0x85916c,0x2e4d39,0x838361,0x6a8058][i%4]!,seed+i*173,.12+random()*.06,bounds);
-  }
-  // The clearing meets cool forest soil; its actual traversable boundary stays
-  // legible through value and roots, without a raised geometric slab.
-  for(const [index,fraction] of [.08,.34,.65,.92].entries())for(const far of [false,true]) {
-    paintGroundPatch(g,{x:bounds.x+bounds.width*fraction,y:bounds.y+(far?bounds.height:0)},155,58,0x213f30,seed+400+index*7+Number(far),.4,bounds);
-    paintGroundPatch(g,{x:bounds.x+(far?bounds.width:0),y:bounds.y+bounds.height*fraction},58,130,0x213f30,seed+500+index*7+Number(far),.38,bounds);
+  const random=seeded(seed);
+  // The clearing is a collection of overlapping meadow fields within a larger
+  // forest floor. No opaque rect or clipped brush edge reveals the collision box.
+  const centre={x:bounds.x+bounds.width*.5,y:bounds.y+bounds.height*.5};
+  paintGroundPatch(g,centre,bounds.width*.77,bounds.height*.86,0x546747,seed+3,.8);
+  for(let i=0;i<24;i++) {
+    const at={x:bounds.x+random()*bounds.width,y:bounds.y+random()*bounds.height};
+    const radius=120+random()*130;
+    paintGroundPatch(g,at,radius,radius*.76,[0x85916c,0x2e4d39,0x838361,0x6a8058][i%4]!,seed+i*173,.11+random()*.05);
   }
   // Fine ground grain supports the separate painted tufts rather than imitating them.
   for(let i=0;i<90;i++) {
@@ -146,11 +124,11 @@ export function buildWorldArt(scene: Phaser.Scene, ground: Phaser.GameObjects.Gr
     const asset=getWorldAsset(id),p=project(at.x,at.y);
     const image=own(scene.add.image(p.x,p.y,asset.key).setOrigin(asset.anchorX,asset.anchorY).setDepth(depth).setName('world-art-'+id));
     image.setScale(asset.width*scale/image.width);
-    paintSceneryShadow(shadows,p,image.displayWidth,image.displayHeight,id==='pine'?'pine':id==='rock'?'rock':id.startsWith('forge')?'forge':'bridge');
+    own(createSceneryShadow(scene,shadows,image,id==='pine'?'pine':id==='rock'?'rock':id.startsWith('forge')?'forge':'bridge'));
     return image;
   };
 
-  paintWoodlandEdge(ground,bounds,70930);
+  paintLandscapeBackdrop(ground,bounds,70930);
   paintNaturalGround(ground,bounds,70931);
   const random=seeded(70931);
 
@@ -215,6 +193,8 @@ export function buildWorldArt(scene: Phaser.Scene, ground: Phaser.GameObjects.Gr
       const at={x:river.x+river.width/2,y},p=project(at.x,at.y);sprite('rock',at,p.y,.65);
     }
   }
+
+  objects.push(...buildLandscapeMargin(scene,bounds,7917,{rock(at,scale){const p=project(at.x,at.y);sprite('rock',at,p.y,scale);}}));
 
   let forgeSprite:Phaser.GameObjects.Image|null=null;
   let forgePoint:Vec2|null=null;
