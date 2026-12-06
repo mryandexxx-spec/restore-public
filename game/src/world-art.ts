@@ -26,6 +26,18 @@ function polygon(g: Phaser.GameObjects.Graphics, points: readonly Vec2[], color:
 function worldPolygon(g: Phaser.GameObjects.Graphics, points: readonly Vec2[], color: number, alpha = 1): void {
   polygon(g,points.map(p=>project(p.x,p.y)),color,alpha);
 }
+function softLoop(points: readonly Vec2[]): Vec2[] {
+  const result:Vec2[]=[];
+  for(let i=0;i<points.length;i++) {
+    const a=points[(i+points.length-1)%points.length]!,b=points[i]!,c=points[(i+1)%points.length]!,d=points[(i+2)%points.length]!;
+    for(let step=0;step<4;step++) {
+      const t=step/4,t2=t*t,t3=t2*t;
+      const axis=(key:'x'|'y')=>.5*(2*b[key]+(-a[key]+c[key])*t+(2*a[key]-5*b[key]+4*c[key]-d[key])*t2+(-a[key]+3*b[key]-3*c[key]+d[key])*t3);
+      result.push({x:axis('x'),y:axis('y')});
+    }
+  }
+  return result;
+}
 function seeded(seed: number): () => number {
   let value=seed>>>0;
   return ()=>{value=(Math.imul(value,1664525)+1013904223)>>>0;return value/4294967296;};
@@ -52,7 +64,7 @@ export function paintWoodlandEdge(g: Phaser.GameObjects.Graphics, bounds: Rect, 
   // Unequal root shelves dissolve into the scene background instead of drawing
   // a second straight-sided island. No trail or low meadow extends into them.
   for(let side=0;side<4;side++)for(let i=0;i<14;i++) {
-    const t=i/14,spread=46+random()*84;
+    const t=i/14,spread=75+Math.sin((side*14+i)*.63+seed)*23+random()*12;
     for(let layer=0;layer<rings.length;layer++) {
       const reach=spread*(1.55-layer*.38);
       const point=side===0?{x:bounds.x+t*bounds.width,y:bounds.y-reach}
@@ -62,7 +74,7 @@ export function paintWoodlandEdge(g: Phaser.GameObjects.Graphics, bounds: Rect, 
       rings[layer]!.push(point);
     }
   }
-  rings.forEach((points,index)=>worldPolygon(g,points,[0x19342e,0x203b30,0x2a4030][index]!,.82));
+  rings.forEach((points,index)=>worldPolygon(g,softLoop(points),[0x18312c,0x1d372e,0x263e2f][index]!,.56));
 }
 
 /** Shared material vocabulary for the traversable meadow and fighting clearing. */
@@ -249,7 +261,9 @@ export function buildWorldArt(scene: Phaser.Scene, ground: Phaser.GameObjects.Gr
       }
       if(forgeSprite&&forgePoint) {
         const p=project(s.player.x,s.player.y),rect=forgeSprite.getBounds();
-        const behind=p.x>rect.left+rect.width*.12&&p.x<rect.right-rect.width*.12&&p.y>rect.top+rect.height*.22&&p.y<forgePoint.y+22;
+        // The source has transparent side margins and an open side bay. Keep a
+        // hero beside the left post from fading the whole enlarged pavilion.
+        const behind=p.x>rect.left+rect.width*.2&&p.x<rect.right-rect.width*.18&&p.y>rect.top+rect.height*.22&&p.y<forgePoint.y+22;
         forgeSprite.setAlpha(behind?.42:1);
       }
       const feet=project(s.player.x,s.player.y);
