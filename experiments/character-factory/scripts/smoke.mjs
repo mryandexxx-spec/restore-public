@@ -22,6 +22,9 @@ try{
     await page.click('[data-clip="'+clip+'"]');await page.waitForTimeout(clip==='cast'?1160:clip==='bow'?1060:550);
     const state=await page.evaluate(()=>window.__factory);assert.equal(state.clip,clip);assert.equal(state.outfit,outfit);if(event)assert.equal(state.event,event);
     await page.screenshot({path:path.join(root,'evidence',`${viewport.width}-${outfit}-${clip}.png`)});if(outfit==='teal'&&clip==='bow'){await page.click('#ground');await page.screenshot({path:path.join(root,'evidence',`${viewport.width}-accepted-ground.png`)});await page.click('#ground');}
+    // Keep recording through recovery, not just up to the event screenshot.
+    // This is visual evidence of each whole original action, not an extra test suite.
+    await page.waitForTimeout({idle:1500,walk:550,sword:700,bow:600,cast:700}[clip]);
    }
   }
   await page.click('#pause');const t=await page.evaluate(()=>window.__factory.time);await page.waitForTimeout(150);assert.equal(await page.evaluate(()=>window.__factory.time),t);
