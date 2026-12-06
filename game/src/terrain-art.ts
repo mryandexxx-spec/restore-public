@@ -4,12 +4,12 @@ import type { Rect, Vec2 } from './content.js';
 import type { MeadowPlan } from './meadow-layout.js';
 import { LANDSCAPE_TEXTURE, landscapeFrame, registerLandscapeFrames, type LandscapeFrameId } from './landscape-assets.js';
 import { terrainMaterial, terrainNoise, riverOutline, riverSection } from './terrain-layout.js';
+import { bakeDaylight } from './scene-atmosphere.js';
 
 export interface TerrainDiagnostics {
   texture:string; width:number; height:number; active:boolean; river:Vec2[][];
   materials:readonly string[]; textureCount:number; buildCpuMs:number;
 }
-const SURFACE_KEY='world-landscape-surface';
 const mix=(a:readonly number[],b:readonly number[],t:number)=>a.map((v,i)=>v*(1-t)+b[i]!*t);
 const css=(c:readonly number[])=>'rgb('+c.map(Math.round).join(',')+')';
 const inverse=(x:number,y:number):Vec2=>({x:x/1.44+y/.72,y:y/.72-x/1.44});
@@ -19,14 +19,15 @@ export function buildWorldTerrain(scene:Phaser.Scene,plan:MeadowPlan,courtyard?:
   objects:Phaser.GameObjects.GameObject[]; diagnostics():TerrainDiagnostics;
 } {
   const started=performance.now();
+  const surfaceKey=plan.mode==='arena'?'arena-landscape-surface':'world-landscape-surface';
   registerLandscapeFrames(scene);
   const b=plan.bounds,map=[project(b.x,b.y),project(b.x+b.width,b.y),project(b.x+b.width,b.y+b.height),project(b.x,b.y+b.height)];
   const left=Math.floor(Math.min(...map.map(p=>p.x))-200),top=Math.floor(Math.min(...map.map(p=>p.y))-130);
   const width=Math.ceil(Math.max(...map.map(p=>p.x))-left+200),height=Math.ceil(Math.max(...map.map(p=>p.y))-top+130);
   // Future larger regions must use chunks, not silently allocate a giant canvas.
   if(width>2048||height>2048)throw new Error('Landscape surface requires a bounded chunk');
-  if(scene.textures.exists(SURFACE_KEY))throw new Error('Previous landscape surface was not released');
-  const texture=scene.textures.createCanvas(SURFACE_KEY,width,height);
+  if(scene.textures.exists(surfaceKey))throw new Error('Previous landscape surface was not released');
+  const texture=scene.textures.createCanvas(surfaceKey,width,height);
   if(!texture)throw new Error('Cannot create landscape surface');
   const ctx=texture.getContext(),coarse=document.createElement('canvas');
   coarse.width=Math.ceil(width/4);coarse.height=Math.ceil(height/4);
@@ -94,12 +95,13 @@ export function buildWorldTerrain(scene:Phaser.Scene,plan:MeadowPlan,courtyard?:
       ctx.beginPath();ctx.moveTo(p.x-left,p.y-top-2);ctx.lineTo(q.x-left,q.y-top+1);ctx.stroke();
     }
   }
+  bakeDaylight(ctx,plan.bounds,left,top,plan.mode);
   texture.refresh();
   const buildCpuMs=performance.now()-started;
-  const image=scene.add.image(left,top,SURFACE_KEY).setOrigin(0,0).setDepth(-9600).setName('world-landscape-surface');
-  image.once('destroy',()=>{if(scene.textures.exists(SURFACE_KEY))scene.textures.remove(SURFACE_KEY);});
+  const image=scene.add.image(left,top,surfaceKey).setOrigin(0,0).setDepth(-9600).setName(surfaceKey);
+  image.once('destroy',()=>{if(scene.textures.exists(surfaceKey))scene.textures.remove(surfaceKey);});
   const objects:Phaser.GameObjects.GameObject[]=[image];
-  return{objects,diagnostics:()=>({texture:SURFACE_KEY,width,height,active:image.active&&scene.textures.exists(SURFACE_KEY),river:rivers.map(points=>points.map(p=>({...p}))),materials:['moss','litter','earth'],buildCpuMs,textureCount:scene.textures.getTextureKeys().filter(key=>key===SURFACE_KEY).length})};
+  return{objects,diagnostics:()=>({texture:surfaceKey,width,height,active:image.active&&scene.textures.exists(surfaceKey),river:rivers.map(points=>points.map(p=>({...p}))),materials:['moss','litter','earth'],buildCpuMs,textureCount:scene.textures.getTextureKeys().filter(key=>key===surfaceKey).length})};
 }
 
 /** Small secondary silhouettes live beyond the existing physical stop. */

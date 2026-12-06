@@ -11,10 +11,12 @@ export interface MeadowSample {
 export interface MeadowDiagnostics {
   ready: boolean; texture: string; zoneId: string; count: number;
   byFrame: Record<string,number>; samples: MeadowSample[];
+  wind: { time:number; samples: { x:number; y:number; rotation:number }[] };
 }
 export interface MeadowArtLayer {
   objects: Phaser.GameObjects.GameObject[];
   diagnostics(): MeadowDiagnostics;
+  update(time:number):void;
 }
 
 /** Static shared-atlas Images. Scene owners destroy these with their other scenery. */
@@ -57,7 +59,13 @@ export function buildMeadowArt(scene:Phaser.Scene,plan:MeadowPlan):MeadowArtLaye
     image.setScale(frame.width*plant.scale/image.width);
     objects.push(image);images.push(image);
   }
-  return{objects,diagnostics() {
+  let windTime=0;
+  return{objects,update(time) {
+    windTime=time;
+    // Measured authored root pivots stay fixed. Only the blade silhouette leans;
+    // no scale, placement, collider, texture refresh or real-time tween changes.
+    images.forEach((image,i)=>image.setRotation(.014*Math.sin(time*1.35+image.x*.009+image.y*.004)+.006*Math.sin(time*2.1+i*.7)));
+  },diagnostics() {
     const byFrame:Record<string,number>={},samples:MeadowSample[]=[];
     let count=0;
     for(const image of images) {
@@ -72,6 +80,6 @@ export function buildMeadowArt(scene:Phaser.Scene,plan:MeadowPlan):MeadowArtLaye
     }
     const loaded=scene.textures.exists(GRASS_TEXTURE);
     const ready=loaded&&GRASS_FRAMES.every(frame=>scene.textures.get(GRASS_TEXTURE).has(frame.id));
-    return{ready,texture:GRASS_TEXTURE,zoneId:plan.zoneId,count,byFrame,samples};
+    return{ready,texture:GRASS_TEXTURE,zoneId:plan.zoneId,count,byFrame,samples,wind:{time:windTime,samples:images.slice(0,3).map(image=>({x:image.x,y:image.y,rotation:image.rotation}))}};
   }};
 }

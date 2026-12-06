@@ -393,6 +393,33 @@ async function scoutEncounter(encounterId) {
   await click('#explore');
   return waitState('voluntary scout ' + encounterId, value => value.phase === 'scout' && value.view.encounter?.id === encounterId && !value.saving);
 }
+async function checkCheckpointNavigation() {
+  const probes=[];
+  for(const [target,phase]of [['explore','scout'],['decline','world']]) {
+    const before=await snapshot();
+    // Controlled timing probe: the real hero handler starts an ordinary durable
+    // checkpoint at native pointer-down. No core/state/save mutation or forced
+    // browser activation. The single native click must survive the pending ACK.
+    await page.evaluate(id=>{
+      document.getElementById(id).addEventListener('pointerdown',()=>{
+        const before=window.restoreGame.snapshot();
+        document.getElementById('hero-'+before.player.heroId).click();
+        const during=window.restoreGame.snapshot();
+        window.checkpointNavigationProbe={saving:during.saving,enabled:!document.getElementById(id).disabled,phase:during.phase};
+      },{once:true,capture:true});
+    },target);
+    await click('#'+target);
+    const after=await waitState('native '+target+' across checkpoint ACK',v=>v.phase===phase&&!v.saving);
+    const probe=await page.evaluate(()=>window.checkpointNavigationProbe);
+    assert.equal(probe.saving,true);assert.equal(probe.enabled,true);
+    assert.equal(after.progress.revision,before.progress.revision+1);
+    assert.equal(after.lastCommit.outcome,'checkpoint');assert.equal(after.progress.session,null);
+    samePoint(after.player,before.player);
+    for(const key of ['balances','rewardedIds','restoredIds','items','equipment'])assert.deepEqual(after.progress[key],before.progress[key]);
+    probes.push({target,phase,beforeRevision:before.progress.revision,afterRevision:after.progress.revision,...probe});
+  }
+  evidence.observations.checkpointNavigation={method:'single native clicks plus labelled synthetic competing checkpoint through real production handler',probes};
+}
 async function enterEncounter(encounterId) {
   const before = await snapshot(); assert.equal(before.phase, 'scout'); const entry = point(before.player);
   await click('#enter'); const arena = await arenaReady();
@@ -520,6 +547,12 @@ async function run() {
     assert.deepEqual(pilot.buildInfo, expectedBuild); assertPilotArt(pilot);
     for (const key of ['balances', 'restoredIds', 'rewardedIds', 'equipment', 'items', 'settings']) assert.deepEqual(pilot.progress[key], value.progress[key], 'Presentation mode changed saved ' + key);
     evidence.observations.pilotBoot = { url: navigationURL, renderer: pilot.renderer, sameSavedProgress: true };
+    await observe(550,()=>{});
+    const moving=await snapshot();
+    assert.ok(moving.renderer.art.atmosphere.time>pilot.renderer.art.atmosphere.time,'Cosmetic clock did not advance in the live world');
+    assert.notDeepEqual(moving.renderer.art.meadow.wind.samples,pilot.renderer.art.meadow.wind.samples,'Rooted grass did not move');
+    assert.notDeepEqual(moving.renderer.art.atmosphere.samples,pilot.renderer.art.atmosphere.samples,'Air accents did not move');
+    evidence.observations.atmosphereMotion={before:pilot.renderer.art.atmosphere,after:moving.renderer.art.atmosphere,windBefore:pilot.renderer.art.meadow.wind,windAfter:moving.renderer.art.meadow.wind};
   });
 
   let bridgeBefore, workshopBefore;
@@ -572,6 +605,7 @@ async function run() {
     await click('#decline'); const after = await worldReady();
     samePoint(after.player, before.player); assert.equal(after.progress.session, null); assert.deepEqual(after.progress.rewardedIds, []); assert.equal(after.progress.balances.supplies, 0);
     evidence.observations.worldBeforeRestore = { blockedAt: point(blocked.player), staticBodies: blocked.renderer.staticBodies, declinedWithoutReward: true, itemId: after.progress.equipment.vanguard };
+    await checkCheckpointNavigation();
     bridgeBefore = await captureRestoration('bridge', 'ruined');
   });
 
@@ -656,7 +690,15 @@ async function run() {
   });
 
   await stage('saved settings, equipment, upgrade and restoration survive a real reload', async () => {
-    await click('#settings-open'); await click('#fps30');
+    await click('#settings-open');
+    await waitState('settings pause',value=>value.paused);await delay(100);
+    const still=await snapshot();
+    await observe(250,value=>{
+      assert.deepEqual(value.renderer.art.atmosphere,still.renderer.art.atmosphere,'Atmosphere advances while paused');
+      assert.deepEqual(value.renderer.art.meadow.wind,still.renderer.art.meadow.wind,'Wind advances while paused');
+    });
+    evidence.observations.atmospherePause={clock:still.renderer.art.atmosphere.time,frozenMs:250,forgeActive:still.renderer.art.atmosphere.forgeActive};
+    await click('#fps30');
     await waitState('30 render preference committed', value => !value.saving && value.progress.settings.fps === 30 && value.renderer.fpsLimit === 30);
     await click('#settings-close'); const before = await worldReady();
     const loaded = await reloadWorld();

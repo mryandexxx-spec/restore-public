@@ -10,6 +10,7 @@ import { paintLandscapeBackdrop, buildLandscapeMargin, buildLandscapeDepth } fro
 import { LANDSCAPE_TEXTURE, landscapeFrame } from './landscape-assets.js';
 import { buildWorldTerrain, buildForestDetails, type TerrainDiagnostics } from './terrain-art.js';
 import { riverSection } from './terrain-layout.js';
+import { buildSceneAtmosphere, type AtmosphereDiagnostics } from './scene-atmosphere.js';
 
 /** Presentation only. The existing zone and committed progress remain authoritative. */
 export interface WorldArtLayer {
@@ -18,6 +19,7 @@ export interface WorldArtLayer {
   workshop: 'ruined' | 'restored' | null;
   meadowDiagnostics(): MeadowDiagnostics;
   terrainDiagnostics(): TerrainDiagnostics;
+  atmosphereDiagnostics(): AtmosphereDiagnostics;
   update(state: GameState): void;
 }
 
@@ -183,8 +185,8 @@ export function buildWorldArt(scene: Phaser.Scene, ground: Phaser.GameObjects.Gr
     forgePoint=project(forge.point.x,forge.point.y);
     forgeSprite=sprite(forgeRestored?'forge-ready':'forge-ruined',forge.point,forgePoint.y+14);
   }
-  const warmth=own(scene.add.graphics().setDepth(-4500).setName('world-art-forge-light'));
   const meadow=buildMeadowArt(scene,meadowPlan);objects.push(...meadow.objects);
+  const atmosphere=buildSceneAtmosphere(scene,bounds,'world',forgeRestored?forge?.point:undefined);objects.push(...atmosphere.objects);
 
   // Keep the actual scouting positions readable. The physical bridge is separate.
   for(const encounter of encounters) {
@@ -200,19 +202,17 @@ export function buildWorldArt(scene: Phaser.Scene, ground: Phaser.GameObjects.Gr
   }
 
   const layer:WorldArtLayer={objects,bridge:gate?(bridgeRestored?'restored':'ruined'):null,workshop:forge?(forgeRestored?'restored':'ruined'):null,
-    meadowDiagnostics:()=>meadow.diagnostics(),terrainDiagnostics:()=>terrain.diagnostics(),
+    meadowDiagnostics:()=>meadow.diagnostics(),terrainDiagnostics:()=>terrain.diagnostics(),atmosphereDiagnostics:()=>atmosphere.diagnostics(),
     update(s) {
       // Cosmetic motion uses simulation time: modal/visibility pauses cannot advance it.
+      meadow.update(s.time);atmosphere.update(s.time);
       water.clear();
       if(river)for(let i=0;i<12;i++) {
         const y=river.y+12+((i*43+s.time*9)%(river.height-24));
-        const section=riverSection(river,y),x=section.left+14+(section.right-section.left-50)*(i%4)/3,a=project(x,y),b=project(Math.min(section.right-4,x+11),y+3);
-        water.lineStyle(1.3,0xb9d1b3,.16+.08*Math.sin(s.time+i)).lineBetween(a.x,a.y,b.x,b.y);
-      }
-      warmth.clear();
-      if(forgeRestored&&forgePoint) {
-        const glow=.13+Math.sin(s.time*2.7)*.025;
-        warmth.fillStyle(0xf1ba61,glow).fillEllipse(forgePoint.x+12,forgePoint.y-7,112,50).fillStyle(0xffda82,glow*.8).fillEllipse(forgePoint.x+12,forgePoint.y-7,61,27);
+        const section=riverSection(river,y),fraction=.16+(i%4)*.21;
+        const a=project(section.left+(section.right-section.left)*fraction,y);
+        const nextY=Math.min(river.y+river.height-1,y+17),next=riverSection(river,nextY),b=project(next.left+(next.right-next.left)*fraction,nextY);
+        water.lineStyle(1.1,0xc0d4b8,.14+.07*Math.sin(s.time+i)).lineBetween(a.x,a.y,b.x,b.y);
       }
       if(forgeSprite&&forgePoint) {
         const p=project(s.player.x,s.player.y),rect=forgeSprite.getBounds();

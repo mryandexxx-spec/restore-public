@@ -69,3 +69,15 @@ The pilot retains its accepted actor scale. World focus moves inward near map li
 Free-world locomotion is1.5 times the hero's existing combat speed in both presentation modes. Analogue magnitude and relative hero speeds are preserved. Arena movement, dodge, enemy pursuit and combat timings keep their authored values. Faster exploration uses the same authoritative movement adapter and save/checkpoint path.
 
 The existing mobile journey measures actual full/.4-stick displacement over fixed simulation ticks, walks the real northwest and southeast limits in both layouts, and traverses both original river bypasses while the bridge is closed. It keeps matching restoration views and records initial hero/threat framing. Full-scene art evidence uses high-quality JPEG to leave the existing bounded artifact room for two short continuous motion videos; source PNGs remain exact and unchanged. Actual images/video and physical owner feedback determine visual acceptance.
+
+## Local daylight and living environment
+
+The same bounded painted floor now serves world and existing arenas. Daylight is a small set of warm clearing/cool woodland fields baked into that floor with alpha-preserving source-atop compositing. Each scene owns exactly one floor and releases it on rebuild/shutdown. Source PNGs, river/collision data and gameplay remain authoritative.
+
+Scenery casts reuse the original alpha with a cached nine-tap soft penumbra, at most 400 × 400 pixels per source frame. Reference-counted cast owners release their derived textures when the last instance is destroyed. Actor shadow projection and character production stay separate. One 64 × 64 radial brush supplies 12 world / 5 arena air flecks; committed workshop restoration enables two hearth spills and four chimney puffs. No screen filter or per-frame texture upload is used.
+
+Grass rotates at its measured root by at most 0.02 radians with unchanged scale and placement. Grass, water and air use simulation time, including pause and visibility behavior. Arena centre remains low detail for combat silhouettes and actual telegraphs; original blocker footprints remain unchanged, covered by existing low rock clusters without a raised geometric platform.
+
+Browser diagnostics verify world/arena texture ownership, bounded casts, committed forge state, actual cosmetic motion and modal freeze during the existing journey. These checks do not establish natural character motion, final art acceptance or sustained physical iPhone performance.
+
+Native scout navigation also retains one latest open/decline intent across an ordinary checkpoint ACK. Those two buttons stay actionable during checkpoint writes; non-checkpoint operations and all battle entry/reward guards remain unchanged. The mobile journey preserves its original single-click checks and adds labelled checkpoint-overlap probes through real production handlers, checking one durable revision and unchanged balances/entitlements/equipment.

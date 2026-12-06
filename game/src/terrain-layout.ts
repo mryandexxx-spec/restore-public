@@ -37,6 +37,10 @@ export function terrainMaterial(plan:MeadowPlan,p:Vec2,courtyard?:Vec2):TerrainM
     earth=Math.max(earth,1-smooth(half*.56,half*(1.02+noise*.17),distance));
   }
   if(courtyard)earth=Math.max(earth,1-smooth(66,124+noise*14,Math.hypot(p.x-courtyard.x,(p.y-courtyard.y)*1.12)));
+  if(plan.mode==='arena'&&plan.quiet) {
+    const q=plan.quiet,wear=1-smooth(.5,1.3,Math.hypot((p.x-q.x)/q.radiusX,(p.y-q.y)/q.radiusY));
+    earth=Math.max(earth,wear*.72);
+  }
   const waterDistances=plan.water.map(r=>waterDistance(p,r));
   const bank=waterDistances.reduce((value,distance)=>Math.max(value,1-smooth(5,60,distance)),0);
   // Soil follows groves and the stream, not the rectangular movement guard.
