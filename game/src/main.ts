@@ -249,7 +249,7 @@ function updateUI(): void {
   const view = getView(state), combat = state.phase === 'arena', currentError = !!error;
   text('region-name', getDefinition(DEFAULT_CONTENT.regions, state.regionId).name); text('supplies', String(save.balances.supplies ?? 0));
   const next = view.nextEncounter;
-  text('objective', next ? (next.id === 'crossing' ? 'Верните жизнь переправе' : 'Зажгите огонь мастерской') : 'Долина оживает');
+  text('objective', next ? next.name : 'Долина оживает');
   text('objective-hint', next ? (view.canScout && view.encounter?.id === next.id ? 'Разведайте угрозу и решите, готовы ли войти.' : next.objective) : 'Используйте мастерскую и попробуйте другой стиль боя.');
   element('objective').parentElement!.hidden = combat || state.phase === 'result'; show('battle-top', combat); text('battle-name', view.encounter?.name ?? '');
   show('combat-actions', combat); show('world-help', !combat); show('explore', state.phase === 'world' && (view.canScout || !view.service));

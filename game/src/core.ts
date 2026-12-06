@@ -53,6 +53,7 @@ function validateProgress(content: Content, progress: ProgressView): void {
   for (const [id, owned] of Object.entries(progress.heroes)) {
     getDefinition(content.heroes, id);
     if (!validId(id) || !owned || !level(owned.level)) throw new Error('Invalid owned hero');
+    heroMaxHp(content, progress, id);
   }
   for (const [id, item] of Object.entries(progress.items)) {
     if (!validId(id) || !item || !level(item.level)) throw new Error('Invalid owned item');
@@ -62,6 +63,13 @@ function validateProgress(content: Content, progress: ProgressView): void {
   for (const [heroId, instanceId] of Object.entries(progress.equipment)) {
     const hero = getDefinition(content.heroes, heroId), item = progress.items[instanceId];
     if (!progress.heroes[heroId] || !item || equipped.has(instanceId) || !hero.weaponKinds.includes(getDefinition(content.weapons, item.definitionId).kind)) throw new Error('Invalid or duplicate equipment ownership');
+    const weapon = getDefinition(content.weapons, item.definitionId), scale = ownedDamageScale(content, progress, heroId);
+    const attackDamage = Math.round(weapon.damage * scale * (hero.passive.kind === 'power' ? 1 + hero.passive.amount : 1));
+    if (!Number.isFinite(scale) || !Number.isSafeInteger(attackDamage) || attackDamage < 0) throw new Error('Derived attack damage exceeds safe arithmetic');
+    for (const skill of [hero.skills.ability1, hero.skills.ability2, hero.skills.ultimate]) {
+      const skillDamage = Math.round(skill.damage * scale);
+      if (!Number.isSafeInteger(skillDamage) || skillDamage < 0) throw new Error('Derived skill damage exceeds safe arithmetic');
+    }
     equipped.add(instanceId);
   }
   for (const id of progress.squad) if (!progress.heroes[id] || !progress.equipment[id]) throw new Error('Squad must own compatible equipment');
@@ -71,7 +79,13 @@ function validateProgress(content: Content, progress: ProgressView): void {
   if (!canStand(progress.point, 18, getWorldZone(content, progress.regionId, progress.restoredIds).walls, region.zone.bounds)) throw new Error('Invalid checkpoint position');
 }
 function heroMaxHp(content: Content, progress: ProgressView, id: string): number {
-  return Math.round(getDefinition(content.heroes, id).maxHp * (1 + 0.08 * (progress.heroes[id]!.level - 1)));
+  const hp = Math.round(getDefinition(content.heroes, id).maxHp * (1 + 0.08 * (progress.heroes[id]!.level - 1)));
+  if (!Number.isSafeInteger(hp) || hp < 1) throw new Error('Derived hero HP must be a positive safe integer');
+  return hp;
+}
+function ownedDamageScale(content: Content, progress: ProgressView, heroId: string): number {
+  const hero = getDefinition(content.heroes, heroId), item = progress.items[progress.equipment[heroId]!]!;
+  return hero.damageScale * (1 + 0.08 * (progress.heroes[heroId]!.level - 1)) * (1 + 0.12 * (item.level - 1));
 }
 export function createState(content: Content, progress: ProgressView): GameState {
   validateContent(content); validateProgress(content, progress);
@@ -312,8 +326,7 @@ function targetFor(s: GameState, range: number): Enemy | null {
   return valid.find(e => e.id === s.targetId) ?? valid.sort((a, b) => distance(s.player, a) - distance(s.player, b))[0] ?? null;
 }
 function damageScale(s: GameState): number {
-  const hero = getActiveHero(s), item = s.progress.items[s.progress.equipment[s.activeHeroId]!]!;
-  return hero.damageScale * (1 + 0.08 * (s.progress.heroes[s.activeHeroId]!.level - 1)) * (1 + 0.12 * (item.level - 1));
+  return ownedDamageScale(s.content, s.progress, s.activeHeroId);
 }
 function beginAbility(s: GameState, which: 'ability1' | 'ability2' | 'ultimate', explicitAim?: Vec2): void {
   const combat = s.heroCombat[s.activeHeroId]!, hero = getActiveHero(s), skill = hero.skills[which], weapon = getWeapon(s);

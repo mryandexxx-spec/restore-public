@@ -53,6 +53,10 @@ test('data validation rejects duplicate IDs, broken references and unsupported d
   assert.throws(() => validateContent(gate), /gate restoration/);
   const nonfinite = structuredClone(DEFAULT_CONTENT); nonfinite.enemies[0].telegraphSeconds = Infinity;
   assert.throws(() => validateContent(nonfinite), /Invalid enemy/);
+  const fractionalHeroHp = structuredClone(DEFAULT_CONTENT); fractionalHeroHp.heroes[0].maxHp = 0.1;
+  assert.throws(() => validateContent(fractionalHeroHp), /Invalid hero/);
+  const fractionalEnemyHp = structuredClone(DEFAULT_CONTENT); fractionalEnemyHp.enemies[0].maxHp = 0.1;
+  assert.throws(() => validateContent(fractionalEnemyHp), /Invalid enemy/);
   const pairing = structuredClone(DEFAULT_CONTENT); pairing.encounters[1].rewardId = pairing.encounters[0].rewardId;
   assert.throws(() => validateContent(pairing), /entitlement pair/);
   const starters = structuredClone(DEFAULT_CONTENT); starters.starter.equipment.ranger = 'blade';
@@ -323,4 +327,21 @@ test('invalid equipment projection cannot create a playable state or silently gr
   assert.throws(() => createState(DEFAULT_CONTENT, incompatible), /equipment ownership/);
   const missing = progressFor(); delete missing.items[missing.equipment.vanguard];
   assert.throws(() => createState(DEFAULT_CONTENT, missing), /equipment ownership/);
+});
+
+test('derived combat arithmetic rejects unsafe HP or damage while retaining healing-only skills', () => {
+  const hpOverflow = progressFor(); hpOverflow.heroes.vanguard.level = Number.MAX_SAFE_INTEGER;
+  assert.throws(() => createState(DEFAULT_CONTENT, hpOverflow), /Derived hero HP/);
+  const itemOverflow = progressFor(); itemOverflow.items[itemOverflow.equipment.vanguard].level = Number.MAX_SAFE_INTEGER;
+  assert.throws(() => createState(DEFAULT_CONTENT, itemOverflow), /Derived attack damage/);
+  const scaleOverflow = structuredClone(DEFAULT_CONTENT); scaleOverflow.heroes[0].damageScale = Number.MAX_VALUE;
+  assert.throws(() => createState(scaleOverflow, progressFor(scaleOverflow)), /Derived attack damage/);
+  const passiveOverflow = structuredClone(DEFAULT_CONTENT);
+  passiveOverflow.heroes[0].passive = { name: 'Overflow probe', kind: 'power', amount: 0.5 };
+  passiveOverflow.weapons[0].damage = Number.MAX_SAFE_INTEGER * 0.75;
+  assert.throws(() => createState(passiveOverflow, progressFor(passiveOverflow)), /Derived attack damage/);
+  const skillOverflow = structuredClone(DEFAULT_CONTENT); skillOverflow.heroes[0].skills.ability1.damage = Number.MAX_SAFE_INTEGER; skillOverflow.heroes[0].damageScale = 2;
+  assert.throws(() => createState(skillOverflow, progressFor(skillOverflow)), /Derived skill damage/);
+  const healer = structuredClone(DEFAULT_CONTENT); healer.heroes[0].skills.ability1.damage = 0; healer.heroes[0].skills.ability1.heal = 1;
+  assert.doesNotThrow(() => createState(healer, progressFor(healer)));
 });

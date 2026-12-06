@@ -150,7 +150,7 @@ export function validateContent(c: Content): void {
   }
   for (const hero of c.heroes) {
     getDefinition(c.epics, hero.epicId);
-    if (![hero.maxHp, hero.speed, hero.damageScale].every(positive) || !Array.isArray(hero.weaponKinds) || !hero.weaponKinds.length || hero.weaponKinds.some(k => k !== 'blade' && k !== 'staff') || new Set(hero.weaponKinds).size !== hero.weaponKinds.length) throw new Error('Invalid hero');
+    if (![hero.maxHp, hero.speed, hero.damageScale].every(positive) || hero.maxHp < 1 || !Array.isArray(hero.weaponKinds) || !hero.weaponKinds.length || hero.weaponKinds.some(k => k !== 'blade' && k !== 'staff') || new Set(hero.weaponKinds).size !== hero.weaponKinds.length) throw new Error('Invalid hero');
     if (!hero.passive || !['guard', 'haste', 'power'].includes(hero.passive.kind) || !finite(hero.passive.amount) || hero.passive.amount < 0 || hero.passive.amount >= 1) throw new Error('Invalid passive');
     for (const ability of [hero.skills?.ability1, hero.skills?.ability2, hero.skills?.ultimate]) {
       if (!ability || ![ability.damage, ability.heal].every(natural) || !positive(ability.range) || !finite(ability.cooldown) || ability.cooldown < 0 || ability.damage + ability.heal <= 0) throw new Error('Invalid hero skill');
@@ -161,7 +161,7 @@ export function validateContent(c: Content): void {
     if (!['blade', 'staff'].includes(weapon.kind) || ![weapon.damage, weapon.range, weapon.cooldown, weapon.windup].every(positive) || weapon.windup > weapon.cooldown) throw new Error('Invalid weapon');
   }
   for (const enemy of c.enemies) {
-    if (!['boss', 'mob'].includes(enemy.kind) || ![enemy.maxHp, enemy.damage, enemy.speed, enemy.radius, enemy.attackRange, enemy.telegraphSeconds, enemy.telegraphRadius, enemy.cooldown].every(positive)) throw new Error('Invalid enemy');
+    if (!['boss', 'mob'].includes(enemy.kind) || ![enemy.maxHp, enemy.damage, enemy.speed, enemy.radius, enemy.attackRange, enemy.telegraphSeconds, enemy.telegraphRadius, enemy.cooldown].every(positive) || enemy.maxHp < 1) throw new Error('Invalid enemy');
   }
   for (const arena of c.arenas) zone(arena.zone);
   for (const restoration of c.restorations) {

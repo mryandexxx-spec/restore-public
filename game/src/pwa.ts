@@ -42,7 +42,9 @@ export interface PlatformHandle {
 /** Native waiting only. No skipWaiting, claim, replacement of caches or save deletion. */
 export async function preparePlatform(onWaiting: () => void, onControllerChange: () => void): Promise<PlatformHandle> {
   if (!('serviceWorker' in navigator) || !isSecureContext) throw new PlatformError('unavailable', 'Откройте игру в Safari по защищённой ссылке.');
-  const registration = await bounded(navigator.serviceWorker.register(base + 'sw.js', { scope: base, updateViaCache: 'none' }), 20000, 'Не удалось подготовить игру. Проверьте соединение и откройте её снова.');
+  const expectedScope = new URL(base, location.href).href;
+  const existing = await bounded(navigator.serviceWorker.getRegistration(expectedScope), 5000, 'Не удалось найти оболочку игры.');
+  const registration = existing?.scope === expectedScope ? existing : await bounded(navigator.serviceWorker.register(base + 'sw.js', { scope: base, updateViaCache: 'none' }), 20000, 'Не удалось подготовить игру. Проверьте соединение и откройте её снова.');
   await bounded(navigator.serviceWorker.ready, 20000, 'Первая загрузка ещё не завершена. Откройте игру при доступном интернете.');
   if (!navigator.serviceWorker.controller) {
     const active = registration.active;
@@ -66,7 +68,7 @@ export async function preparePlatform(onWaiting: () => void, onControllerChange:
   navigator.serviceWorker.addEventListener('controllerchange', onControllerChange);
   observe();
   // An offline check failure is expected; the installed controlled shell remains usable.
-  void registration.update().catch(() => {});
+  if (navigator.onLine) void registration.update().catch(() => {});
   return { registration, proof, destroy() {
     registration.removeEventListener('updatefound', observe);
     navigator.serviceWorker.removeEventListener('controllerchange', onControllerChange);

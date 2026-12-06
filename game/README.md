@@ -1,0 +1,55 @@
+# RESTORE — game foundation
+
+[Open the game](https://mryandexxx-spec.github.io/restore-public/game/)
+
+A small playable foundation: explore the valley, scout an encounter, choose whether to enter a separate arena, fight with an equipped squad, permanently restore a useful place, and improve an owned weapon. This is early gameplay and placeholder art, not a finished content release or final balance.
+
+## Play
+
+- The left stick moves the active hero. Movement, scouting and restored services do not consume a resource in this demonstrator.
+- Approach an encounter and select **Разведать**. The card shows the enemy, warning, objective and first-clear reward; **Уйти** returns to exploration.
+- Select heroes and compatible individual weapon instances before entering. The standard squad contains three heroes, with one active at a time.
+- Autoattacks happen when a valid target is in range. Two skills, the ultimate, dodge and hero changes are manual. Tap an enemy to give it priority; drag the first skill or ultimate button to aim, or drag far away to cancel.
+- The bridge removes a real collision barrier. The workshop unlocks equipment improvement using earned supplies. Replaying a first-clear encounter does not repeat its reward or undo restoration.
+- Keyboard: WASD/arrows move, E scouts, 1/2/3 activate abilities, Space dodges. All main actions also have visible controls.
+
+Open the game online once to prepare its offline shell. Progress is local to this browser/device. A reload during an unfinished battle returns to its saved entry point without inventing combat rewards. If a new version is waiting, finish the current action, close the game's tabs/windows and reopen; the application does not force an update over a running session.
+
+The settings panel includes a clearly labelled **test purchase**. It grants a small demo resource amount and never takes money. This demo entry is rejected when built as a commercial application, and storage independently disables mock grants unless explicitly opened in demo mode.
+
+## Implementation boundaries
+
+| Area | Owner |
+|---|---|
+| Content IDs, definitions, explicit starter grants and references | `src/content.ts` |
+| World/scouting/combat/result rules and temporary battle state | `src/core.ts` |
+| Collection, unique item ownership, first-clear entitlements, reservations and improvement | `src/progression.ts` |
+| Atomic state/receipt transaction, revisions, migrations and build fencing | `src/persistence.ts` |
+| Command coordination, commit acknowledgement and interruption recovery | `src/main.ts` |
+| Separate world/arena scenes, manual Arcade movement and original placeholder atlas | `src/renderer.ts`, `src/assets.ts` |
+| Shared touch/keyboard path, one fixed 60 Hz simulation, optional 30 Hz rendering | `src/input.ts`, `src/clock.ts` |
+| Bounded offline shell, worker identity and natural waiting activation | `src/pwa.ts`, `pwa.config.mjs` |
+| Demo adapter and future commercial boundary | `src/commerce.ts`, `src/mock-commerce.ts` |
+
+Adding definitions for an existing behavior does not require adding fixed hero, region, weapon or encounter slots to the rules. Catalog definitions are separate from starter ownership; compatible additions preserve an existing profile. New behaviors and future save schemas require their own implementation and checks. The current two encounters, three starter heroes and two weapon families are fixture content, not catalog limits.
+
+The core cannot grant durable rewards. A battle has a persisted session before entry; state, reward, restored function and receipt commit together on completion. The visible result acknowledges that transaction. Duplicate operations return the current committed save, while conflicting revisions require reconciliation. Malformed or future saves are never silently replaced.
+
+## Build and verification
+
+Use the exact toolchain in `package.json` and the lockfile. No new runtime libraries are required beyond the isolated qualified dependency resolution.
+
+```sh
+npm ci --ignore-scripts --no-audit --no-fund
+npm run typecheck
+npm test
+npm run build
+npm exec -- playwright install --with-deps --only-shell webkit chromium
+npm run preview
+```
+
+With preview running, `npm run smoke` exercises the mobile browser journey. `npm run smoke:pwa` starts its own bounded static server and verifies real service workers, fresh offline launch and update preservation. Synthetic next-release identities are permitted only in the public CI context. Build scripts bind output to the actual Git checkout and verify Node/npm and dependency versions.
+
+[Build/CI and publication contract](docs/build.md) · [Persistence contract](docs/persistence.md) · [PWA contract](docs/pwa.md) · [Original actor lineage](public/actors/README.md)
+
+Targeted CI execution, exact publication identity and physical-device acceptance are separate facts. Browser automation does not measure sustained iPhone frame rate, heat, battery use, OS process termination or storage eviction. Advanced content, reactions, adaptive enemy tactics, full summon/economy/expedition systems, cloud accounts, native wrappers and real payment SDKs remain outside this foundation.

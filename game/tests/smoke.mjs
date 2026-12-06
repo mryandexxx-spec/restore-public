@@ -1,0 +1,386 @@
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { webkit } from 'playwright';
+
+const packageRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+const evidenceRoot = join(packageRoot, 'evidence');
+mkdirSync(evidenceRoot, { recursive: true });
+const baseURL = new URL(process.env.GAME_BASE_URL || 'http://127.0.0.1:4173/restore-public/game/');
+assert.equal(baseURL.pathname, '/restore-public/game/');
+const expectedBuild = JSON.parse(readFileSync(join(packageRoot, 'public/build-info.json'), 'utf8'));
+const git = (...args) => execFileSync('git', args, { cwd: packageRoot, encoding: 'utf8' }).trim();
+assert.equal(expectedBuild.sourceSha, git('rev-parse', 'HEAD'));
+assert.equal(expectedBuild.sourceTree, git('rev-parse', 'HEAD^{tree}'));
+if (process.env.GAME_SOURCE_SHA) assert.equal(expectedBuild.sourceSha, process.env.GAME_SOURCE_SHA);
+if (process.env.GAME_BASE_SHA) assert.equal(expectedBuild.baseSha, process.env.GAME_BASE_SHA);
+
+const startedAt = Date.now(), deadline = startedAt + 240000;
+const evidence = {
+  schema: 1, kind: 'real-game-WebKit-mobile-journey', status: 'running', source: expectedBuild,
+  baseURL: baseURL.href, browser: null,
+  context: { viewport: { width: 956, height: 440 }, deviceScaleFactor: 1, isMobile: true, hasTouch: true, LIBGL_ALWAYS_SOFTWARE: '1' },
+  limits: {
+    browserBudgetMs: 240000,
+    scope: 'One connected game journey, a real replay, interrupted encounter recovery, and two viewport layouts.',
+    input: 'Movement uses native Playwright mouse input on the visible joystick; battle actions use keyboard and visible buttons. Aim cancellation dispatches explicitly labelled synthetic touch PointerEvents to the real controls.',
+    stateAccess: 'Only read-only restoreGame.snapshot and DOM/platform inspection. No state seeding, direct core commands, artificial victory, or save modification.',
+    physical: 'Not a physical iPhone, multitouch, process-kill, eviction, sustained FPS, heat, battery, or product acceptance test.',
+    offlineAndUpdates: 'Real service-worker control is required here; separate platform smoke owns offline launch and waiting-update behavior.'
+  },
+  checks: [], observations: {}, screenshots: [], navigations: [],
+  network: { requests: [], remoteRequests: [], badResponses: [], failedRequests: [], expectedNavigationAborts: [] },
+  consoleErrors: [], pageErrors: [], unexpectedNavigations: []
+};
+let browser, context, page, lastSnapshot = null, currentStage = 'initialization';
+let navigationUntil = 0, heldMouse = false, closing = false;
+const delay = ms => new Promise(resolveDelay => setTimeout(resolveDelay, ms));
+const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+const point = p => ({ x: p.x, y: p.y });
+function budget() { assert.ok(Date.now() < deadline, 'Smoke exceeded 240-second browser budget at ' + currentStage); }
+function assertClean() {
+  assert.deepEqual(evidence.consoleErrors, [], 'Unexpected browser console error');
+  assert.deepEqual(evidence.pageErrors, [], 'Unexpected browser runtime error');
+  assert.deepEqual(evidence.unexpectedNavigations, [], 'Unexpected navigation');
+  assert.deepEqual(evidence.network.remoteRequests, [], 'Unexpected remote dependency');
+  assert.deepEqual(evidence.network.badResponses, [], 'HTTP resource error');
+  assert.deepEqual(evidence.network.failedRequests, [], 'Unexpected failed request');
+}
+async function snapshot() {
+  budget(); assertClean();
+  let value;
+  try { value = await page.evaluate(() => window.restoreGame?.snapshot() ?? null); }
+  catch (error) {
+    if (Date.now() <= navigationUntil && /execution context|context was destroyed|navigation|target closed/i.test(String(error))) return null;
+    throw error;
+  }
+  if (!value) { assert.ok(Date.now() <= navigationUntil, 'Read-only game diagnostics disappeared outside navigation'); return null; }
+  lastSnapshot = value;
+  assert.equal(value.error, null, 'Application reported an error: ' + JSON.stringify(value.error));
+  if (value.renderer) assert.equal(value.renderer.contextLost, false, 'WebGL context was lost');
+  return value;
+}
+async function waitState(description, predicate, timeout = 7000) {
+  const end = Math.min(deadline, Date.now() + timeout);
+  do {
+    const value = await snapshot();
+    if (value && predicate(value)) return value;
+    await delay(65);
+  } while (Date.now() < end);
+  throw new Error('Timed out waiting for ' + description + '; phase=' + lastSnapshot?.phase + ', player=' + JSON.stringify(lastSnapshot?.player) + ', saving=' + lastSnapshot?.saving);
+}
+async function observe(ms, predicate) {
+  const end = Date.now() + ms;
+  do { const value = await snapshot(); assert.ok(value); predicate(value); await delay(70); } while (Date.now() < end);
+}
+async function stage(name, action) {
+  budget(); currentStage = name; const before = Date.now();
+  await action(); assertClean();
+  evidence.checks.push({ name, outcome: 'passed', elapsedMs: Date.now() - before });
+  console.log('PASS ' + name);
+}
+async function click(selector) { budget(); await page.locator(selector).click({ timeout: 6000 }); }
+function samePoint(actual, expected, tolerance = 0.1) {
+  assert.ok(distance(actual, expected) <= tolerance, 'Return point changed: ' + JSON.stringify({ actual: point(actual), expected, tolerance }));
+}
+async function worldReady(timeout = 7000) {
+  return waitState('ready world and live Arcade body', value => value.ready && value.phase === 'world' && !value.saving && !value.paused && value.renderer?.activeScene === 'game-world' && value.renderer.canvasCount === 1 && value.renderer.dynamicBodies === 1, timeout);
+}
+async function arenaReady() {
+  const value = await waitState('arena with active saved session and real Arcade actors', value => value.ready && value.phase === 'arena' && !value.saving && !value.paused && value.progress.session && value.renderer?.activeScene === 'game-arena' && value.renderer.dynamicBodies === value.enemies.length + 1);
+  await page.locator('#retreat').waitFor({ state: 'visible', timeout: 5000 });
+  return value;
+}
+async function screenshot(name) {
+  const file = 'game-' + name + '.png';
+  await page.screenshot({ path: join(evidenceRoot, file), fullPage: false, timeout: 5000 }); evidence.screenshots.push(file);
+}
+async function visibleBounds(selectors) {
+  const result = await page.evaluate(list => {
+    const viewport = { width: innerWidth, height: innerHeight };
+    return { viewport, controls: list.map(selector => {
+      const el = document.querySelector(selector); if (!el) return { selector, missing: true };
+      const box = el.getBoundingClientRect(), style = getComputedStyle(el);
+      return { selector, visible: box.width > 0 && box.height > 0 && style.display !== 'none' && style.visibility !== 'hidden', x: box.x, y: box.y, width: box.width, height: box.height };
+    }) };
+  }, selectors);
+  for (const control of result.controls) {
+    assert.equal(control.visible, true, 'Control is not visible: ' + control.selector);
+    assert.ok(control.x >= -1 && control.y >= -1 && control.x + control.width <= result.viewport.width + 1 && control.y + control.height <= result.viewport.height + 1, 'Control extends outside viewport: ' + JSON.stringify(control));
+  }
+  return result;
+}
+async function beginStick(dx, dy) {
+  assert.equal(heldMouse, false, 'Previous joystick hold was not released');
+  const box = await page.locator('#joystick').boundingBox(); assert.ok(box && box.width > 0);
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2); await page.mouse.down(); heldMouse = true;
+  await steer(box, dx, dy); return box;
+}
+async function steer(box, dx, dy, strength = 1) {
+  const sx = 0.72 * (dx - dy), sy = 0.36 * (dx + dy), length = Math.hypot(sx, sy);
+  await page.mouse.move(box.x + box.width / 2 + (length ? sx / length * box.width * 0.4 * strength : 0), box.y + box.height / 2 + (length ? sy / length * box.width * 0.4 * strength : 0));
+}
+async function endStick() { if (heldMouse) { await page.mouse.up(); heldMouse = false; } }
+async function goTo(target, tolerance = 7, timeout = 10000) {
+  const end = Math.min(deadline, Date.now() + timeout); let value = await snapshot(); assert.ok(value);
+  if (distance(value.player, target) <= tolerance) return value;
+  const box = await beginStick(target.x - value.player.x, target.y - value.player.y);
+  try {
+    do {
+      value = await snapshot(); assert.ok(value);
+      assert.equal(value.phase, 'world', 'World navigation entered combat without consent');
+      assert.equal(value.paused, false, 'World movement was interrupted');
+      const remaining = distance(value.player, target);
+      if (remaining <= tolerance) return value;
+      assert.equal(value.controls.pointerActive, true, 'A background operation lost the held joystick');
+      await steer(box, target.x - value.player.x, target.y - value.player.y, Math.min(1, remaining / 28));
+      await delay(65);
+    } while (Date.now() < end);
+    throw new Error('Real joystick did not reach ' + JSON.stringify(target));
+  } finally { await endStick(); }
+}
+async function scoutEncounter(encounterId) {
+  await waitState('available world encounter ' + encounterId, value => value.phase === 'world' && !value.saving && !value.paused && value.view.canScout && value.view.encounter?.id === encounterId);
+  await click('#explore');
+  return waitState('voluntary scout ' + encounterId, value => value.phase === 'scout' && value.view.encounter?.id === encounterId && !value.saving);
+}
+async function enterEncounter(encounterId) {
+  const before = await snapshot(); assert.equal(before.phase, 'scout'); const entry = point(before.player);
+  await click('#enter'); const arena = await arenaReady();
+  assert.equal(arena.progress.session.encounterId, encounterId); samePoint(arena.progress.session.checkpoint.point, entry);
+  return entry;
+}
+async function returnFromResult(entry) {
+  await waitState('committed result with enabled return', value => value.phase === 'result' && value.result?.committed && !value.saving && value.view.canReturn);
+  await click('#return'); const returned = await worldReady(); samePoint(returned.player, entry); return returned;
+}
+async function fight(encounterId, timeout = 35000) {
+  const end = Math.min(deadline, Date.now() + timeout); let value; let actions = 0, sawHit = false, sawAutoAttack = false;
+  let previousEnemyHp = null, observedPhysicsStart = null;
+  do {
+    value = await snapshot(); assert.ok(value);
+    if (value.phase === 'result') break;
+    assert.equal(value.phase, 'arena'); assert.equal(value.paused, false, 'Played fight was paused');
+    observedPhysicsStart ??= value.renderer.physicsSteps;
+    const hp = value.enemies.reduce((total, enemy) => total + enemy.hp, 0);
+    if (previousEnemyHp !== null && hp < previousEnemyHp) sawHit = true;
+    previousEnemyHp = hp;
+    if (value.view.cooldowns.auto > 0) sawAutoAttack = true;
+    for (const [flag, key] of [['canAbility1', '1'], ['canAbility2', '2'], ['canUltimate', '3']]) {
+      if (value.view[flag]) { await page.keyboard.press(key); actions++; }
+    }
+    await delay(130);
+  } while (Date.now() < end);
+  value = await snapshot(); assert.ok(value);
+  if (value.phase !== 'result') throw new Error('Played encounter did not finish within ' + timeout + ' ms');
+  value = await waitState('played victory persisted', current => current.phase === 'result' && current.result?.committed && !current.saving, 6000);
+  assert.equal(value.result.kind, 'victory', 'Actual controls did not win the encounter');
+  assert.equal(value.result.encounterId, encounterId); assert.equal(value.progress.session, null);
+  assert.ok(actions > 0, 'No real action input was issued'); assert.ok(sawHit, 'No actual enemy health reduction was observed');
+  assert.ok(sawAutoAttack, 'No automatic attack cooldown advanced');
+  assert.ok(value.renderer.physicsSteps > observedPhysicsStart, 'Arcade did not advance during the played fight');
+  return { value, actions, observedHealthReduction: sawHit, observedAutoAttack: sawAutoAttack };
+}
+async function syntheticTouch(selector, type, pointerId, at) {
+  // This checks the production event handler, not physical touchscreen fidelity.
+  await page.locator(selector).dispatchEvent(type, { pointerId, pointerType: 'touch', isPrimary: true, button: 0, buttons: type === 'pointerdown' || type === 'pointermove' ? 1 : 0, clientX: at.x, clientY: at.y, bubbles: true, cancelable: true });
+}
+async function reloadWorld() {
+  await endStick(); navigationUntil = Date.now() + 25000;
+  await page.reload({ waitUntil: 'domcontentloaded', timeout: 20000 });
+  const value = await worldReady(23000); navigationUntil = 0; return value;
+}
+
+async function run() {
+  browser = await webkit.launch({ headless: true, timeout: 30000, env: { ...process.env, LIBGL_ALWAYS_SOFTWARE: '1' } });
+  evidence.browser = { engine: 'webkit', version: browser.version(), playwright: expectedBuild.versions.playwright };
+  context = await browser.newContext({ viewport: evidence.context.viewport, deviceScaleFactor: 1, isMobile: true, hasTouch: true, locale: 'ru-RU', colorScheme: 'dark', reducedMotion: 'reduce' });
+  page = await context.newPage(); page.setDefaultTimeout(6000);
+  page.on('console', message => { if (!closing && message.type() === 'error' && evidence.consoleErrors.length < 32) evidence.consoleErrors.push(message.text()); });
+  page.on('pageerror', error => { if (!closing && evidence.pageErrors.length < 32) evidence.pageErrors.push(error.message); });
+  page.on('crash', () => { if (!closing) evidence.pageErrors.push('WebKit page crashed'); });
+  page.on('framenavigated', frame => {
+    if (frame !== page.mainFrame() || closing) return;
+    const url = frame.url(); if (url === 'about:blank') return;
+    const expected = Date.now() <= navigationUntil && url === baseURL.href;
+    evidence.navigations.push({ url, expected }); if (!expected) evidence.unexpectedNavigations.push(url);
+  });
+  page.on('request', request => { if (!closing && evidence.network.requests.length < 150) evidence.network.requests.push({ method: request.method(), type: request.resourceType(), url: request.url() }); });
+  page.on('response', response => { if (!closing && response.status() >= 400 && evidence.network.badResponses.length < 32) evidence.network.badResponses.push({ status: response.status(), url: response.url() }); });
+  page.on('requestfailed', request => {
+    if (closing) return;
+    const failure = { url: request.url(), error: request.failure()?.errorText || 'unknown' };
+    if (Date.now() <= navigationUntil && request.isNavigationRequest() && request.url() === baseURL.href && /abort|cancel/i.test(failure.error)) evidence.network.expectedNavigationAborts.push(failure);
+    else if (evidence.network.failedRequests.length < 32) evidence.network.failedRequests.push(failure);
+  });
+  await context.route('**/*', async route => {
+    const url = new URL(route.request().url());
+    if ((url.protocol === 'http:' || url.protocol === 'https:') && url.origin !== baseURL.origin) {
+      evidence.network.remoteRequests.push(url.href); await route.abort('blockedbyclient'); return;
+    }
+    await route.continue();
+  });
+
+  await stage('controlled boot, exact build, live Arcade, and landscape controls', async () => {
+    navigationUntil = Date.now() + 35000;
+    await page.goto(baseURL.href, { waitUntil: 'domcontentloaded', timeout: 25000 });
+    const value = await worldReady(30000); navigationUntil = 0;
+    assert.deepEqual(value.buildInfo, expectedBuild); assert.equal(value.buildId, expectedBuild.pwaBuildId);
+    assert.equal(value.renderer.actorViews, 1); assert.equal(value.renderer.staticBodies, 3); assert.ok(value.renderer.physicsSteps > 0); assert.ok(value.renderer.renderFrames > 0);
+    assert.deepEqual(value.progress.rewardedIds, []); assert.deepEqual(value.progress.restoredIds, []); assert.equal(value.progress.balances.supplies, 0);
+    const platform = await page.evaluate(async () => ({ controller: navigator.serviceWorker.controller?.scriptURL ?? null, scopes: (await navigator.serviceWorker.getRegistrations()).map(registration => registration.scope) }));
+    assert.equal(platform.controller, new URL('sw.js', baseURL).href); assert.deepEqual(platform.scopes, [baseURL.href]);
+    evidence.observations.boot = { platform, renderer: value.renderer, layout: await visibleBounds(['#joystick', '#collection-open', '#hero-vanguard', '#hero-ranger', '#hero-warden', '#settings-open']) };
+    await screenshot('world');
+  });
+
+  await stage('owned equipment, real closed bridge collision, voluntary scout and decline', async () => {
+    await click('#collection-open');
+    await page.locator('#equipment-vanguard').selectOption('spare-staff');
+    const equipped = await waitState('owned staff committed', value => !value.saving && value.progress.equipment.vanguard === 'spare-staff' && value.player.weaponId === 'staff');
+    assert.equal(equipped.progress.equipment.ranger, 'starter-ranger');
+    await click('#collection-close'); await worldReady();
+    await goTo({ x: 490, y: 380 });
+    await beginStick(1, 0);
+    let blocked;
+    try {
+      blocked = await waitState('closed bridge contact', value => value.phase === 'world' && value.player.x >= 499, 5000);
+      await observe(550, value => { assert.equal(value.phase, 'world'); assert.ok(value.player.x <= 503, 'Closed bridge was traversable'); assert.ok(Math.abs(value.player.y - 380) < 10); });
+    } finally { await endStick(); }
+    await goTo({ x: 490, y: 380 });
+    const before = await snapshot(); await scoutEncounter('crossing');
+    assert.equal(await page.locator('#scout-title').textContent(), 'Забытая переправа');
+    assert.match(await page.locator('#scout-enemies').textContent(), /Теневой страж/);
+    await click('#decline'); const after = await worldReady();
+    samePoint(after.player, before.player); assert.equal(after.progress.session, null); assert.deepEqual(after.progress.rewardedIds, []); assert.equal(after.progress.balances.supplies, 0);
+    evidence.observations.worldBeforeRestore = { blockedAt: point(blocked.player), staticBodies: blocked.renderer.staticBodies, declinedWithoutReward: true, itemId: after.progress.equipment.vanguard };
+  });
+
+  let crossingEntry, workshopEntry;
+  await stage('voluntary entry, cancelled directional aim, per-hero skills and shared dodge input', async () => {
+    await scoutEncounter('crossing'); crossingEntry = await enterEncounter('crossing');
+    const before = await snapshot(), box = await page.locator('#ability1').boundingBox(); assert.ok(box);
+    const origin = { x: box.x + box.width / 2, y: box.y + box.height / 2 }, moved = { x: origin.x - 42, y: origin.y - 20 };
+    await syntheticTouch('#ability1', 'pointerdown', 71, origin); await syntheticTouch('#ability1', 'pointermove', 71, moved);
+    await waitState('direction preview from production touch handler', value => value.view.aim?.skill === 'ability1' && value.controls.aiming);
+    await syntheticTouch('#ability1', 'pointercancel', 71, moved);
+    const cancelled = await waitState('cancel cleared preview without cooldown', value => !value.view.aim && !value.controls.aiming);
+    assert.equal(cancelled.heroCombat.vanguard.cooldowns.ability1, 0); assert.ok(cancelled.heroCombat.vanguard.ultimate >= before.heroCombat.vanguard.ultimate);
+    await page.keyboard.press('1');
+    const skilled = await waitState('real first skill consumed cooldown', value => value.heroCombat.vanguard.cooldowns.ability1 > 0);
+    await click('#hero-ranger'); const reserve = await waitState('reserve hero selected', value => value.player.heroId === 'ranger');
+    const hp = reserve.heroHp.vanguard;
+    assert.equal(reserve.heroCombat.ranger.cooldowns.ability1, 0); assert.ok(hp > 0 && hp <= skilled.heroHp.vanguard, 'Swap healed the previous hero');
+    await waitState('ordinary swap ready', value => value.view.cooldowns.swap === 0); await click('#hero-vanguard');
+    const restoredHero = await waitState('original hero selected', value => value.player.heroId === 'vanguard');
+    assert.ok(restoredHero.player.hp > 0 && restoredHero.player.hp <= hp, 'Returning hero received health from the swap');
+    const expectedCooldown = Math.max(0, skilled.heroCombat.vanguard.cooldowns.ability1 - (restoredHero.clock.steps - skilled.clock.steps) / 60);
+    assert.ok(Math.abs(restoredHero.heroCombat.vanguard.cooldowns.ability1 - expectedCooldown) < 0.06, 'Swap changed the hero skill cooldown independently of simulation time');
+    const dodgeBefore = restoredHero.view.dodgeCharges; await page.keyboard.press('Space');
+    const dodged = await waitState('shared dodge charge consumed by actual input', value => value.view.dodgeCharges < dodgeBefore);
+    evidence.observations.controls = { cancelledAimCooldown: cancelled.heroCombat.vanguard.cooldowns.ability1, retainedHeroHp: hp, dodgeBefore, dodgeAfter: dodged.view.dodgeCharges, syntheticPointerCancel: true };
+    await screenshot('arena');
+  });
+
+  await stage('played first victory commits reward and restoration then returns exactly', async () => {
+    const played = await fight('crossing');
+    assert.equal(played.value.result.firstClear, true); assert.equal(played.value.progress.balances.supplies, 8);
+    assert.deepEqual(played.value.progress.restoredIds, ['old-bridge']); assert.deepEqual(played.value.progress.rewardedIds, ['first-crossing']);
+    assert.match(await page.locator('#result-reward').textContent(), /8 припасов/);
+    await screenshot('first-victory');
+    const returned = await returnFromResult(crossingEntry);
+    evidence.observations.firstVictory = { actions: played.actions, result: played.value.result, balance: returned.progress.balances.supplies, returnPoint: point(returned.player) };
+  });
+
+  await stage('restored bridge changes traversal; workshop retreat grants no reward', async () => {
+    const crossed = await goTo({ x: 650, y: 380 });
+    assert.ok(crossed.player.x > 610); assert.ok(Math.abs(crossed.player.y - 380) < 10); assert.equal(crossed.renderer.staticBodies, 2);
+    await goTo({ x: 780, y: 410 }); await scoutEncounter('workshop'); workshopEntry = await enterEncounter('workshop');
+    await click('#retreat');
+    const result = await waitState('retreat committed', value => value.phase === 'result' && value.result?.committed && !value.saving);
+    assert.equal(result.result.kind, 'retreat'); assert.equal(result.progress.balances.supplies, 8); assert.deepEqual(result.progress.rewardedIds, ['first-crossing']);
+    await returnFromResult(workshopEntry);
+    evidence.observations.functionalBridge = { crossedAt: point(crossed.player), staticBodiesAfter: crossed.renderer.staticBodies, workshopEntry, retreatKeptBalance: result.progress.balances.supplies };
+  });
+
+  await stage('second played victory unlocks a real workshop upgrade and resource spend', async () => {
+    await scoutEncounter('workshop'); workshopEntry = await enterEncounter('workshop'); const played = await fight('workshop');
+    assert.equal(played.value.progress.balances.supplies, 20); assert.equal(played.value.result.firstClear, true);
+    assert.deepEqual([...played.value.progress.restoredIds].sort(), ['old-bridge', 'old-forge']);
+    await returnFromResult(workshopEntry); await click('#workshop-open');
+    await click('#upgrade-spare-staff');
+    const improved = await waitState('actual owned staff upgrade committed', value => !value.saving && value.progress.items['spare-staff'].level === 2);
+    assert.equal(improved.progress.balances.supplies, 17); assert.equal(improved.lastCommit.outcome, 'item-upgraded');
+    assert.match(await page.locator('.upgrade-card[data-item="spare-staff"] h3').textContent(), /ур\. 2/);
+    await click('#workshop-close'); await worldReady(); await screenshot('restored-world');
+    evidence.observations.workshop = { actions: played.actions, ownedItem: improved.progress.items['spare-staff'], balanceAfterSpend: improved.progress.balances.supplies, outcome: improved.lastCommit.outcome };
+  });
+
+  await stage('real workshop replay preserves both first-clear entitlements without another grant', async () => {
+    await page.locator('#workshop-open').waitFor({ state: 'visible' }); await page.locator('#explore').waitFor({ state: 'visible' });
+    const before = await snapshot(); await scoutEncounter('workshop'); const entry = await enterEncounter('workshop');
+    const replay = await fight('workshop');
+    assert.equal(replay.value.result.firstClear, false); assert.equal(replay.value.progress.balances.supplies, before.progress.balances.supplies);
+    assert.deepEqual(replay.value.progress.rewardedIds, before.progress.rewardedIds); assert.deepEqual(replay.value.progress.restoredIds, before.progress.restoredIds);
+    assert.equal(replay.value.lastCommit.outcome, 'already-claimed'); await returnFromResult(entry);
+    evidence.observations.replay = { actions: replay.actions, firstClear: replay.value.result.firstClear, balance: replay.value.progress.balances.supplies, outcome: replay.value.lastCommit.outcome };
+  });
+
+  await stage('saved settings, equipment, upgrade and restoration survive a real reload', async () => {
+    await click('#settings-open'); await click('#fps30');
+    await waitState('30 render preference committed', value => !value.saving && value.progress.settings.fps === 30 && value.renderer.fpsLimit === 30);
+    await click('#settings-close'); const before = await worldReady();
+    const loaded = await reloadWorld();
+    assert.deepEqual(loaded.buildInfo, expectedBuild); assert.equal(loaded.renderer.fpsLimit, 30); assert.equal(loaded.progress.settings.fps, 30);
+    assert.deepEqual(loaded.progress.equipment, before.progress.equipment); assert.deepEqual(loaded.progress.items, before.progress.items);
+    assert.deepEqual(loaded.progress.rewardedIds, before.progress.rewardedIds); assert.deepEqual(loaded.progress.restoredIds, before.progress.restoredIds);
+    assert.deepEqual(loaded.progress.balances, before.progress.balances); samePoint(loaded.player, before.progress.checkpoint.point);
+    evidence.observations.reload = { settings: loaded.progress.settings, balance: loaded.progress.balances.supplies, ownedItem: loaded.progress.items['spare-staff'], location: point(loaded.player) };
+  });
+
+  await stage('reload interrupts a battle safely and the next real encounter still works', async () => {
+    const before = await worldReady(); await scoutEncounter('workshop'); const entry = await enterEncounter('workshop');
+    const loaded = await reloadWorld();
+    assert.equal(loaded.progress.session, null); samePoint(loaded.player, entry); assert.deepEqual(loaded.progress.balances, before.progress.balances);
+    assert.deepEqual(loaded.progress.rewardedIds, before.progress.rewardedIds); assert.deepEqual(loaded.progress.restoredIds, before.progress.restoredIds);
+    assert.equal(loaded.lastCommit.outcome, 'encounter-interrupted');
+    await scoutEncounter('workshop'); const nextEntry = await enterEncounter('workshop'); await click('#retreat');
+    await returnFromResult(nextEntry);
+    evidence.observations.interruption = { recoveredPoint: point(loaded.player), outcome: loaded.lastCommit.outcome, balance: loaded.progress.balances.supplies, nextRealEnterRetreatReturnPassed: true };
+  });
+
+  await stage('portrait battle controls and landscape world controls remain inside the viewport', async () => {
+    await page.setViewportSize({ width: 440, height: 956 }); await delay(180); await worldReady();
+    const worldPortrait = await visibleBounds(['#joystick', '#collection-open', '#hero-vanguard', '#hero-ranger', '#hero-warden', '#explore', '#workshop-open', '#settings-open']);
+    await scoutEncounter('workshop'); const entry = await enterEncounter('workshop');
+    const combatPortrait = await visibleBounds(['#joystick', '#hero-vanguard', '#hero-ranger', '#hero-warden', '#ability1', '#ability2', '#ultimate', '#dodge', '#retreat']);
+    await screenshot('portrait'); await click('#retreat'); await returnFromResult(entry);
+    await page.setViewportSize(evidence.context.viewport); await delay(180); await worldReady();
+    const landscape = await visibleBounds(['#joystick', '#collection-open', '#hero-vanguard', '#hero-ranger', '#hero-warden', '#explore', '#workshop-open', '#settings-open']);
+    evidence.observations.layouts = { worldPortrait, combatPortrait, landscape };
+  });
+
+  const final = await worldReady(); assertClean(); assert.equal(evidence.checks.length, 10);
+  assert.equal(final.progress.balances.supplies, 17); assert.equal(final.progress.items['spare-staff'].level, 2);
+  assert.equal(final.renderer.canvasCount, 1); assert.equal(final.renderer.actorViews, 1); assert.equal(final.renderer.dynamicBodies, 1); assert.equal(final.renderer.staticBodies, 2);
+  evidence.final = { phase: final.phase, checkpoint: final.progress.checkpoint, settings: final.progress.settings, restoredIds: final.progress.restoredIds, rewardedIds: final.progress.rewardedIds, items: final.progress.items, balances: final.progress.balances, renderer: final.renderer };
+  evidence.status = 'passed';
+}
+
+let timeout;
+try {
+  await Promise.race([run(), new Promise((_, reject) => { timeout = setTimeout(() => reject(new Error('WebKit journey exceeded 240-second hard deadline')), 240000); })]);
+} catch (error) {
+  evidence.status = 'failed'; evidence.failure = { stage: currentStage, message: error instanceof Error ? error.message : String(error), stack: error instanceof Error ? error.stack : null };
+  evidence.lastSnapshot = lastSnapshot;
+  if (page) try { await page.screenshot({ path: join(evidenceRoot, 'game-failure.png'), fullPage: false, timeout: 3000 }); evidence.screenshots.push('game-failure.png'); } catch { /* Preserve the causal error if the page itself is unavailable. */ }
+  console.error('FAIL ' + currentStage + ': ' + evidence.failure.message); process.exitCode = 1;
+} finally {
+  clearTimeout(timeout); closing = true;
+  try { await endStick(); } catch { /* A crashed browser has no pointer to release. */ }
+  try { await browser?.close(); } catch { /* Evidence remains available if shutdown fails. */ }
+  evidence.elapsedMs = Date.now() - startedAt; evidence.completedAt = new Date().toISOString();
+  writeFileSync(join(evidenceRoot, 'game-webkit-smoke.json'), JSON.stringify(evidence, null, 2) + '\n');
+}
