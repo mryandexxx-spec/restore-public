@@ -1,21 +1,25 @@
 import assert from 'node:assert/strict';
 import { DEFAULT_CONTENT } from '../test-build/content.js';
-import { worldMeadowPlan } from '../test-build/meadow-layout.js';
+import { worldMeadowPlan,arenaMeadowPlan } from '../test-build/meadow-layout.js';
 
 /** Read actual texture ownership across restoration rebuilds, arenas and reopen. */
 export function assertTerrainArt(value) {
   const art=value.renderer.art;
-  if(art.arena) {
-    assert.equal(art.terrain,null,'World surface retained by the arena');
-    assert.equal(art.landscapeSurfaceCount,0,'World GPU surface leaked across scene shutdown');
-    return;
-  }
+  assert.equal(art.landscapeSurfaceCount,art.arena?0:1,'World GPU surface lifetime');
+  assert.equal(art.arenaSurfaceCount,art.arena?1:0,'Arena GPU surface lifetime');
+  assert.equal(art.atmosphereTextureCount,1,'Atmosphere leaked or disappeared across a rebuild');
+  assert.ok(art.atmosphere?.active);assert.equal(art.atmosphere.textureCount,1);
+  assert.equal(art.atmosphere.mode,art.arena?'arena':'world');
+  assert.equal(art.atmosphere.forgeActive,!art.arena&&art.workshop==='restored','Uncommitted forge emits light/smoke');
+  assert.equal(art.atmosphere.time,art.meadow.wind.time,'Atmosphere and vegetation use different clocks');
+  assert.ok(art.softShadowKeys.length>0&&art.softShadowKeys.length<=5,'Unbounded or missing scenery shadow textures');
+  if(art.arena)assert.ok(art.softShadowKeys.every(key=>key.includes('world-pine/')||key.includes('world-rock/')),'World cast texture leaked into arena');
   const terrain=art.terrain;
   assert.ok(terrain?.active,'Actual world terrain image/texture is missing');
-  assert.equal(terrain.textureCount,1);assert.equal(art.landscapeSurfaceCount,1,'Duplicate landscape textures after a world rebuild');
+  assert.equal(terrain.textureCount,1);assert.equal(terrain.texture,art.arena?'arena-landscape-surface':'world-landscape-surface');
   assert.ok(terrain.width>0&&terrain.height>0&&terrain.width<=2048&&terrain.height<=2048,'Unbounded landscape allocation');
   assert.deepEqual([...terrain.materials].sort(),['earth','litter','moss']);
-  const plan=worldMeadowPlan(DEFAULT_CONTENT,value.progress.checkpoint.regionId);
+  const plan=art.arena?arenaMeadowPlan(DEFAULT_CONTENT,value.progress.session.encounterId):worldMeadowPlan(DEFAULT_CONTENT,value.progress.checkpoint.regionId);
   assert.equal(terrain.river.length,plan.water.length);
   terrain.river.forEach((points,index)=>{
     const r=plan.water[index];

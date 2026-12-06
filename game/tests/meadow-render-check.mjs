@@ -37,5 +37,7 @@ export function assertMeadowArt(value) {
     assert.ok(sample.displayWidth > 0 && sample.displayHeight > 0, 'Actual grass image has no visible size');
     assert.ok(Math.abs(sample.displayWidth / sample.displayHeight - frame.rect.width / frame.rect.height) < 1e-5, 'Grass image stretches the authored frame');
   }
+  assert.ok(Number.isFinite(meadow.wind.time)&&meadow.wind.time>=0,'Invalid wind clock');
+  for(const sample of meadow.wind.samples)assert.ok(Math.abs(sample.rotation)<=.020001,'Wind over-rotates a rooted tuft');
   return meadow;
 }

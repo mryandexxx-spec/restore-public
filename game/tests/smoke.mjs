@@ -520,6 +520,12 @@ async function run() {
     assert.deepEqual(pilot.buildInfo, expectedBuild); assertPilotArt(pilot);
     for (const key of ['balances', 'restoredIds', 'rewardedIds', 'equipment', 'items', 'settings']) assert.deepEqual(pilot.progress[key], value.progress[key], 'Presentation mode changed saved ' + key);
     evidence.observations.pilotBoot = { url: navigationURL, renderer: pilot.renderer, sameSavedProgress: true };
+    await observe(550,()=>{});
+    const moving=await snapshot();
+    assert.ok(moving.renderer.art.atmosphere.time>pilot.renderer.art.atmosphere.time,'Cosmetic clock did not advance in the live world');
+    assert.notDeepEqual(moving.renderer.art.meadow.wind.samples,pilot.renderer.art.meadow.wind.samples,'Rooted grass did not move');
+    assert.notDeepEqual(moving.renderer.art.atmosphere.samples,pilot.renderer.art.atmosphere.samples,'Air accents did not move');
+    evidence.observations.atmosphereMotion={before:pilot.renderer.art.atmosphere,after:moving.renderer.art.atmosphere,windBefore:pilot.renderer.art.meadow.wind,windAfter:moving.renderer.art.meadow.wind};
   });
 
   let bridgeBefore, workshopBefore;
@@ -656,7 +662,15 @@ async function run() {
   });
 
   await stage('saved settings, equipment, upgrade and restoration survive a real reload', async () => {
-    await click('#settings-open'); await click('#fps30');
+    await click('#settings-open');
+    await waitState('settings pause',value=>value.paused);await delay(100);
+    const still=await snapshot();
+    await observe(250,value=>{
+      assert.deepEqual(value.renderer.art.atmosphere,still.renderer.art.atmosphere,'Atmosphere advances while paused');
+      assert.deepEqual(value.renderer.art.meadow.wind,still.renderer.art.meadow.wind,'Wind advances while paused');
+    });
+    evidence.observations.atmospherePause={clock:still.renderer.art.atmosphere.time,frozenMs:250,forgeActive:still.renderer.art.atmosphere.forgeActive};
+    await click('#fps30');
     await waitState('30 render preference committed', value => !value.saving && value.progress.settings.fps === 30 && value.renderer.fpsLimit === 30);
     await click('#settings-close'); const before = await worldReady();
     const loaded = await reloadWorld();
