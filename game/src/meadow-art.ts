@@ -1,7 +1,7 @@
 import type Phaser from 'phaser';
 import { project } from './assets.js';
 import { GRASS_TEXTURE, GRASS_FRAMES, grassFrame, registerGrassFrames } from './grass-assets.js';
-import { placeMeadow, type MeadowPlan } from './meadow-layout.js';
+import { placeMeadow, meadowPlacementAllowed, type MeadowPlan, type MeadowPlacement } from './meadow-layout.js';
 
 export interface MeadowSample {
   texture: string; frame: string; x: number; y: number; depth: number;
@@ -13,27 +13,54 @@ export interface MeadowDiagnostics {
   byFrame: Record<string,number>; samples: MeadowSample[];
 }
 export interface MeadowArtLayer {
-  objects: Phaser.GameObjects.Image[];
+  objects: Phaser.GameObjects.GameObject[];
   diagnostics(): MeadowDiagnostics;
 }
 
 /** Static shared-atlas Images. Scene owners destroy these with their other scenery. */
 export function buildMeadowArt(scene:Phaser.Scene,plan:MeadowPlan):MeadowArtLayer {
   registerGrassFrames(scene);
-  const objects:Phaser.GameObjects.Image[]=[];
-  for(const [index,plant] of placeMeadow(plan).entries()) {
+  const objects:Phaser.GameObjects.GameObject[]=[],images:Phaser.GameObjects.Image[]=[];
+  const placements=placeMeadow(plan),groups=new Map<string,MeadowPlacement[]>();
+  const beds=scene.add.graphics().setDepth(-6200).setName('meadow-root-beds');objects.push(beds);
+  for(const plant of placements) {
+    const group=groups.get(plant.patchId)??[];group.push(plant);groups.set(plant.patchId,group);
+  }
+  // Root colour belongs to the existing accepted clusters. Conservative circular
+  // footprints reuse the same exclusion predicate as blades, including bypasses,
+  // bridge approaches, courtyard, spawns and the quiet arena floor.
+  for(const group of groups.values()) {
+    if(group.length<2)continue;
+    const centre={x:group.reduce((sum,p)=>sum+p.x,0)/group.length,y:group.reduce((sum,p)=>sum+p.y,0)/group.length};
+    const anchor=group.reduce((best,p)=>Math.hypot(p.x-centre.x,p.y-centre.y)<Math.hypot(best.x-centre.x,best.y-centre.y)?p:best,group[0]!);
+    let radius=Math.min(62,23+group.length*5);
+    while(radius>15&&!meadowPlacementAllowed(plan,anchor,radius))radius-=5;
+    if(!meadowPlacementAllowed(plan,anchor,radius))continue;
+    for(let layer=0;layer<3;layer++) {
+      const points=Array.from({length:16},(_,i)=>{
+        const angle=i*Math.PI/8,r=radius*(1-layer*.18)*(.88+.08*Math.sin(i*2.7+anchor.x));
+        return project(anchor.x+Math.cos(angle)*r,anchor.y+Math.sin(angle)*r);
+      });
+      beds.fillStyle(layer===2?0x355d37:0x274b34,plan.mode==='arena'?.075:.1).beginPath().moveTo(points[0]!.x,points[0]!.y);
+      for(const point of points.slice(1))beds.lineTo(point.x,point.y);
+      beds.closePath().fillPath();
+    }
+  }
+  const tints=plan.mode==='arena'?[0x83a886,0x93af86,0xa0b18c]:[0x93b38c,0xa5bc91,0x85a581,0xb7c39a];
+  for(const [index,plant] of placements.entries()) {
     const frame=grassFrame(plant.frame),p=project(plant.x,plant.y);
     const image=scene.add.image(p.x,p.y,GRASS_TEXTURE,frame.id)
       .setOrigin(frame.anchorX,frame.anchorY).setDepth(-6000)
       .setAlpha(plant.alpha)
+      .setTint(tints[index%tints.length]!)
       .setName('meadow-'+index+'-'+frame.id);
     image.setScale(frame.width*plant.scale/image.width);
-    objects.push(image);
+    objects.push(image);images.push(image);
   }
   return{objects,diagnostics() {
     const byFrame:Record<string,number>={},samples:MeadowSample[]=[];
     let count=0;
-    for(const image of objects) {
+    for(const image of images) {
       if(!image.active)continue;
       count++;
       const frame=String(image.frame.name);byFrame[frame]=(byFrame[frame]??0)+1;

@@ -11,7 +11,7 @@ Open the existing game with `?art=pilot` to try the modular world presentation. 
 - The workshop is an open smithy pavilion over the existing passable interaction area. It becomes warm and functional after its existing restoration transaction. The canopy becomes translucent when it would obscure the hero.
 - Solid-looking trees and rocks are placed outside the movement bounds or on existing blocked strips. Small ground marks are flat decoration.
 - Cosmetic water/glow animation uses simulation time. Existing pause, visibility and modal behavior remains authoritative.
-- The actor atlas, independently drawn weapons and arena presentation remain technical placeholders in this pilot.
+- The opt-in actor, independent weapon and arena modules share this ground treatment. They remain a representative art pilot, not a finished roster or production animation set.
 
 ## Assets and reproducibility
 
@@ -31,7 +31,19 @@ The asset contract checks PNG structure, dimensions, transparency capability, ha
 
 Renderer art diagnostics are read-only: mode, loaded/missing module IDs, committed bridge/workshop appearance and camera coordinates. No debug control changes progress or creates a victory.
 
-Browser evidence is separate from owner visual review and physical iPhone acceptance. Orientation remains a review variable; this pilot does not select a permanent orientation. Large portraits, hero/enemy art, combat VFX/SFX and the complete revised interface are later work.
+Browser evidence is separate from owner visual review and physical iPhone acceptance. Orientation remains a review variable; this pilot does not select a permanent orientation. Full camera/HUD composition, animation refinement, audio and the remaining revised interface are separate work.
+
+## Woodland composition and ground light
+
+The world and arenas use uneven groups of full-size painted pines. Taller trees sit behind the playable clearing; fewer foreground trees sit farther outside it. Tint separates overlapping members without mirroring the baked upper-left light. A dark, irregular root-and-needle floor ties outside trunks to the woodland boundary. It does not extend the movement bounds or the bright walkable meadow. No trails continue into this border.
+
+The smithy variants use the same 320-pixel full-image width and original ground anchor; the bridge keeps its qualified deck width and anchor. Tree occlusion fading follows actual hero feet, and arena fading includes live enemies. The original geometry, collisions and interaction points remain authoritative.
+
+`scenery-light.ts` paints static soft contact and directional ground shadows into one owned Graphics layer per scene. All casts share a screen-right/down direction. They are restrained shape approximations, not physically projected silhouettes, and need no extra textures, blur targets or lighting simulation. Actor ground shade is created once outside the mirrored body/weapon container, so facing cannot reverse the light. Layers are destroyed through the existing scene owners.
+
+Grass keeps its original atlas, pivots, placements and count limits. Muted tints reduce isolated gold highlights. Root beds are based on accepted plant clusters and reuse the placement exclusion predicate with conservative circular footprints, preserving routes, bridge approaches, courtyard, spawns and the quiet arena floor. The broader ground palette and softer trail shoulders are shared by world and arena.
+
+Review the existing real journey captures at matching camera/position/state: bridge and smithy before/after, arena, live attack warning and portrait. A green build does not approve the art, and a static frame does not establish smooth animation or sustained device performance.
 
 ## API references
 
