@@ -63,9 +63,8 @@ export function buildWorldTerrain(scene:Phaser.Scene,plan:MeadowPlan,courtyard?:
     ctx.beginPath();points.forEach((point,i)=>{const p=project(point.x,point.y);if(i)ctx.lineTo(p.x-left,p.y-top);else ctx.moveTo(p.x-left,p.y-top);});ctx.closePath();
   };
   for(const [index,r] of plan.water.entries()) {
-    // The full collider is a visibly cut bank. The water meanders INSIDE it.
-    path([{x:r.x,y:r.y},{x:r.x+r.width,y:r.y},{x:r.x+r.width,y:r.y+r.height},{x:r.x,y:r.y+r.height}]);
-    ctx.fillStyle='#504d35';ctx.fill();
+    // Soil continues across the outer bank; only the recessed water is a solid
+    // shape. An opaque outer rectangle would reintroduce a geometric canal.
     path(rivers[index]!);ctx.fillStyle='#315451';ctx.fill();
     ctx.save();path(rivers[index]!);ctx.clip();
     for(let y=r.y;y<r.y+r.height;y+=6) {

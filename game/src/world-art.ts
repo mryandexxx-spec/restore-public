@@ -174,7 +174,7 @@ export function buildWorldArt(scene: Phaser.Scene, ground: Phaser.GameObjects.Gr
     }
   }
 
-  objects.push(...buildLandscapeMargin(scene,bounds,7917,{rock(at,scale){const p=project(at.x,at.y);sprite('rock',at,p.y,scale);}}));
+  objects.push(...buildLandscapeMargin(scene,bounds,7917,{paintedSurface:true,rock(at,scale){const p=project(at.x,at.y);sprite('rock',at,p.y,scale);}}));
   objects.push(...buildForestDetails(scene,bounds));
 
   let forgeSprite:Phaser.GameObjects.Image|null=null;

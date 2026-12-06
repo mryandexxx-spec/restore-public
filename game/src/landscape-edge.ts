@@ -99,6 +99,8 @@ export function buildLandscapeDepth(scene: Phaser.Scene, bounds: Rect, seed: num
 
 export interface LandscapeMarginOptions {
   waterRight?: boolean;
+  /** Painted terrain supplies the world floor; avoid an opaque rectangular trim. */
+  paintedSurface?: boolean;
   /** Existing authored stone, placed outside the movement limit by the scene owner. */
   rock(at: Vec2, scale: number): void;
 }
@@ -145,9 +147,9 @@ export function buildLandscapeMargin(scene: Phaser.Scene, bounds: Rect, seed: nu
         sidePoint(side, along + span * .92, outer * .68), sidePoint(side, along + span * .23, outer),
         sidePoint(side, along - span * .55, outer * .88), sidePoint(side, along - span * .95, outer * .43)
       ];
-      polygon(bank, outline, watery ? 0x425445 : 0x314b34, .86);
+      polygon(bank, outline, watery ? 0x425445 : 0x314b34, options.paintedSurface?.24:.86);
       const at = sidePoint(side, along, outer * .42);
-      patch(bank, at, side % 2 ? outer * .42 : span, side % 2 ? span : outer * .42, i % 3 ? 0x4c603e : 0x596849, .28, random);
+      patch(bank, at, side % 2 ? outer * .42 : span, side % 2 ? span : outer * .42, i % 3 ? 0x4c603e : 0x596849, options.paintedSurface?.12:.28, random);
       for (let root = 0; root < 3; root++) {
         const a = sidePoint(side, along + (random() - .5) * span, 2 + random() * 11);
         const b = sidePoint(side, along + (random() - .5) * span * 1.25, 22 + random() * outer * .4);
@@ -176,6 +178,6 @@ export function buildLandscapeMargin(scene: Phaser.Scene, bounds: Rect, seed: nu
   for (const corner of [
     {x:bounds.x-46,y:bounds.y-48}, {x:bounds.x+bounds.width+48,y:bounds.y-42},
     {x:bounds.x+bounds.width+45,y:bounds.y+bounds.height+48}, {x:bounds.x-46,y:bounds.y+bounds.height+48}
-  ]) patch(bank, corner, 94, 78, 0x314b34, .5, random);
+  ]) patch(bank, corner, 94, 78, 0x314b34, options.paintedSurface?.14:.5, random);
   return objects;
 }
