@@ -5,6 +5,7 @@ import { project } from './assets.js';
 import { getWorldAsset } from './world-assets.js';
 import { worldMeadowPlan, type MeadowTrail } from './meadow-layout.js';
 import { buildMeadowArt, type MeadowDiagnostics } from './meadow-art.js';
+import { paintSceneryShadow } from './scenery-light.js';
 
 /** Presentation only. The existing zone and committed progress remain authoritative. */
 export interface WorldArtLayer {
@@ -24,6 +25,18 @@ function polygon(g: Phaser.GameObjects.Graphics, points: readonly Vec2[], color:
 }
 function worldPolygon(g: Phaser.GameObjects.Graphics, points: readonly Vec2[], color: number, alpha = 1): void {
   polygon(g,points.map(p=>project(p.x,p.y)),color,alpha);
+}
+function softLoop(points: readonly Vec2[]): Vec2[] {
+  const result:Vec2[]=[];
+  for(let i=0;i<points.length;i++) {
+    const a=points[(i+points.length-1)%points.length]!,b=points[i]!,c=points[(i+1)%points.length]!,d=points[(i+2)%points.length]!;
+    for(let step=0;step<4;step++) {
+      const t=step/4,t2=t*t,t3=t2*t;
+      const axis=(key:'x'|'y')=>.5*(2*b[key]+(-a[key]+c[key])*t+(2*a[key]-5*b[key]+4*c[key]-d[key])*t2+(-a[key]+3*b[key]-3*c[key]+d[key])*t3);
+      result.push({x:axis('x'),y:axis('y')});
+    }
+  }
+  return result;
 }
 function seeded(seed: number): () => number {
   let value=seed>>>0;
@@ -45,33 +58,48 @@ export function paintGroundPatch(g: Phaser.GameObjects.Graphics, centre: Vec2, r
   }
 }
 
+/** Dark root/needle ground outside the movement boundary, never a new meadow. */
+export function paintWoodlandEdge(g: Phaser.GameObjects.Graphics, bounds: Rect, seed: number, openRight = false): void {
+  const random=seeded(seed),rings:Vec2[][]=[[],[],[]];
+  // Unequal root shelves dissolve into the scene background instead of drawing
+  // a second straight-sided island. No trail or low meadow extends into them.
+  for(let side=0;side<4;side++)for(let i=0;i<14;i++) {
+    const t=i/14,spread=75+Math.sin((side*14+i)*.63+seed)*23+random()*12;
+    for(let layer=0;layer<rings.length;layer++) {
+      const reach=spread*(1.55-layer*.38);
+      const point=side===0?{x:bounds.x+t*bounds.width,y:bounds.y-reach}
+        :side===1?{x:bounds.x+bounds.width+(openRight?0:reach),y:bounds.y+t*bounds.height}
+        :side===2?{x:bounds.x+(1-t)*bounds.width,y:bounds.y+bounds.height+reach}
+        :{x:bounds.x-reach,y:bounds.y+(1-t)*bounds.height};
+      rings[layer]!.push(point);
+    }
+  }
+  rings.forEach((points,index)=>worldPolygon(g,softLoop(points),[0x18312c,0x1d372e,0x263e2f][index]!,.56));
+}
+
 /** Shared material vocabulary for the traversable meadow and fighting clearing. */
 export function paintNaturalGround(g: Phaser.GameObjects.Graphics, bounds: Rect, seed: number): void {
   const random=seeded(seed),outline=corners(bounds);
-  polygon(g,outline.map(p=>({x:p.x,y:p.y+9})),0x1b3027);
-  polygon(g,outline,0x53634b);
-  // Soft overlapping fields replace the earlier angular camouflage pattern.
-  for(let i=0;i<58;i++) {
+  polygon(g,outline,0x4d6348);
+  // Broad quiet colour fields support the route and foreground silhouettes.
+  for(let i=0;i<22;i++) {
     const centre={x:bounds.x+random()*bounds.width,y:bounds.y+random()*bounds.height};
-    const radius=50+random()*110;
-    paintGroundPatch(g,centre,radius,radius*.7,[0x8e9769,0x2d4938,0xafa174,0x667c51][i%4]!,seed+i*173,.12+random()*.1,bounds);
+    const radius=105+random()*125;
+    paintGroundPatch(g,centre,radius,radius*.76,[0x85916c,0x2e4d39,0x838361,0x6a8058][i%4]!,seed+i*173,.12+random()*.06,bounds);
+  }
+  // The clearing meets cool forest soil; its actual traversable boundary stays
+  // legible through value and roots, without a raised geometric slab.
+  for(const [index,fraction] of [.08,.34,.65,.92].entries())for(const far of [false,true]) {
+    paintGroundPatch(g,{x:bounds.x+bounds.width*fraction,y:bounds.y+(far?bounds.height:0)},155,58,0x213f30,seed+400+index*7+Number(far),.4,bounds);
+    paintGroundPatch(g,{x:bounds.x+(far?bounds.width:0),y:bounds.y+bounds.height*fraction},58,130,0x213f30,seed+500+index*7+Number(far),.38,bounds);
   }
   // Fine ground grain supports the separate painted tufts rather than imitating them.
-  for(let i=0;i<140;i++) {
+  for(let i=0;i<90;i++) {
     const x=bounds.x+8+random()*(bounds.width-16),y=bounds.y+8+random()*(bounds.height-16),p=project(x,y);
     const edge=Math.min(x-bounds.x,bounds.x+bounds.width-x,y-bounds.y,bounds.y+bounds.height-y);
     if(edge>145&&random()>.32)continue;
-    const shade=i%3===0?0xa9b17a:i%3===1?0x3e593c:0x73845b;
-    g.fillStyle(shade,.2+random()*.12).fillEllipse(p.x,p.y,3+random()*4,1+random());
-  }
-  // Uneven exposed turf along the physical edge; no extra walkable-looking land.
-  for(let side=0;side<4;side++) {
-    const a=outline[side]!,b=outline[(side+1)%4]!,length=Math.hypot(b.x-a.x,b.y-a.y),count=Math.ceil(length/15);
-    for(let i=0;i<count;i++) {
-      const t=i/count,x=a.x+(b.x-a.x)*t,y=a.y+(b.y-a.y)*t;
-      g.lineStyle(1.5,i%3?0x8a9567:0x3c563c,.3).lineBetween(x,y,x+(b.x-a.x)/count*.7,y+(b.y-a.y)/count*.7-1);
-      if(side===1||side===2)g.lineStyle(1,0x2d4230,.28).lineBetween(x,y+2,x+1,y+4+random()*4);
-    }
+    const shade=i%3===0?0x8d9d72:i%3===1?0x3b583d:0x6c8159;
+    g.fillStyle(shade,.16+random()*.08).fillEllipse(p.x,p.y,3+random()*4,1+random());
   }
 }
 
@@ -89,15 +117,15 @@ function ribbon(g:Phaser.GameObjects.Graphics,points:readonly Vec2[],width:numbe
 export function paintTrail(g:Phaser.GameObjects.Graphics,trail:MeadowTrail,seed:number):void {
   if(trail.points.length<2)return;
   const {points:path,width}=trail,random=seeded(seed);
-  ribbon(g,path,width*1.2,0x7d7a55,.22);
-  ribbon(g,path,width,0x9d8b63,.42);
-  ribbon(g,path,width*.72,0xb5a17a,.18);
+  ribbon(g,path,width*1.2,0x7c7d5c,.18);
+  ribbon(g,path,width,0xa18f6d,.32);
+  ribbon(g,path,width*.69,0xb4a080,.1);
   // Small worn patches break up the road without creating a repeated centre seam.
   for(let i=1;i<path.length;i+=2) {
     const a=path[i-1]!,b=path[i]!,length=Math.hypot(b.x-a.x,b.y-a.y)||1,offset=(random()-.5)*width*.7;
     const at={x:b.x-(b.y-a.y)/length*offset,y:b.y+(b.x-a.x)/length*offset};
     const p=project(at.x,at.y);
-    g.fillStyle(i%3?0xc0ad85:0x5b674d,.23).fillEllipse(p.x,p.y,5+random()*8,2+random()*3);
+    g.fillStyle(i%3?0xb7a381:0x52654b,.17).fillEllipse(p.x,p.y,8+random()*10,3+random()*3);
   }
 }
 
@@ -113,13 +141,16 @@ export function buildWorldArt(scene: Phaser.Scene, ground: Phaser.GameObjects.Gr
   const objects: Phaser.GameObjects.GameObject[]=[];
   const treeOccluders:Phaser.GameObjects.Image[]=[];
   const own=<T extends Phaser.GameObjects.GameObject>(object:T):T=>{objects.push(object);return object;};
+  const shadows=own(scene.add.graphics().setDepth(-5800).setName('world-ground-shadows'));
   const sprite=(id:string,at:Vec2,depth:number,scale=1):Phaser.GameObjects.Image=>{
     const asset=getWorldAsset(id),p=project(at.x,at.y);
     const image=own(scene.add.image(p.x,p.y,asset.key).setOrigin(asset.anchorX,asset.anchorY).setDepth(depth).setName('world-art-'+id));
     image.setScale(asset.width*scale/image.width);
+    paintSceneryShadow(shadows,p,image.displayWidth,image.displayHeight,id==='pine'?'pine':id==='rock'?'rock':id.startsWith('forge')?'forge':'bridge');
     return image;
   };
 
+  paintWoodlandEdge(ground,bounds,70930);
   paintNaturalGround(ground,bounds,70931);
   const random=seeded(70931);
 
@@ -157,18 +188,23 @@ export function buildWorldArt(scene: Phaser.Scene, ground: Phaser.GameObjects.Gr
   }
 
   // Solid-looking scenery lives outside bounds or over existing blocked water banks.
-  const border:Vec2[]=[
-    {x:bounds.x+70,y:bounds.y-38},{x:bounds.x+270,y:bounds.y-45},{x:bounds.x+760,y:bounds.y-40},
-    {x:bounds.x+bounds.width+40,y:bounds.y+150},{x:bounds.x+bounds.width+42,y:bounds.y+410},
-    {x:bounds.x+130,y:bounds.y+bounds.height+48},{x:bounds.x+405,y:bounds.y+bounds.height+50},
-    {x:bounds.x+850,y:bounds.y+bounds.height+45},{x:bounds.x-42,y:bounds.y+140},{x:bounds.x-45,y:bounds.y+485}
+  const border:Array<{at:Vec2;scale:number;tint:number}>=[
+    {at:{x:bounds.x+bounds.width*.12,y:bounds.y-62},scale:1.55,tint:0xd9e6d3},
+    {at:{x:bounds.x+bounds.width*.22,y:bounds.y-105},scale:1.25,tint:0xb6cfb9},
+    {at:{x:bounds.x+bounds.width*.67,y:bounds.y-50},scale:1.64,tint:0xe4ecd8},
+    {at:{x:bounds.x+bounds.width*.77,y:bounds.y-95},scale:1.29,tint:0xbad1bc},
+    {at:{x:bounds.x-48,y:bounds.y+bounds.height*.21},scale:1.43,tint:0xd8e5d0},
+    {at:{x:bounds.x-105,y:bounds.y+bounds.height*.33},scale:1.14,tint:0xafc9b2},
+    {at:{x:bounds.x-67,y:bounds.y+bounds.height*.76},scale:1.48,tint:0xe0e8ce},
+    {at:{x:bounds.x+bounds.width+65,y:bounds.y+bounds.height*.17},scale:1.55,tint:0xdde8d1},
+    {at:{x:bounds.x+bounds.width+104,y:bounds.y+bounds.height*.29},scale:1.19,tint:0xb6ceb8},
+    {at:{x:bounds.x+bounds.width*.16,y:bounds.y+bounds.height+112},scale:1.16,tint:0xbed0b4},
+    {at:{x:bounds.x+bounds.width*.69,y:bounds.y+bounds.height+133},scale:1.25,tint:0xc9d9be},
+    {at:{x:bounds.x+bounds.width*.81,y:bounds.y+bounds.height+172},scale:1.04,tint:0xa9c0ab}
   ];
-  border.forEach((at,index)=>{
-    const p=project(at.x,at.y);treeOccluders.push(sprite('pine',at,p.y,.76+(index%3)*.11));
-    if(index%2===0) {
-      const companion={x:at.x+(at.x<bounds.x?-40:at.x>bounds.x+bounds.width?40:48),y:at.y+(at.y<bounds.y?-42:at.y>bounds.y+bounds.height?42:-34)};
-      const q=project(companion.x,companion.y);treeOccluders.push(sprite('pine',companion,q.y,.52+(index%3)*.06));
-    }
+  border.forEach(({at,scale,tint},index)=>{
+    paintGroundPatch(ground,at,95*scale,63*scale,0x263e2e,7900+index*17,.52);
+    const p=project(at.x,at.y);treeOccluders.push(sprite('pine',at,p.y,scale).setTint(tint));
   });
   for(const [index,at] of [
     {x:bounds.x-28,y:bounds.y+330},{x:bounds.x+bounds.width+30,y:bounds.y+290},
@@ -225,13 +261,15 @@ export function buildWorldArt(scene: Phaser.Scene, ground: Phaser.GameObjects.Gr
       }
       if(forgeSprite&&forgePoint) {
         const p=project(s.player.x,s.player.y),rect=forgeSprite.getBounds();
-        const behind=p.x>rect.left+rect.width*.12&&p.x<rect.right-rect.width*.12&&p.y>rect.top+rect.height*.22&&p.y<forgePoint.y+22;
+        // The source has transparent side margins and an open side bay. Keep a
+        // hero beside the left post from fading the whole enlarged pavilion.
+        const behind=p.x>rect.left+rect.width*.2&&p.x<rect.right-rect.width*.18&&p.y>rect.top+rect.height*.22&&p.y<forgePoint.y+22;
         forgeSprite.setAlpha(behind?.42:1);
       }
       const feet=project(s.player.x,s.player.y);
       for(const tree of treeOccluders) {
-        const rect=tree.getBounds(),covered=feet.y<tree.depth+10&&feet.y>rect.top+rect.height*.25&&feet.x>rect.left+rect.width*.2&&feet.x<rect.right-rect.width*.2;
-        tree.setAlpha(covered?.5:1);
+        const rect=tree.getBounds(),covered=feet.y<tree.depth+12&&feet.y>rect.top+rect.height*.18&&feet.x>rect.left+rect.width*.15&&feet.x<rect.right-rect.width*.15;
+        tree.setAlpha(covered?.32:1);
       }
     }
   };

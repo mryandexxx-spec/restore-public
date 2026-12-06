@@ -3,9 +3,10 @@ import { getZone, type GameState } from './core.js';
 import { getDefinition, type Rect, type Vec2 } from './content.js';
 import { project } from './assets.js';
 import { getWorldAsset } from './world-assets.js';
-import { paintGroundPatch, paintNaturalGround, paintTrail } from './world-art.js';
+import { paintGroundPatch, paintNaturalGround, paintTrail, paintWoodlandEdge } from './world-art.js';
 import { arenaMeadowPlan } from './meadow-layout.js';
 import { buildMeadowArt, type MeadowDiagnostics } from './meadow-art.js';
+import { paintSceneryShadow } from './scenery-light.js';
 
 export interface ArenaArtLayer {
   objects: Phaser.GameObjects.GameObject[];
@@ -34,14 +35,18 @@ export function buildArenaArt(scene:Phaser.Scene,ground:Phaser.GameObjects.Graph
   const seed=route?7181:7182,random=seeded(seed);
   const objects:Phaser.GameObjects.GameObject[]=[],trees:Phaser.GameObjects.Image[]=[];
   const own=<T extends Phaser.GameObjects.GameObject>(object:T):T=>{objects.push(object);return object;};
+  const shadows=own(scene.add.graphics().setDepth(-5800).setName('arena-ground-shadows'));
   const sprite=(id:string,at:Vec2,scale:number,depth?:number):Phaser.GameObjects.Image=>{
     const asset=getWorldAsset(id),p=project(at.x,at.y);
     const image=own(scene.add.image(p.x,p.y,asset.key).setOrigin(asset.anchorX,asset.anchorY).setDepth(depth??p.y).setName('arena-art-'+id));
-    image.setScale(asset.width*scale/image.width);return image;
+    image.setScale(asset.width*scale/image.width);
+    paintSceneryShadow(shadows,p,image.displayWidth,image.displayHeight,id==='pine'?'pine':'rock');
+    return image;
   };
 
   // The river is outside the playable bounds. No new water blocker is invented.
   const river=meadowPlan.water[0]??null;
+  paintWoodlandEdge(ground,bounds,seed-1,!!river);
   if(river) {
     polygon(ground,corners(river),0x203e3e);
     polygon(ground,corners({x:river.x+30,y:river.y,width:river.width-30,height:river.height}),0x264a49,.8);
@@ -86,15 +91,24 @@ export function buildArenaArt(scene:Phaser.Scene,ground:Phaser.GameObjects.Graph
   }
 
   // Forest clusters stand outside the arena. The traversable fighting floor is clear.
-  const outside:Vec2[]=[
-    {x:bounds.x+75,y:bounds.y-42},{x:bounds.x+290,y:bounds.y-48},{x:bounds.x+535,y:bounds.y-40},{x:bounds.x+800,y:bounds.y-44},
-    {x:bounds.x-45,y:bounds.y+100},{x:bounds.x-46,y:bounds.y+300},{x:bounds.x-42,y:bounds.y+535},
-    {x:bounds.x+130,y:bounds.y+bounds.height+48},{x:bounds.x+450,y:bounds.y+bounds.height+48},{x:bounds.x+810,y:bounds.y+bounds.height+45}
+  const outside:Array<{at:Vec2;scale:number;tint:number}>=[
+    {at:{x:bounds.x+bounds.width*.12,y:bounds.y-64},scale:1.55,tint:0xd9e6d3},
+    {at:{x:bounds.x+bounds.width*.23,y:bounds.y-105},scale:1.22,tint:0xb6cfb9},
+    {at:{x:bounds.x+bounds.width*.58,y:bounds.y-66},scale:1.62,tint:0xdfe9d2},
+    {at:{x:bounds.x+bounds.width*.7,y:bounds.y-112},scale:1.31,tint:0xb4ccb6},
+    {at:{x:bounds.x+bounds.width*.87,y:bounds.y-62},scale:1.45,tint:0xd5e1c8},
+    {at:{x:bounds.x-62,y:bounds.y+bounds.height*.19},scale:1.45,tint:0xd9e5cd},
+    {at:{x:bounds.x-106,y:bounds.y+bounds.height*.34},scale:1.16,tint:0xafc9b2},
+    {at:{x:bounds.x-76,y:bounds.y+bounds.height*.78},scale:1.38,tint:0xd7e3c9},
+    {at:{x:bounds.x+bounds.width*.18,y:bounds.y+bounds.height+125},scale:1.16,tint:0xb9cdb1},
+    {at:{x:bounds.x+bounds.width*.72,y:bounds.y+bounds.height+148},scale:1.22,tint:0xc2d4b8}
   ];
-  if(!river)outside.push({x:bounds.x+bounds.width+45,y:bounds.y+160},{x:bounds.x+bounds.width+45,y:bounds.y+430});
-  outside.forEach((at,index)=>{
-    trees.push(sprite('pine',at,.72+(index%3)*.1));
-    if(index<4&&index%2===0)trees.push(sprite('pine',{x:at.x+60,y:at.y-45},.5));
+  if(!river)outside.push(
+    {at:{x:bounds.x+bounds.width+70,y:bounds.y+bounds.height*.21},scale:1.49,tint:0xd5e2c9},
+    {at:{x:bounds.x+bounds.width+113,y:bounds.y+bounds.height*.34},scale:1.12,tint:0xadc5af});
+  outside.forEach(({at,scale,tint},index)=>{
+    paintGroundPatch(ground,at,95*scale,63*scale,0x263e2e,seed+310+index*17,.52);
+    trees.push(sprite('pine',at,scale).setTint(tint));
   });
   for(let i=0;i<5;i++) {
     const at={x:bounds.x+bounds.width+15+(i%2)*9,y:bounds.y+35+i*(bounds.height-70)/4};
@@ -115,8 +129,8 @@ export function buildArenaArt(scene:Phaser.Scene,ground:Phaser.GameObjects.Graph
       }
       const feet=[s.player,...s.enemies.filter(enemy=>enemy.hp>0)].map(actor=>project(actor.x,actor.y));
       for(const tree of trees) {
-        const rect=tree.getBounds(),covered=feet.some(p=>p.y<tree.depth+10&&p.y>rect.top+rect.height*.25&&p.x>rect.left+rect.width*.2&&p.x<rect.right-rect.width*.2);
-        tree.setAlpha(covered?.48:1);
+        const rect=tree.getBounds(),covered=feet.some(p=>p.y<tree.depth+12&&p.y>rect.top+rect.height*.18&&p.x>rect.left+rect.width*.15&&p.x<rect.right-rect.width*.15);
+        tree.setAlpha(covered?.3:1);
       }
     }
   };

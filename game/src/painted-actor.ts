@@ -1,7 +1,8 @@
 import type Phaser from 'phaser';
 import { getWeapon, type Actor, type GameState } from './core.js';
-import { BODY_ATLAS, project } from './assets.js';
+import { project } from './assets.js';
 import { BODY_ART, WEAPON_ART, bodyForActor, selectActorPose, weaponAngle, type BodyArt, type ActorPoseId, type ArtPoint } from './actor-assets.js';
+import { paintActorGroundShadow } from './scenery-light.js';
 
 export interface PaintedActorDiagnostics {
   actorId: string; bodyId: string; bodyTexture: string; bodyFrame: string; pose: ActorPoseId;
@@ -26,7 +27,8 @@ export class PaintedActor {
   private actorId = '';
 
   constructor(scene: Phaser.Scene) {
-    const shadow = scene.add.image(0, 0, BODY_ATLAS, 'shadow').setScale(0.52).setAlpha(0.68);
+    const shadow = scene.add.graphics().setName('actor-ground-shadow');
+    paintActorGroundShadow(shadow);
     this.body = scene.add.image(0, 0, BODY_ART.guardian.texture, 'idle');
     this.weapon = scene.add.image(0, 0, WEAPON_ART.blade.texture, WEAPON_ART.blade.frame);
     this.hand = scene.add.image(0, 0, BODY_ART.guardian.texture, 'hand-idle');
