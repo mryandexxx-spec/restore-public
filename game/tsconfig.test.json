@@ -33,6 +33,9 @@
     "src/factory-content.ts",
     "src/projectile-visual.ts",
     "src/feedback.ts",
+    "src/audio.ts",
+    "src/combat-cues.ts",
+    "src/sound-recipes.ts",
     "src/factory-plan.ts"
   ]
 }

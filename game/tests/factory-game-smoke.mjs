@@ -77,6 +77,9 @@ try {
       for(const point of presentation.shots)assert.ok([point.x,point.y,point.dx,point.dy].every(Number.isFinite));
     }
     const hit = await until('enemy damage', s => s.enemies[0]?.hp < entry.enemies[0].hp);
+    const soundKind=visual==='arrow'?'bow-release':visual==='ice'?'ice-release':'fire-release';
+    const audible=await until('actual '+soundKind,s=>s.audio?.status==='running'&&s.audio.counts[soundKind]>0);
+    assert.ok(audible.audio.peakEffects<=6);cases.push({audio:audible.audio});
     if(video){await page.waitForTimeout(250);cases.push({video:await finishMotionVideo(video)});}
     cases.push({ mode,presentation, hero, outfit, item, visual, pose: view(flight), damage: entry.enemies[0].hp - hit.enemies[0].hp });
     if (second) await page.screenshot({path:'evidence/factory-' + mode + '-' + hero + '.jpg', type:'jpeg', quality:66});
