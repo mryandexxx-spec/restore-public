@@ -24,7 +24,7 @@ async function until(label, predicate, timeout = 15000) {
     if (s?.ready && predicate(s)) { assert.equal(s.buildId, sha); return s; }
     await page.waitForTimeout(45);
   } while (Date.now() < end);
-  throw Error(label + ': ' + JSON.stringify({ phase: s?.phase, player: s?.player, art: s?.ready && view(s), errors }));
+  throw Error(label + ': ' + JSON.stringify({ phase: s?.phase, player: s?.player, art: s?.ready && view(s), enemies:s?.enemies, projectiles:s?.projectiles, pending:s?.pendingAttacks, audio:s?.audio, errors }));
 }
 async function world() {
   await waitForControlledBoot(page, 65000);
@@ -39,7 +39,7 @@ async function approach() {
     await page.mouse.move(x + box.width * .32, y + box.width * .16);
     // Stay far enough from the visible body to observe flight before contact.
     // The corrected hurt silhouette can consume a close cast in its release tick.
-    await until('approach the sentinel at ranged distance', s => s.player.x >= 475);
+    await until('approach the sentinel at ranged distance', s => s.player.x >= 400);
   } finally { await page.mouse.up(); }
 }
 try {
@@ -65,10 +65,11 @@ try {
     await until('both layers', s => view(s)?.outfit === outfit && view(s).item === item);
     await click('explore'); await until('scout', s => s.phase === 'scout');
     await click('enter'); const entry = await until('arena', s => s.phase === 'arena' && !s.saving);
-    await approach();
     const record = mode === 'after' && second && hero === 'yaga';
-    if(record)await until('authored release before motion capture',s=>s.pendingAttacks.some(hit=>hit.heroId===hero&&hit.remaining>.08&&hit.remaining<.25));
+    // Start before approaching: waiting for a later windup let the mobile
+    // enemy close to the visible hurt body before we began observing flight.
     const video = record ? await beginMotionVideo(page,{name:'projectile-'+mode,size:{width:430,height:932}}) : null;
+    await approach();
     const flight = await until('visible flight', s => s.projectiles.some(p => p.heroId === hero && p.spec.visual === visual) && view(s)?.clip === (hero === 'ivan' ? 'bow' : 'cast'));
     const presentation=flight.renderer.art.projectiles;
     assert.equal(presentation.mode,mode);
@@ -77,6 +78,9 @@ try {
       for(const point of presentation.shots)assert.ok([point.x,point.y,point.dx,point.dy].every(Number.isFinite));
     }
     const hit = await until('enemy damage', s => s.enemies[0]?.hp < entry.enemies[0].hp);
+    const soundKind=visual==='arrow'?'bow-release':visual==='ice'?'ice-release':'fire-release';
+    const audible=await until('actual '+soundKind,s=>s.audio?.status==='running'&&s.audio.counts[soundKind]>0);
+    assert.ok(audible.audio.peakEffects<=6);cases.push({audio:audible.audio});
     if(video){await page.waitForTimeout(250);cases.push({video:await finishMotionVideo(video)});}
     cases.push({ mode,presentation, hero, outfit, item, visual, pose: view(flight), damage: entry.enemies[0].hp - hit.enemies[0].hp });
     if (second) await page.screenshot({path:'evidence/factory-' + mode + '-' + hero + '.jpg', type:'jpeg', quality:66});

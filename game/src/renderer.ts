@@ -1,3 +1,4 @@
+import { CameraImpulse } from './combat-cues.js';
 import { isFactoryHero } from './factory-content.js';
 import { FOREST_FLOOR_COLOR } from './landscape-edge.js';
 import Phaser from 'phaser';
@@ -24,7 +25,7 @@ import { PaintedActor, type PaintedActorDiagnostics } from './painted-actor.js';
 export { screenToWorldInput } from './assets.js';
 
 export interface RendererOptions {
-  getState(): GameState; onFrame(time: number): void; onReady(): void; onError(error: Error): void;
+  isPaused?(): boolean; getState(): GameState; onFrame(time: number): void; onReady(): void; onError(error: Error): void;
   onContextLost(): void; onContextRestored(): void; onTarget(id?: string): void; fps: 30 | 60; directClips?: boolean; factoryMode?: boolean; unified?: boolean;
 }
 export interface RendererHandle {
@@ -36,7 +37,7 @@ export interface ArtDiagnostics {
   residency: ReturnType<FactoryResidency['diagnostics']> | null;
   mode: 'pilot' | 'baseline'; ready: boolean; loaded: string[]; missing: string[];
   bridge: 'ruined' | 'restored' | null; workshop: 'ruined' | 'restored' | null;
-  camera: { scrollX: number; scrollY: number; zoom: number };
+  camera: { scrollX: number; scrollY: number; zoom: number; impulse?: ReturnType<CameraImpulse['diagnostics']> };
   projectiles: ReturnType<ProjectileFeel['diagnostics']> | null;
   feedback: ReturnType<FeedbackTimeline['diagnostics']> | null;
   arena: string | null;
@@ -65,6 +66,7 @@ export function createRenderer(host: HTMLElement, options: RendererOptions): Ren
   const directMode = new URLSearchParams(window.location.search).get('combat') === 'direct' || options.directClips === true;
   const requiredActorTextures = options.factoryMode ? ACTOR_TEXTURE_ASSETS.filter(asset => asset.id === 'shadow-guardian' || asset.id === 'equipment') : ACTOR_TEXTURE_ASSETS;
   const requiredDirectAssets = options.factoryMode ? [] : directAssets;
+  const sensoryBaseline = new URLSearchParams(window.location.search).get('sensory') === 'before';
   const feedbackBaseline = new URLSearchParams(window.location.search).get('feedback') === 'before';
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
   const projectileBaseline = new URLSearchParams(window.location.search).get('feel') === 'before';
@@ -108,11 +110,12 @@ export function createRenderer(host: HTMLElement, options: RendererOptions): Ren
     private worldArt: WorldArtLayer | null = null;
     private arenaArt: ArenaArtLayer | null = null;
     private focus: Vec2 | null = null;
+    private impulse = new CameraImpulse();
     private resizing = () => this.fitCamera();
     constructor(readonly location: Location) { super('game-' + location); }
     create(): void {
       active = this; this.views.clear(); this.paintedViews.clear(); this.bodies.clear(); this.wallBodies = [];
-      this.wallsSignature = this.layoutSignature = ''; this.scenery = []; this.focus = null; this.worldArt = null; this.arenaArt = null;
+      this.wallsSignature = this.layoutSignature = ''; this.scenery = []; this.focus = null; this.impulse.reset(options.getState()); this.worldArt = null; this.arenaArt = null;
       this.physics.disableUpdate(); this.physics.world.setFPS(60);
       this.ground = this.add.graphics().setDepth(-10000);
       this.effects = this.add.graphics().setDepth(10000);
@@ -330,16 +333,18 @@ export function createRenderer(host: HTMLElement, options: RendererOptions): Ren
       const focus=this.cameraTarget(s);
       if(!this.focus)this.focus={...focus};
       const t=delta>0?1-Math.exp(-delta/160):1;this.focus.x+=(focus.x-this.focus.x)*t;this.focus.y+=(focus.y-this.focus.y)*t;
-      this.focus=this.safeCameraFocus(s,this.focus);this.cameras.main.centerOn(this.focus.x,this.focus.y);
+      this.focus=this.safeCameraFocus(s,this.focus);
+      const kick=this.impulse.update(s,delta,reducedMotion.matches,!sensoryBaseline&&!options.isPaused?.());
+      this.cameras.main.centerOn(this.focus.x+kick.x/this.cameras.main.zoom,this.focus.y+kick.y/this.cameras.main.zoom);
     }
     targetAt(clientX: number, clientY: number): string | undefined {
       if(!canvas)return;
       const rect=canvas.getBoundingClientRect(),at=this.cameras.main.getWorldPoint((clientX-rect.left)*this.scale.width/rect.width,(clientY-rect.top)*this.scale.height/rect.height);
       return options.getState().enemies.filter(e=>e.hp>0).sort((a,b)=>{const pa=project(a.x,a.y),pb=project(b.x,b.y);return Math.hypot(pa.x-at.x,pa.y-50-at.y)-Math.hypot(pb.x-at.x,pb.y-50-at.y);}).find(e=>{const p=project(e.x,e.y);return Math.hypot(p.x-at.x,p.y-50-at.y)<85;})?.id;
     }
-    clearFeedback(): void { this.feedback.reset(options.getState()); this.effects.clear(); this.feedbackInk.clear(); this.warningInk.clear(); }
+    clearFeedback(): void { this.impulse.reset(options.getState()); if(this.focus)this.cameras.main.centerOn(this.focus.x,this.focus.y); this.feedback.reset(options.getState()); this.effects.clear(); this.feedbackInk.clear(); this.warningInk.clear(); }
     counts(){return{actorViews:this.views.size+this.paintedViews.size,dynamicBodies:this.physics.world.bodies.size,staticBodies:this.physics.world.staticBodies.size,displayObjects:this.children.length,cameraZoom:this.cameras.main.zoom};}
-    artState(){return{feedback:{...this.feedback.diagnostics(),warningDepth:this.warningInk.depth,warningCommands:this.warningInk.commandBuffer.length,commands:this.feedbackInk.commandBuffer.length,reducedMotion:reducedMotion.matches},projectiles:this.projectileFeel.diagnostics(options.getState()),terrain:this.worldArt?.terrainDiagnostics()??this.arenaArt?.terrainDiagnostics()??null,atmosphere:this.worldArt?.atmosphereDiagnostics()??this.arenaArt?.atmosphereDiagnostics()??null,bridge:this.worldArt?.bridge??null,workshop:this.worldArt?.workshop??null,arena:this.arenaArt?.arenaId??null,meadow:this.worldArt?.meadowDiagnostics()??this.arenaArt?.meadowDiagnostics()??null,actors:[...this.paintedViews.values()].map(view=>view.diagnostics()),camera:{scrollX:this.cameras.main.scrollX,scrollY:this.cameras.main.scrollY,zoom:this.cameras.main.zoom}};}
+    artState(){return{feedback:{...this.feedback.diagnostics(),warningDepth:this.warningInk.depth,warningCommands:this.warningInk.commandBuffer.length,commands:this.feedbackInk.commandBuffer.length,reducedMotion:reducedMotion.matches},projectiles:this.projectileFeel.diagnostics(options.getState()),terrain:this.worldArt?.terrainDiagnostics()??this.arenaArt?.terrainDiagnostics()??null,atmosphere:this.worldArt?.atmosphereDiagnostics()??this.arenaArt?.atmosphereDiagnostics()??null,bridge:this.worldArt?.bridge??null,workshop:this.worldArt?.workshop??null,arena:this.arenaArt?.arenaId??null,meadow:this.worldArt?.meadowDiagnostics()??this.arenaArt?.meadowDiagnostics()??null,actors:[...this.paintedViews.values()].map(view=>view.diagnostics()),camera:{scrollX:this.cameras.main.scrollX,scrollY:this.cameras.main.scrollY,zoom:this.cameras.main.zoom,impulse:this.impulse.diagnostics()}};}
   }
   const pointer=(event:PointerEvent)=>{if(options.getState().phase==='arena'&&active){event.preventDefault();options.onTarget(active.targetAt(event.clientX,event.clientY));}};
   const lost=(event:Event)=>{event.preventDefault();contextLost=true;game.pause();options.onContextLost();};

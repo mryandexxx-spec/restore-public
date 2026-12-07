@@ -20,6 +20,28 @@ try{
  await moveTo({x:400,y:380});await until('scout approach',s=>s.view.canScout);await page.locator('#explore').click();await until('scout',s=>s.phase==='scout');await page.locator('#enter').click();await until('arena',s=>s.phase==='arena');await moveTo({x:485,y:380});
  s=await until('Ivan arrow in real mixed battle',s=>s.projectiles.some(p=>p.heroId==='ivan'));assert.equal(view(s).factory.hero,'ivan');
  await page.locator('#hero-yaga').click();s=await until('Yaga mixed swap',s=>s.player.heroId==='yaga'&&view(s)?.factory?.hero==='yaga');assert.equal(view(s).factory.hero,'yaga');assert.ok(s.view.weapon.emitter);await until('Yaga cast',s=>s.projectiles.some(p=>p.heroId==='yaga'));
+
+ // CF3 rides the existing real journey: no state seeding or duplicate battle.
+ const impulseBefore=s.renderer.art.camera.impulse.triggered;
+ await page.locator('#ability1').click();
+ s=await until('confirmed strong contact camera accent',s=>s.renderer.art.camera.impulse.triggered>impulseBefore);
+ assert.ok(s.audio.counts['ice-release']>0);assert.ok(s.audio.peakEffects<=6);
+ report.checks.push({audio:s.audio,camera:s.renderer.art.camera});
+ await page.emulateMedia({reducedMotion:'reduce'});
+ const count=s.renderer.art.camera.impulse.triggered;
+ await page.waitForTimeout(240);s=await snapshot();assert.equal(s.renderer.art.camera.impulse.triggered,count);assert.deepEqual(s.renderer.art.camera.impulse.offset,{x:0,y:0});
+ // The settings modal stops sources immediately; muted battle keeps silent.
+ await page.locator('#settings-open').click();s=await snapshot();assert.equal(s.audio.activeMusic,0);assert.equal(s.audio.activeEffects,0);
+ await page.locator('#sound').click();await until('sound saved off',s=>!s.progress.settings.sound);
+ await page.locator('#settings-close').click();const silent=(await snapshot()).audio.played;
+ await page.waitForTimeout(450);s=await snapshot();assert.equal(s.audio.played,silent);assert.equal(s.audio.activeEffects,0);
+ await page.locator('#settings-open').click();await page.locator('#sound').click();await until('sound saved on',s=>s.progress.settings.sound);await page.locator('#settings-close').click();
+ await until('gesture resumes audio',s=>s.audio.status==='running');
+ await page.evaluate(()=>window.dispatchEvent(new Event('blur')));
+ s=await snapshot();assert.equal(s.paused,true);assert.equal(s.audio.activeEffects,0);assert.equal(s.audio.activeMusic,0);
+ await page.waitForTimeout(180);await page.locator('#resume').click();
+ s=await until('explicit resume',s=>!s.paused&&s.audio.status==='running');assert.ok(s.audio.activeMusic<=1);
+ report.checks.push('CF3 strong contact, reduced motion, settings mute, paused sources and gesture resume');
  await page.screenshot({path:'evidence/mixed-yaga.jpg',type:'jpeg',quality:65});
  await page.locator('#hero-warden').click();s=await until('old hero mixed swap',s=>s.player.heroId==='warden'&&view(s)&&!view(s).factory);assert.ok(!view(s).factory);assert.equal(s.view.weapon.kind,'blade');assert.equal(s.view.weapon.range,105);report.checks.push('real arrow/cast/swap to old melee hero; melee reach unchanged');
  await page.locator('#retreat').click();await until('committed retreat',s=>s.result?.committed);await page.locator('#return').click();await until('world return',s=>s.phase==='world');await page.reload();await waitForControlledBoot(page,65000);s=await until('mixed reload',s=>s.phase==='world');assert.deepEqual(s.progress.checkpoint.squadIds,['warden','ivan','yaga']);assert.equal(s.progress.balances.supplies,initial.progress.balances.supplies);assert.deepEqual(s.progress.rewardedIds,initial.progress.rewardedIds);

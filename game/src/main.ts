@@ -9,6 +9,7 @@ import type { CommercePort } from './commerce.js';
 import { preparePlatform, proveActiveBuild, PlatformError, type PlatformHandle } from './pwa.js';
 import { FixedClock } from './clock.js';
 import { SoundPort } from './audio.js';
+import { CombatCues } from './combat-cues.js';
 import { Controls } from './input.js';
 import { createRenderer, type RendererHandle } from './renderer.js';
 
@@ -23,7 +24,7 @@ const text = (id: string, value: string) => { const node = element(id); if (node
 const show = (id: string, visible: boolean) => { element(id).hidden = !visible; };
 const id = () => 'op-' + crypto.randomUUID();
 let showPilotPortrait = new URLSearchParams(window.location.search).get('art') === 'pilot';
-const clock = new FixedClock(), sound = new SoundPort();
+const clock = new FixedClock(), sound = new SoundPort(new URLSearchParams(location.search).get('sensory') === 'before'), combatCues = new CombatCues();
 type Modal = 'collection' | 'workshop' | 'settings' | null;
 type Pending = { operation: Operation; after(result: CommitResult): void; purchase: boolean };
 let state: GameState | null = null, save: SaveSnapshot | null = null, store: GameStore | null = null;
@@ -33,7 +34,7 @@ let pending: Pending | null = null, error: { code: string; message: string } | n
 let queuedHeroId: string | null = null;
 let queuedScoutAction: 'scout' | 'decline' | null = null;
 let lastCommit: { id: string; outcome: string; duplicate: boolean } | null = null;
-let lastUI = 0, lastSoundEvent = 0, rosterSignature = '', upgradeSignature = '', squadSignature = '';
+let lastUI = 0, rosterSignature = '', upgradeSignature = '', squadSignature = '';
 let noticeTimer: ReturnType<typeof setTimeout> | null = null;
 let committedCue: string | null = null;
 let resultRevealAt = 0;
@@ -49,7 +50,7 @@ controls.bindAction(button('ability1'), 'ability1'); controls.bindAction(button(
 function notice(message: string): void {
   if (noticeTimer) clearTimeout(noticeTimer); text('notice', message); noticeTimer = setTimeout(() => text('notice', ''), 6500);
 }
-function resetInputs(): void { controls.clear(); clock.reset(); }
+function resetInputs(): void { controls.clear(); clock.reset(); if(state)combatCues.reset(state); }
 function syncAudio(): void {
   if (!save?.settings.sound) { void sound.setEnabled(false); return; }
   if (paused()) sound.pause(); else sound.resume();
@@ -98,7 +99,7 @@ async function executePending(): Promise<void> {
   if (!pending || saving || !store || !save || disposed) return;
   const current = pending, background = current.operation.action.type === 'checkpoint' && state?.phase === 'world';
   saving = true; error = null; show('error-panel', false);
-  if (!background) { resetInputs(); sound.pause(); }
+  if (!background) { resetInputs(); if(current.operation.action.type!=='finish-encounter')sound.pause(); }
   updateUI();
   try {
     if (['equip', 'costume', 'squad'].includes(current.operation.action.type)) {
@@ -155,7 +156,7 @@ function startEncounter(): void {
     if (!command(state, { type: 'enter' })) throw new ProgressionError('session', 'Committed encounter could not be entered');
     if (noticeTimer) { clearTimeout(noticeTimer); noticeTimer = null; }
     text('notice', '');
-    modal = null; lastSoundEvent = state.eventSerial; clock.reset();
+    modal = null; combatCues.reset(state); clock.reset();
   });
 }
 function finishEncounter(): void {
@@ -214,7 +215,7 @@ async function reconcile(): Promise<void> {
   saving = true; pending = null;
   try {
     await loadCurrent(); state = createState(gameContent, toProgressView(save!));
-    error = null; modal = null; userPaused = false; lastSoundEvent = 0; show('error-panel', false);
+    error = null; modal = null; userPaused = false; combatCues.reset(state); show('error-panel', false);
     renderer?.setFps(save!.settings.fps); renderer?.resume(); notice('Подтверждённое сохранение загружено. Можно продолжать.');
   } catch (cause) { fail(cause); }
   finally { saving = false; resetInputs(); syncAudio(); updateUI(); }
@@ -425,7 +426,7 @@ Object.defineProperty(window, 'restoreGame', { configurable: false, value: Objec
   heroCombat: state?.heroCombat ?? {}, heroHp: state?.heroHp ?? {}, result: state?.result ?? null,
   projectiles: state?.projectiles ?? [], pendingAttacks: state?.pendingHits ?? [], events: state?.events ?? [],
   renderer: renderer?.diagnostics() ?? null, controls: controls.diagnostics(), storage: store?.diagnostics() ?? null,
-  clock: { steps: clock.totalSteps, droppedMs: clock.totalDroppedMs }, lastCommit
+  audio: sound.diagnostics(), clock: { steps: clock.totalSteps, droppedMs: clock.totalDroppedMs }, lastCommit
 }) }) });
 
 async function boot(): Promise<void> {
@@ -450,7 +451,7 @@ async function boot(): Promise<void> {
   showPilotPortrait ||= save!.settings.directClips === true;
   state = createState(gameContent, toProgressView(save!));
   renderer = createRenderer(element('game'), {
-    getState: () => state!, factoryMode, unified: !factoryMode, fps: save!.settings.fps, directClips: save!.settings.directClips,
+    getState: () => state!, isPaused: paused, factoryMode, unified: !factoryMode, fps: save!.settings.fps, directClips: save!.settings.directClips,
     onReady() {
       ready = true; show('loading', false); resetInputs(); sound.resume(); updateUI();
       if(!factoryMode && gameContent.starter.heroIds.some(id=>!save!.heroes[id]))perform({type:'receive-starter-heroes'});
@@ -465,12 +466,12 @@ async function boot(): Promise<void> {
       if (!state) return;
       if (paused() || state.phase === 'scout' || state.phase === 'result') clock.reset(time);
       else clock.advance(time, dt => { if (!paused() && state && (state.phase === 'world' || state.phase === 'arena')) step(state, controls.consume(), dt, renderer!.moveActors); });
+      for (const cue of combatCues.read(state, !paused())) sound.play(cue.kind, cue.tier, cue.id);
       if (state.phase !== 'result') resultRevealAt = 0;
       else if (!resultRevealAt) resultRevealAt = performance.now() + (state.result?.kind === 'retreat' ? 0 : 700);
       if (state.phase === 'result' && !state.result?.committed && !pending && !saving && !error) finishEncounter();
       if (committedCue && !save?.settings.sound) committedCue = null;
       if (committedCue && !saving && !paused() && sound.diagnostics().status === 'running') { sound.play(committedCue); committedCue = null; }
-      for (const event of state.events) if (event.id > lastSoundEvent) { if (event.type === 'hit' || event.type === 'skill' || event.type === 'dodge') sound.play(event.type); lastSoundEvent = event.id; }
       if (time - lastUI >= 80) { lastUI = time; updateUI(); }
     }
   });
