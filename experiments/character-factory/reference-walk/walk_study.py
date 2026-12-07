@@ -8,8 +8,8 @@ from pathlib import Path
 import numpy as np
 from PIL import Image, ImageDraw
 
-HERE = Path(__file__).resolve().parent
-DATA = json.loads((HERE / 'landmarks.json').read_text())
+from cycle import BOOT_LENGTH, FPS, frame_pose
+
 SIZE, HEIGHT, SS = 264, 325, 2
 A = np.array
 
@@ -24,38 +24,6 @@ def lerp(a, b, t):
 
 def band(y, start, end):
     return float(np.clip((y-start)/(end-start), 0, 1))
-
-
-def frame_pose(index):
-    source = dict(zip(DATA['labels'], A(DATA['poses'][index], dtype=float)))
-    hip = source['hip']
-    # Preserve the measured vertical levels and the side-view limb angles. The
-    # reduction in x and near/far spacing are our projection for this guardian.
-    def project(p):
-        return A([132 + (p[0]-hip[0])*.81, 295 + (p[1]-237)*1.22])
-    pose = {name:project(p) for name,p in source.items()}
-    front=dict(zip(DATA['frontLandmarks']['labels'],A(DATA['frontLandmarks']['poses'][index],dtype=float)))
-    stride=np.clip((source['nearKnee'][0]-source['farKnee'][0])/55,-1,1)
-    for side, s in [('near',-1),('far',1)]:
-        for name in ['Shoulder','Elbow','Wrist']:
-            pose[side+name] += [s*15.3, -s*1.2]
-        for name in ['Knee','Ankle','Heel','Toe']:
-            joint=side+name
-            front_name=joint if name=='Knee' else side+'Ankle'
-            lateral=front[front_name][0]-front['waistCentre'][0]
-            advance=source[joint][0]-hip[0]
-            # Forward travel approaches the inclined game camera and projects
-            # slightly down the screen. The front row determines the leg lane.
-            pose[joint] += [lateral*.65, advance*.10-s*.6]
-        pose[side+'Hip'] = pose['hip'] + [s*(6-5*stride), -s*.6]
-    left,right,waist=(front[k] for k in ['screenLeftShoulder','screenRightShoulder','waistCentre'])
-    slope=(right[1]-left[1])/(right[0]-left[0])
-    # The frontal exposure constrains shoulder slope, which the side view hides.
-    pose['roll']=slope*.72
-    for side,sign in [('near',-1),('far',1)]:
-        pose[side+'Shoulder'][1] += sign*15.3*pose['roll']
-    pose['lean']=float(((left[0]+right[0])/2-waist[0])*.65)
-    return pose
 
 
 class Surface:
@@ -118,19 +86,35 @@ PANTS=[
 (876,112,216,237,367),(892,113,216,237,367)]
 
 
+def sole_contour(study, near):
+    # In side view, the contact can move from heel to tip. The maximum
+    # occurs along the bottommost painted pixel in one of these columns.
+    cache=study.info.setdefault('sole_contours',{})
+    if near not in cache:
+        x0,x1=(112,216) if near else (237,367)
+        alpha=np.asarray(study.getchannel('A'))[817:892,x0:x1]
+        opaque=alpha>127
+        columns=np.flatnonzero(opaque.any(axis=0))
+        bottom=891-np.argmax(opaque[::-1,columns],axis=0)
+        cache[near]=np.column_stack((x0+columns,bottom))
+    return cache[near]
+
+
 def lower_layer(study, pose, side):
     near=side=='near'
-    hip,knee,ankle=(pose[side+k] for k in ['Hip','Knee','Ankle'])
+    hip,knee=(pose[side+k] for k in ['Hip','Knee'])
     orig_hip,orig_knee,orig_ankle=map(A,[(203,490),(170,633),(148,817)] if near else [(279,490),(280,633),(275,817)])
-    original_heel,original_toe=map(A,[(119,868),(206,875)] if near else [(246,865),(358,872)])
-    # A leather boot retains its volume when the reference heel rises. A full
-    # affine ankle/heel/toe fit would flatten it on a near edge-on exposure.
-    native=unit(original_toe-original_heel)
+    original_heel,original_toe=map(A,[(119,880),(206,880)] if near else [(246,875),(358,875)])
     direction=unit(pose[side+'Toe']-pose[side+'Heel'])
-    def axes(axis):
-        return np.array([axis,[-axis[1],axis[0]]]).T
-    boot=axes(direction) @ axes(native).T * (.285 if near else .247)
-    ankle=pose[side+'Toe']+boot@(orig_ankle-original_toe)
+    down=A([-direction[1],direction[0]])
+    boot=np.column_stack((direction*(BOOT_LENGTH/(original_toe[0]-original_heel[0])),down*.29))
+    toe=pose[side+'Toe'].copy()
+    # The two painted soles have different contours. Plant the visible leather,
+    # including the curved toe, on the ground through the support interval.
+    boundary=sole_contour(study,near)
+    bottom=np.max((boundary-original_toe) @ boot[1,:])
+    toe[1]=pose[side+'Floor']-bottom
+    ankle=toe+boot@(orig_ankle-original_toe)
     layer=Surface(study)
     rows=[]
     for y,left,near_inner,far_inner,right in PANTS:
@@ -159,22 +143,37 @@ def lower_layer(study, pose, side):
     return layer.image()
 
 
+# Chin, collar opening and shoulder line measured on the intact standing
+# guardian, in the 1254-pixel study grid. The separate outfit plates have the
+# same registration. Only the painted neck band is compressed between marks.
+PORTRAIT_ROWS = [0, 15, 164, 206, 271, 340]
+STANDING_ROWS = [30, 40, 134, 159, 211, 254]
+MASTER_SCALE = .30
+
+
+def upper_body_point(pose,x,y):
+    shoulders=(pose['nearShoulder']+pose['farShoulder'])*.5
+    angle=np.arctan(pose['roll'])
+    right=A([np.cos(angle),np.sin(angle)])
+    down=A([-right[1],right[0]])
+    # Single transform for the crown, jaw and collar. No independent ear track.
+    row=np.interp(y,PORTRAIT_ROWS,STANDING_ROWS) if y<340 else 254+(y-340)*.635
+    offset=(row-211)*MASTER_SCALE
+    face_scale=MASTER_SCALE*(134-40)/(164-15)
+    horizontal=(x-184)*face_scale
+    return shoulders+right*horizontal+down*offset
+
+
 def torso(study,pose,outfit):
     left=435 if outfit=="teal" else 827
     source=study.crop((left,55,left+362,770))
     layer=Surface(source);rows=[]
-    shoulders=(pose['nearShoulder']+pose['farShoulder'])/2
-    for y in [0,70,130,185,235,278,340,420,505,545,610,670,715]:
-        # Ear offsets retain the head's observed fore/aft position.
-        head=pose['ear']+[(y-98)*-.01,(y-98)*.198]
-        upper=shoulders+[(y-271)*.007,(y-271)*.194]
-        lower=pose['hip']+[0,(y-665)*.198]
-        center=lerp(lerp(head,upper,band(y,125,273)),lower,band(y,280,610))
+    for y in [0,15,70,130,164,185,206,235,271,340,420,505,545,610,670,715]:
         src=[]; dst=[]
         for x in [0,50,128,184,250,316,362]:
-            horizontal=(x-184)*.17
-            influence=1-band(y,270,650)
-            src.append([x,y]);dst.append(center+[horizontal+influence*pose['lean'], horizontal*pose['roll']*influence])
+            upper=upper_body_point(pose,x,y)
+            lower=pose['hip']+[(x-184)*.17,(y-665)*.198]
+            src.append([x,y]);dst.append(lerp(upper,lower,band(y,300,610)))
         rows.append((src,dst))
     layer.strips(rows)
     return layer.image()
@@ -206,6 +205,13 @@ def arm(study,pose,side,outfit):
         source=Image.fromarray(shade)
     layer=Surface(source);near=side=='near'
     shoulder,elbow,wrist=(pose[side+k] for k in ['Shoulder','Elbow','Wrist'])
+    # Register the base of each complete sleeve to the corresponding painted
+    # arm opening; otherwise the armless master sticks out behind the cap.
+    socket=upper_body_point(pose,47,279) if near else upper_body_point(pose,304,298)
+    delta=socket-shoulder
+    shoulder=socket
+    elbow=elbow+.72*delta
+    wrist=wrist+.50*delta
     s,e,w=map(A,[(145,218),(119,342),(135,465)])
     # Photo wrist annotation is at the distal hand/wrist silhouette. Art wrist
     # ends earlier; continue the drawn hand along the photographed forearm.
@@ -238,15 +244,11 @@ def main():
     parser.add_argument('--outfit', choices=['teal','ochre'], default='teal')
     args=parser.parse_args();args.out.mkdir(parents=True,exist_ok=True)
     master=Image.open(args.assets/'guardian-body-study.png').convert('RGBA').resize((1254,1254),Image.Resampling.LANCZOS)
-    poses=[frame_pose(i) for i in range(len(DATA['poses']))]
-    for i,pose in enumerate(poses):
-        nxt=poses[(i+1)%len(poses)]
-        for sub in range(3):
-            mixed={key:lerp(value,nxt[key],sub/3) for key,value in pose.items()}
-            frame=render(master,mixed,args.outfit)
-            frame.save(args.out/f'walk-{i*3+sub:02d}.png')
-            if sub==0:
-                frame.save(args.out/f'pose-{i+1}.png')
+    for i in range(FPS):
+        frame=render(master,frame_pose(i/FPS),args.outfit)
+        frame.save(args.out/f'walk-{i:02d}.png')
+        if i%3==0:
+            frame.save(args.out/f'pose-{i//3+1}.png')
     atlas=Image.new('RGBA',(6*SIZE,4*HEIGHT))
     frames={}
     for i in range(24):
@@ -262,7 +264,7 @@ def main():
     atlas.save(args.out/(stem+'.png'))
     metadata={'frames':frames,'meta':{'image':stem+'.png','size':{'w':atlas.width,'h':atlas.height},'scale':'1'}}
     (args.out/(stem+'.json')).write_text(json.dumps(metadata,separators=(',',':'))+'\n')
-    print('Rendered eight marked exposures and sixteen linear in-betweens into an atlas.')
+    print('Rendered one phase-registered walk cycle into an atlas.')
 
 
 if __name__=='__main__':

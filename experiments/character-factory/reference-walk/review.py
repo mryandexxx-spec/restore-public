@@ -5,7 +5,7 @@ import subprocess
 from pathlib import Path
 from functools import lru_cache
 from PIL import Image, ImageDraw, ImageFont
-from walk_study import DATA, SIZE, HEIGHT
+from cycle import CONTACT, DATA
 
 parser=argparse.ArgumentParser(description=__doc__)
 for key in ('baseline','teal','ochre','photo','out'):
@@ -35,15 +35,15 @@ def paste(im,tile,anchor,to,mul):
 def panel(mode,i,costume,zoom=False):
     im=Image.new('RGB',(388,364),bg)
     if mode=='old':
-        # The old cycle begins with the near foot forward. Match the near
+        # Both cycles now begin with the near foot forward. Match the near
         # foot's rear-to-front passage, not the unrelated source frame numbers.
-        tile,anch=old_frame(costume,(round(i/24*20)+12)%20)
+        tile,anch=old_frame(costume,round(i/24*20)%20)
         paste(im,tile,anch,(178,328),1.63)
     elif mode=='new':
         tile=Image.open((args.teal if costume=='teal' else args.ochre)/f'walk-{i:02d}.png')
         paste(im,tile,(132,295),(178,328),1.215)
     else:
-        phase=i//3; left=DATA['cropX'][phase];hip=DATA['poses'][phase][7][0]
+        phase=(i//3+CONTACT['near'])%8; left=DATA['cropX'][phase];hip=DATA['poses'][phase][7][0]
         tile=src.crop(tuple(round(z*scale) for z in [left+2,12,left+178,243])).convert('RGBA')
         paste(im,tile,((hip-2)*scale,225*scale),(178,328),1.48/scale)
     if zoom:
@@ -54,7 +54,7 @@ def panel(mode,i,costume,zoom=False):
 def frame(kind,i):
     zoom=kind==2; source=kind==1
     costume='ochre' if kind==3 else 'teal'
-    if source: title='От съёмки к позе'; left='Мейбридж · таблица 5';right='Та же фаза у стража';foot='8 исходных кадров показаны по порядку'
+    if source: title='От съёмки к позе'; left='Мейбридж · таблица 5';right='Согласованный шаг';foot='Фазы двух ног сведены к единому циклу стража'
     elif zoom: title='Таз и верх бёдер · замедлено';left='Прежняя сборка';right='Цельный рисунок таза';foot='На широком шаге видна деформация складок'
     elif kind==3: title='Второй костюм';left='Прежняя сборка';right='Те же позы шага';foot='Оба новых костюма используют одну разметку движения'
     else: title='Походка стража';left='Прежняя сборка';right='По разметке съёмки';foot='В обеих колонках цикл занимает одну секунду'
