@@ -120,3 +120,11 @@ test('manual priority stays selected across the increased offensive skill reach'
   s.heroCombat.vanguard.ultimate=100;step(s,{...idle,ultimate:true});ticks(s,120);
   assert.ok(s.enemies[0].hp<s.enemies[0].maxHp,'The ranged ultimate must reach the selected target');
 });
+
+test('incoming real damage interrupts an unreleased ranged skill',()=>{
+  const s=fixture('staff',110);s.heroCombat.vanguard.cooldowns.auto=999;
+  s.enemies[0].telegraph={x:s.player.x,y:s.player.y,radius:82,remaining:.1,duration:.85};
+  const hp=s.player.hp;step(s,{...idle,ability1:true});assert.ok(s.pendingHits.length>0);
+  ticks(s,20);assert.ok(s.player.hp<hp);assert.equal(s.pendingHits.length,0);
+  assert.equal(s.projectiles.length,0);assert.ok(!s.events.some(e=>e.type==='release'));
+});

@@ -96,6 +96,14 @@ try {
     assert.equal(view.direct.costume,costume); assert.equal(shot.spec.visual,weapon.includes('bow')?'arrow':weapon==='staff'?'ice':'fire');
     assert.equal(view.direct.clip,costume+'-'+(weapon.includes('bow') ? weapon==='composite-bow'?'composite':'bow' : 'cast'));
     const beforeHp=flight.enemies[0].hp;
+    // Fight time continues while snapshots and screenshots cross the browser.
+    // Cast inside a real enemy windup/cooldown window; an incoming hit is allowed
+    // to interrupt a gesture and must not be mistaken for a release regression.
+    const skillWindow=await wait('actual uninterrupted first-skill window',v=>{
+      const lead=v.view.weapon.windup+.2;
+      return v.view.canAbility1 && v.player.pose!=='hit' && v.enemies.every(e=>e.hp<=0 || (e.telegraph ? e.telegraph.remaining>lead : e.attackCooldown>lead));
+    },5000);
+    report.skillWindows ??= [];report.skillWindows.push({weapon,costume,player:skillWindow.player,enemies:skillWindow.enemies,events:skillWindow.events});
     await page.keyboard.press('1');
     const double=await wait('two actual projectiles of first ability', v=>v.projectiles.some((a,n,all)=>all.some((b,m)=>n!==m && a.attackId===b.attackId)),5000);
     report.shots.push({weapon,costume,firstShot:shot,clip:view.direct,double:double.projectiles});
@@ -123,5 +131,5 @@ try {
   assert.equal(installed.progress.settings.directClips,true); assert.equal(installed.renderer.art.mode,'pilot'); assert.ok(directPlayer(installed).direct);
   assert.equal(final.progress.costumes.vanguard,'scarlet'); assert.equal(final.progress.equipment.vanguard,'probe-bow'); assert.deepEqual(report.errors,[]);
   report.status='passed'; console.log('PASS direct clips, 8 loadouts, two orientations, auto/double flights, old progress and real reward');
-} catch(e) { report.status='failed'; report.failure=String(e.stack||e); await picture('failure').catch(()=>{}); throw e; }
+} catch(e) { report.status='failed'; report.failure=String(e.stack||e); report.lastSnapshot=last; await picture('failure').catch(()=>{}); throw e; }
 finally { if(video)report.motion=await finishMotionVideo(video).catch(e=>({error:String(e)})); writeFileSync('evidence/direct-combat.json',JSON.stringify(report,null,2)+'\n'); await context.close(); await browser.close(); }
