@@ -1,3 +1,4 @@
+import { applyAccent, type ActorAccent } from './actor-accent.js';
 import type Phaser from 'phaser';
 import { advanceLocomotion, type LocomotionState } from './actor-assets.js';
 import { project } from './assets.js';
@@ -83,5 +84,6 @@ export class FactoryActor {
       factory: { hero, outfit, item: item.layer, clip, frame: index, held } };
   }
   diagnostics(): FactoryDiagnostics { return this.sample; }
+  feedback(accent: ActorAccent): void { applyAccent(this.figure, [this.body, this.item], accent); }
   destroy(): void { this.root.destroy(true); }
 }

@@ -31,6 +31,7 @@
     "src/direct-art.ts",
     "src/projectiles.ts",
     "src/factory-content.ts",
-    "src/projectile-visual.ts"
+    "src/projectile-visual.ts",
+    "src/feedback.ts"
   ]
 }

@@ -1,0 +1,68 @@
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { mkdirSync, writeFileSync, readFileSync } from 'node:fs';
+import { webkit } from 'playwright';
+import { beginMotionVideo, finishMotionVideo } from './video-evidence.mjs';
+const out = 'evidence/feedback'; mkdirSync(out,{recursive:true});
+const port = 4182, base = `http://127.0.0.1:${port}/restore-public/game/tests/feedback-review.html`;
+const server = spawn(process.execPath,['node_modules/vite/bin/vite.js','--host','127.0.0.1','--port',String(port),'--strictPort'],{env:{...process.env,GAME_BUILD_MODE:'demo'},stdio:['ignore','pipe','pipe']});
+let log='';server.stdout.on('data',d=>log+=d);server.stderr.on('data',d=>log+=d);
+const browser = await webkit.launch(), results=[];
+const snapshot = page=>page.evaluate(()=>window.cf2Review.snapshot());
+async function frame(page,n=1,input) { await page.evaluate(({n,input})=>window.cf2Review.next(n,input),{n,input});await page.clock.runFor(34);return snapshot(page); }
+try {
+  for(let i=0;i<60;i++){try{const r=await fetch(base);if(r.ok)break;}catch{}await new Promise(r=>setTimeout(r,100));}
+  for(const [family,action,side,portrait,extra] of [
+    ['blade','auto','right',false,''],['blade','ability1','left',true,''],['blade','ultimate','right',false,'&fatal'],
+    ['ice','auto','right',true,''],['fire','auto','left',false,''],['bow','dodge','right',true,'&incoming'],
+  ]) for(const mode of ['before','after']) {
+    const context=await browser.newContext({viewport:portrait?{width:430,height:932}:{width:956,height:540},isMobile:true,hasTouch:true,
+      reducedMotion:family==='bow'?'reduce':'no-preference'});
+    const page=await context.newPage(),errors=[]; await page.clock.install();page.on('pageerror',e=>errors.push(e.message));
+    const fps=family==='bow'?30:60;
+    await page.goto(`${base}?art=pilot&feedback=${mode}&family=${family}&action=${action}&side=${side}&fps=${fps}${extra}`);
+    await page.waitForFunction(()=>window.cf2Review?.snapshot().ready||window.cf2Review?.snapshot().error);
+    assert.equal((await snapshot(page)).error,'');
+    await page.clock.pauseAt(await page.evaluate(()=>Date.now()+1000));
+    let hit,warning;
+    if(family==='bow') {
+      // Capture the real warning first; the dodge is then manually directed away.
+      warning=await frame(page,20,{x:0,y:0});
+      assert.ok(warning.enemies[0].telegraph);hit=await frame(page,1,{x:1,y:0,dodge:true});
+    } else for(let i=0;i<120;i++) {
+      const s=await frame(page);
+      if(s.effects.some(e=>e.feedback)){hit=s;break;}
+    }
+    assert.ok(hit,`${family}/${action} never resolved`);
+    const rendered=hit.renderer.art.feedback;
+    assert.equal(rendered.mode,mode);
+    if(mode==='after')assert.ok(rendered.active.length>0,`${family} missed first render`);
+    else assert.equal(rendered.active.length,0);
+    const name=`${family}-${action}-${mode}`;
+    await page.screenshot({path:`${out}/${name}.jpg`,type:'jpeg',quality:50});
+    if(mode==='after'&&family==='fire'){
+      await page.evaluate(()=>window.cf2Review.pause());await page.clock.runFor(60);await page.evaluate(()=>window.cf2Review.resume());await page.clock.runFor(50);
+      assert.equal((await snapshot(page)).renderer.art.feedback.active.length,0,'Pause replayed a contact');
+    }
+    if(extra.includes('fatal')){await page.clock.runFor(400);assert.equal((await snapshot(page)).renderer.art.feedback.active.length,0,'Frozen result retained a fatal contact');}
+    const mechanics={tick:hit.tick,phase:hit.phase,player:hit.player,enemies:hit.enemies,events:hit.events,shots:hit.shots};
+    results.push({family,action,side,mode,fps,reduced:family==='bow',mechanics,feedback:rendered,warning,errors});
+    if(mode==='after'){
+      const a=results.find(r=>r.family===family&&r.action===action&&r.mode==='before');
+      assert.deepEqual(mechanics,a.mechanics,'Presentation changed replay');
+      await page.evaluate(()=>window.cf2Review.retreat());await page.clock.runFor(50);
+      assert.equal((await snapshot(page)).renderer.art.feedback.active.length,0,'Ghost on retreat');
+    }
+    assert.deepEqual(errors,[]);await context.close();
+  }
+  const videoContext=await browser.newContext({viewport:{width:956,height:540},isMobile:true,hasTouch:true});
+  const videoPage=await videoContext.newPage();
+  await videoPage.goto(`${base}?art=pilot&family=blade&feedback=after`);
+  await videoPage.waitForFunction(()=>window.cf2Review?.snapshot().ready);
+  const video=await beginMotionVideo(videoPage,{name:'cf2-melee',size:{width:956,height:540}});
+  await videoPage.evaluate(()=>window.cf2Review.play());await videoPage.waitForTimeout(650);
+  results.push({video:await finishMotionVideo(video)});await videoContext.close();
+  const source=JSON.parse(readFileSync('public/build-info.json'));
+  writeFileSync(`${out}/report.json`,JSON.stringify({source,scope:'Test-only renderer/core fixtures; no persistence. Actual world journey in game/factory smoke.',results},null,2));
+  console.log('PASS CF2 matched A/B actual rendering: melee tiers, fatal, fire/ice, reduced-motion 30FPS dodge and telegraph, pause and retreat');
+} finally { await browser.close();server.kill();writeFileSync(`${out}/server.log`,log); }

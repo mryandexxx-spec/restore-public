@@ -1,3 +1,4 @@
+import { applyAccent, type ActorAccent } from './actor-accent.js';
 import type Phaser from 'phaser';
 import { getWeapon, type Actor, type GameState } from './core.js';
 import { project } from './assets.js';
@@ -200,5 +201,6 @@ export class PaintedActor {
     };
   }
 
+  feedback(accent: ActorAccent): void { applyAccent(this.puppet, [this.body, this.hand, this.weapon, this.legs.near.upper, this.legs.near.lower, this.legs.far.upper, this.legs.far.lower], accent); }
   destroy(): void { this.root.destroy(true); this.health.destroy(); }
 }

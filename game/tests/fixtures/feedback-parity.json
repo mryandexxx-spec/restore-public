@@ -1,0 +1,518 @@
+{
+  "baseline": "be5b6a7503a80b540975f5aaf910a75b5943c235",
+  "description": "Original core. 180 ticks each; excludes only effects/effectSerial/static content.",
+  "cases": [
+    {
+      "case": {
+        "action": "auto",
+        "outcome": "hit",
+        "side": 1
+      },
+      "digest": "37fd4a5034fed40463c722a4ceb611b384a9edfe29c7022bce7c849d2a778945"
+    },
+    {
+      "case": {
+        "action": "auto",
+        "outcome": "hit",
+        "side": -1
+      },
+      "digest": "3bd0183399b729476b08ec5d5a042c323643f58f7f519307ea9a0f23419aefb3"
+    },
+    {
+      "case": {
+        "action": "auto",
+        "outcome": "miss",
+        "side": 1
+      },
+      "digest": "c914c49f7227ed3a980f46af2abcf612b13247b1e077c6bfdc0de94af461525b"
+    },
+    {
+      "case": {
+        "action": "auto",
+        "outcome": "miss",
+        "side": -1
+      },
+      "digest": "a8b7ea3ade53a18a725c8dcfeb480d735463dda3a2bb364a7c4a49739a5203f7"
+    },
+    {
+      "case": {
+        "action": "auto",
+        "outcome": "wall",
+        "side": 1
+      },
+      "digest": "101ff8bb8a89f5507798d4975bdffc8dbdb9a0c880e6aa2cd0b8d4d0fc6ce9f2"
+    },
+    {
+      "case": {
+        "action": "auto",
+        "outcome": "wall",
+        "side": -1
+      },
+      "digest": "832423273ab27d8101d48fec1e9c8cd6cdec56b85a404fca22ae4fdaf85d8456"
+    },
+    {
+      "case": {
+        "action": "auto",
+        "outcome": "dodge",
+        "side": 1
+      },
+      "digest": "377d835539da016a8d6f57e56cacc4e4968abeb4c7b222301058ddcf8a4ec293"
+    },
+    {
+      "case": {
+        "action": "auto",
+        "outcome": "dodge",
+        "side": -1
+      },
+      "digest": "1cbf57eefd6794e1f47e30b52ede43584b4ea2554f1e9b842c7df7c05987d741"
+    },
+    {
+      "case": {
+        "action": "auto",
+        "outcome": "swap",
+        "side": 1
+      },
+      "digest": "d7421ee5c817cdf187f7a90e39175a497f4b5afcf0df7fe44e544fbcedbf2674"
+    },
+    {
+      "case": {
+        "action": "auto",
+        "outcome": "swap",
+        "side": -1
+      },
+      "digest": "c4b922509ed798f0590d9e4233e6f585881d5575800cd3fc9d61162f332ddd54"
+    },
+    {
+      "case": {
+        "action": "auto",
+        "outcome": "retreat",
+        "side": 1
+      },
+      "digest": "45328938c072a9d5f724c9ca7174c597b82270d59c1849d28bc44078afa3eb3b"
+    },
+    {
+      "case": {
+        "action": "auto",
+        "outcome": "retreat",
+        "side": -1
+      },
+      "digest": "6306ddcd31063707c2df63dc68be3d2269be34c6fde1bde57ba6bd18cc2a838b"
+    },
+    {
+      "case": {
+        "action": "auto",
+        "outcome": "fatal",
+        "side": 1
+      },
+      "digest": "1da6a688a4bae17bc152078db199d8e26673a46440347fc09e12601093994df5"
+    },
+    {
+      "case": {
+        "action": "auto",
+        "outcome": "fatal",
+        "side": -1
+      },
+      "digest": "90846c267516d9ff7a3c430e2f8964246bb3384aaf199e61631854f88792e124"
+    },
+    {
+      "case": {
+        "action": "auto",
+        "outcome": "incoming",
+        "side": 1
+      },
+      "digest": "711512cf7d72bb62acb44815443b4b9775167899cfcd9f78e8827950176d1a82"
+    },
+    {
+      "case": {
+        "action": "auto",
+        "outcome": "incoming",
+        "side": -1
+      },
+      "digest": "6078acc486a5368c0fba4b9aa61605eaf3adf5cfdc34ba379922c560ebd986b6"
+    },
+    {
+      "case": {
+        "action": "ability1",
+        "outcome": "hit",
+        "side": 1
+      },
+      "digest": "0793d562a9f7b25ed2dd9b0133f441be8864de90997c9f8499dc8ebe04afbeb4"
+    },
+    {
+      "case": {
+        "action": "ability1",
+        "outcome": "hit",
+        "side": -1
+      },
+      "digest": "90a7d33c1a8c43ac3095e330fa0b0ecbaaec3f1d6b86154ef0e5b0ce1d118db6"
+    },
+    {
+      "case": {
+        "action": "ability1",
+        "outcome": "miss",
+        "side": 1
+      },
+      "digest": "4ebe2448a2bb85590e9f5e517984ca0eddb7a23a84470eb53f2a62ed6160d6da"
+    },
+    {
+      "case": {
+        "action": "ability1",
+        "outcome": "miss",
+        "side": -1
+      },
+      "digest": "5970eb38e92b1030c26331f8b54c472b1967b8a7a1849dd110a07b21edc26c55"
+    },
+    {
+      "case": {
+        "action": "ability1",
+        "outcome": "wall",
+        "side": 1
+      },
+      "digest": "c1429b3e34623cd0b1e7681a5ebc7d834b6e952ad5045e66dcaef62c2165e05d"
+    },
+    {
+      "case": {
+        "action": "ability1",
+        "outcome": "wall",
+        "side": -1
+      },
+      "digest": "aa3824c4d4af5ac2988094cbf227ea222f732565e0ddfc8d74509c95802e244f"
+    },
+    {
+      "case": {
+        "action": "ability1",
+        "outcome": "dodge",
+        "side": 1
+      },
+      "digest": "148fb98c746d6edf6aee36007835b7d61ab68a99e0d1ed52cb4f5f81367a8cbe"
+    },
+    {
+      "case": {
+        "action": "ability1",
+        "outcome": "dodge",
+        "side": -1
+      },
+      "digest": "fb446dc8aa656921973901d659ac3121fe03c20f093a3d02a9042e8abba909bb"
+    },
+    {
+      "case": {
+        "action": "ability1",
+        "outcome": "swap",
+        "side": 1
+      },
+      "digest": "9fd5b9566a2343979633672cb17baea5a489cfb80d47a8233344898a3c7ae9ea"
+    },
+    {
+      "case": {
+        "action": "ability1",
+        "outcome": "swap",
+        "side": -1
+      },
+      "digest": "eb3ee5e2b43fdb10b1de9a111efc5dcdafd7695ba480515b402ebe2f0d983a07"
+    },
+    {
+      "case": {
+        "action": "ability1",
+        "outcome": "retreat",
+        "side": 1
+      },
+      "digest": "12b7f831a109567289ae48cbe34ad25b555a34b6684c06d7aa35a16b2a8a6fe9"
+    },
+    {
+      "case": {
+        "action": "ability1",
+        "outcome": "retreat",
+        "side": -1
+      },
+      "digest": "cd36495e794ee0d5b3b4df41a11a9d762e224bbf3d8c0ac0912e9bb5ed8a267b"
+    },
+    {
+      "case": {
+        "action": "ability1",
+        "outcome": "fatal",
+        "side": 1
+      },
+      "digest": "4dadc001a34d4060edb027973e80131745881be0af554c009aaf923774728a73"
+    },
+    {
+      "case": {
+        "action": "ability1",
+        "outcome": "fatal",
+        "side": -1
+      },
+      "digest": "846e4649fefe9a5fb9a6c236408662186bc1d5e62dfa5e1b88b7b7c78d85f478"
+    },
+    {
+      "case": {
+        "action": "ability1",
+        "outcome": "incoming",
+        "side": 1
+      },
+      "digest": "d9c8dce80307fd9b7b7a7e0d1cc5dd28275a38e2205fb470a4a312433b512f5e"
+    },
+    {
+      "case": {
+        "action": "ability1",
+        "outcome": "incoming",
+        "side": -1
+      },
+      "digest": "d5cba4a0a7e2733b3b0036bc802c81471c08cfa4e73618c2968b3e18b82d2055"
+    },
+    {
+      "case": {
+        "action": "ability2",
+        "outcome": "hit",
+        "side": 1
+      },
+      "digest": "ce1e528f3c09c05810a4a3ae85d00cb5d79f9f80fc081e00b4eef53d72f21572"
+    },
+    {
+      "case": {
+        "action": "ability2",
+        "outcome": "hit",
+        "side": -1
+      },
+      "digest": "ec7c0d7d275b1a0fb80b522a864abdd05c5cc5207ac0cfa5b45dc2ff6310a18c"
+    },
+    {
+      "case": {
+        "action": "ability2",
+        "outcome": "miss",
+        "side": 1
+      },
+      "digest": "ab7322c06a8e6006109586f18c0b4e5fd19a57114e85792139dacd6a5dc922e0"
+    },
+    {
+      "case": {
+        "action": "ability2",
+        "outcome": "miss",
+        "side": -1
+      },
+      "digest": "d8586fab168a8681579db816f7278e299340ba3cb82ca58bf4d23814cab82785"
+    },
+    {
+      "case": {
+        "action": "ability2",
+        "outcome": "wall",
+        "side": 1
+      },
+      "digest": "39817894f25d44813893a799cb5b0b37097ac6ef1f7a6de7f49d8f7c9d8e7996"
+    },
+    {
+      "case": {
+        "action": "ability2",
+        "outcome": "wall",
+        "side": -1
+      },
+      "digest": "4d639af8c429f50bc6cededcc3a6fe26a59189f98358a206fe079369c7bb9dea"
+    },
+    {
+      "case": {
+        "action": "ability2",
+        "outcome": "dodge",
+        "side": 1
+      },
+      "digest": "78a80e0e23e5f9f25eb3751fb2e36b4502ce208194dfdde27f27d0bc3715ee69"
+    },
+    {
+      "case": {
+        "action": "ability2",
+        "outcome": "dodge",
+        "side": -1
+      },
+      "digest": "dd6d9c765d52fdb39ed897c0750edbc9362be83a82982a95977c052ce55014fe"
+    },
+    {
+      "case": {
+        "action": "ability2",
+        "outcome": "swap",
+        "side": 1
+      },
+      "digest": "ffb02f94f78025757a21ac4d11ac11d3ab11f27e1b1944fc8c7d74aeff056f7d"
+    },
+    {
+      "case": {
+        "action": "ability2",
+        "outcome": "swap",
+        "side": -1
+      },
+      "digest": "e51cceed9f5cd474c0a3b2d7135416d719039395c83e0a65bddf1a40171399de"
+    },
+    {
+      "case": {
+        "action": "ability2",
+        "outcome": "retreat",
+        "side": 1
+      },
+      "digest": "b16f73e3a0defebde886f84c98d860bc550a0666dc5385ef5eec01a73ded1690"
+    },
+    {
+      "case": {
+        "action": "ability2",
+        "outcome": "retreat",
+        "side": -1
+      },
+      "digest": "89843a613e5d0d4d09fbd38ca2800cc7341236f9d447a0ce576b1f5b178ccb41"
+    },
+    {
+      "case": {
+        "action": "ability2",
+        "outcome": "fatal",
+        "side": 1
+      },
+      "digest": "590f5e7ac0e3c68a9eef25e7d6bfd512560189886d734d616760e16d52ecf17c"
+    },
+    {
+      "case": {
+        "action": "ability2",
+        "outcome": "fatal",
+        "side": -1
+      },
+      "digest": "1c278371e04ad377495b784adb1ec4a49b9113708b462d42234dd1d31ffe3dfc"
+    },
+    {
+      "case": {
+        "action": "ability2",
+        "outcome": "incoming",
+        "side": 1
+      },
+      "digest": "4272ee24994e4ed41805af59e8d1e92dd87a92512ab707686a869e5c1e66ca58"
+    },
+    {
+      "case": {
+        "action": "ability2",
+        "outcome": "incoming",
+        "side": -1
+      },
+      "digest": "4155ce52592253f3aa5d550d0b56f231d032687ac7d37fddd56642a8c73a478b"
+    },
+    {
+      "case": {
+        "action": "ultimate",
+        "outcome": "hit",
+        "side": 1
+      },
+      "digest": "28466254c3449d9058305c71c9c1641e834bc5eaa7f665087cfba8bba5e03cc5"
+    },
+    {
+      "case": {
+        "action": "ultimate",
+        "outcome": "hit",
+        "side": -1
+      },
+      "digest": "60630a66fd5bc3405e4d090d6caee8420917e7ef35ed5da776fae9ca5010d637"
+    },
+    {
+      "case": {
+        "action": "ultimate",
+        "outcome": "miss",
+        "side": 1
+      },
+      "digest": "9df80c64d5874a25ab9292942c10ecdf8975af26dd30b092afbcb736ac951a5b"
+    },
+    {
+      "case": {
+        "action": "ultimate",
+        "outcome": "miss",
+        "side": -1
+      },
+      "digest": "789a3b1c00b4c0a15dc924eeed74b96c7812725046d5eeaf5a6cfc58792d94f4"
+    },
+    {
+      "case": {
+        "action": "ultimate",
+        "outcome": "wall",
+        "side": 1
+      },
+      "digest": "cd1284be4743a0161d5bb134132dd73bcd563aa2b0307f014699e6c05ecfcc5b"
+    },
+    {
+      "case": {
+        "action": "ultimate",
+        "outcome": "wall",
+        "side": -1
+      },
+      "digest": "65a6c87a17d755a5d9ee5b08a1ac6c8d40ea119b5ea9762c41b7b77d16210190"
+    },
+    {
+      "case": {
+        "action": "ultimate",
+        "outcome": "dodge",
+        "side": 1
+      },
+      "digest": "e2def6cf0f506760d1796570d97b8fa56d99b6da0c5f211065b16df28093a799"
+    },
+    {
+      "case": {
+        "action": "ultimate",
+        "outcome": "dodge",
+        "side": -1
+      },
+      "digest": "9dbbe6a22da037849783828d2966e3b67f3dd28493b5f9cc21c5e302a690c751"
+    },
+    {
+      "case": {
+        "action": "ultimate",
+        "outcome": "swap",
+        "side": 1
+      },
+      "digest": "e42e8d4c9abbec3a90b823b869870132ed8f77c7125028ce9307e0ad7375ad8c"
+    },
+    {
+      "case": {
+        "action": "ultimate",
+        "outcome": "swap",
+        "side": -1
+      },
+      "digest": "d0f8a82d2643e968f348520d92f1f1de63b0d6dca267466c385047e5032a2e6a"
+    },
+    {
+      "case": {
+        "action": "ultimate",
+        "outcome": "retreat",
+        "side": 1
+      },
+      "digest": "8762d98540fc75a4351da2c280076f143470db7baa81bbd6a9969af4657e9573"
+    },
+    {
+      "case": {
+        "action": "ultimate",
+        "outcome": "retreat",
+        "side": -1
+      },
+      "digest": "8fae5d89c09101c9906005463d71334509c68c52b2e21bdbd69c4a8eb26feae4"
+    },
+    {
+      "case": {
+        "action": "ultimate",
+        "outcome": "fatal",
+        "side": 1
+      },
+      "digest": "576a748cdb15ff6b3955be2377724f72b7d304379b074953d93706def662696c"
+    },
+    {
+      "case": {
+        "action": "ultimate",
+        "outcome": "fatal",
+        "side": -1
+      },
+      "digest": "1aba0b5d3818035af7631eb3dc4ac6391ba0249b4bc01e8c7b92b6c69de4854a"
+    },
+    {
+      "case": {
+        "action": "ultimate",
+        "outcome": "incoming",
+        "side": 1
+      },
+      "digest": "eac9bea1bb09b8f75605326e975c1314d9900b2f6f988e7d8173a586622ba21a"
+    },
+    {
+      "case": {
+        "action": "ultimate",
+        "outcome": "incoming",
+        "side": -1
+      },
+      "digest": "576eed6a31d0fd154adc9e14df1d9d78149f0cdc52a91e605a708f5050ed6492"
+    }
+  ]
+}
