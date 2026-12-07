@@ -21,7 +21,9 @@ The specimen covers one view. The arm articulation is still a projected 2D
 pose, particularly visible on the drawing elbow. Character production cost
 and device/owner acceptance remain open.
 
-Node 24 (no npm dependencies for native rendering):
+The right-facing gait uses separate knee and elbow bend directions. The hands counter-swing during walking, and the support foot moves at the nominal ground speed used by the viewer. Combat poses include hip, chest and free-arm keys. Editable projects use lossless ZIP compression and are reopened with the native reader during export.
+
+Node 24 and Python 3 (standard library for ZIP packaging):
 
     npm test
     npm run build

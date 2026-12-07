@@ -62,7 +62,7 @@ export function createCharacter(textures) {
     doc.bones[mount].inherit='onlyTranslation';
     const pose=new Pose(doc);
     for(const [type,chain,end,bend] of [
-      ['hand',[upper,fore],wrist,true],['foot',[thigh,shin],foot,true]
+      ['hand',[upper,fore],wrist,true],['foot',[thigh,shin],foot,false]
     ]) {
       const target=bone('target_'+type+'_'+side,0,...pose.world[end].apply([0,0]));
       doc.ik.push({name:'ik_'+type+'_'+side,order:doc.ik.length,skinRequired:false,

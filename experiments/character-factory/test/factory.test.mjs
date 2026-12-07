@@ -58,3 +58,28 @@ test('walk and cast keep the rendered figure connected throughout both outfits',
       assert.equal(largeIslands(png,frame),1,outfit+' '+name);
   }
 });
+
+test('both knees lead toward +X in swing, arms counter-swing and the supporting boot stays planted',async()=>{
+  const {Pose}=await import('../vendor/rigby/src/core/pose.js');
+  const {doc,ids}=character, walk=doc.animations.find(clip=>clip.name==='walk');
+  function joints(time,side){
+    const pose=new Pose(doc);pose.apply(doc,walk,time,1);pose.updateWorld(doc);
+    return ['thigh_','shin_','foot_','upperarm_','hand_'].map(n=>pose.world[ids[n+side]]);
+  }
+  for(const [side,stance] of [['near',0],['far',.5]]){
+    const phase=t=>(t+stance)%1;
+    const planted=joints(phase(0),side)[2].tx;
+    for(let tick=0;tick<=10;tick++){
+      const t=tick/20, foot=joints(phase(t),side)[2];
+      assert.ok(Math.abs(foot.tx+t*CLIPS.walk.nominalSpeed-planted)<1,side+' stance slide');
+      assert.ok(Math.abs(foot.ty)<1,side+' stance lift');
+    }
+    for(const t of [.6,.7,.75,.8,.9]){
+      const [hip,knee,foot]=joints(phase(t),side);
+      const axisAtKnee=hip.tx+(foot.tx-hip.tx)*(knee.ty-hip.ty)/(foot.ty-hip.ty);
+      assert.ok(knee.tx-axisAtKnee>12,side+' reversed knee at '+t);
+    }
+    const a=joints(phase(0),side), b=joints(phase(.5),side);
+    assert.ok((b[4].tx-b[3].tx)-(a[4].tx-a[3].tx)>35,side+' arm swing');
+  }
+});
