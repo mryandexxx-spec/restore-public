@@ -542,7 +542,8 @@ async function run() {
     const platform = await page.evaluate(async () => ({ controller: navigator.serviceWorker.controller?.scriptURL ?? null, scopes: (await navigator.serviceWorker.getRegistrations()).map(registration => registration.scope) }));
     assert.equal(platform.controller, new URL('sw.js', baseURL).href); assert.deepEqual(platform.scopes, [baseURL.href]);
     evidence.observations.boot = { platform, renderer: value.renderer, layout: await visibleBounds(['#joystick', '#collection-open', '#hero-vanguard', '#hero-ranger', '#hero-warden', '#settings-open']) };
-    assert.equal(value.renderer.art.mode, 'baseline', 'Ordinary game route must retain the accepted presentation');
+    assertPilotArt(value);
+    assert.deepEqual(Object.keys(value.progress.heroes).sort(), ['ivan','ranger','vanguard','warden','yaga'], 'Ordinary route must expose the unified five-hero collection');
     await screenshot('world');
     navigationURL = pilotURL.href; navigationUntil = Date.now() + 25000;
     await page.goto(navigationURL, { waitUntil: 'domcontentloaded', timeout: 20000 });

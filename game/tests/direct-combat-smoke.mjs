@@ -105,7 +105,7 @@ try {
     },5000);
     report.skillWindows ??= [];report.skillWindows.push({weapon,costume,player:skillWindow.player,enemies:skillWindow.enemies,events:skillWindow.events});
     await page.keyboard.press('1');
-    const double=await wait('two actual projectiles of first ability', v=>v.projectiles.some((a,n,all)=>all.some((b,m)=>n!==m && a.attackId===b.attackId)),5000);
+    const double=await wait('two actual projectiles of first ability', v=>{const shots=[...v.projectiles,...v.renderer.art.projectiles.contacts.map(c=>c.shot)];return shots.some(a=>shots.some(b=>a.id!==b.id&&a.attackId===b.attackId));},5000);
     report.shots.push({weapon,costume,firstShot:shot,clip:view.direct,double:double.projectiles});
     if ([0,3,4,7].includes(i)) await picture(weapon+'-'+costume);
     const hit=await wait('flight contact changes actual enemy HP',v=>v.phase==='result'||v.enemies[0].hp<beforeHp,6000);

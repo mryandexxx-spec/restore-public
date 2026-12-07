@@ -39,6 +39,7 @@ export const DEMO_LEDGER: LedgerConfig = {
 };
 export type SaveAction =
   | { type: 'receive-combat-kit' }
+  | { type: 'receive-starter-heroes' }
   | { type: 'costume'; heroId: string; costume: Costume }
   | { type: 'checkpoint'; checkpoint: Checkpoint }
   | { type: 'begin-encounter'; sessionId: string; encounterId: string; checkpoint: Checkpoint }
@@ -247,6 +248,15 @@ export function applyAction(current: SaveSnapshot, action: SaveAction, content: 
   save.contentVersion = content.configVersion; save.configVersion = config.version;
   let outcome: string;
   switch (action.type) {
+    case 'receive-starter-heroes': {
+      idle(save);let added=0;
+      for(const heroId of content.starter.heroIds) if(!own(save.heroes,heroId)) {
+        const definitionId=content.starter.equipment[heroId]!,itemId='starter-'+heroId;
+        if(own(save.items,itemId))fail('conflict','Starter item ID is occupied');
+        save.heroes[heroId]={level:1};save.items[itemId]={definitionId,level:1};save.equipment[heroId]=itemId;added++;
+      }
+      outcome=added?'starter-heroes-received':'starter-heroes-already-owned';break;
+    }
     case 'receive-combat-kit': {
       idle(save);
       let added = 0;

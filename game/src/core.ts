@@ -1,3 +1,5 @@
+import { projectileBodyContact } from './projectile-body.js';
+import { factoryWeapon } from './factory-content.js';
 /** Fixed-step gameplay. Persistent rewards, collection and money belong to the ledger. */
 import {
   type Content, type ProgressView, type Vec2, type Rect, type ZoneDef, type HeroDef, type WeaponDef, type EncounterDef,
@@ -113,7 +115,7 @@ export function createState(content: Content, progress: ProgressView): GameState
   };
 }
 export function getActiveHero(s: GameState): HeroDef { return getDefinition(s.content.heroes, s.activeHeroId); }
-export function getWeapon(s: GameState): WeaponDef { return getDefinition(s.content.weapons, s.selectedWeaponId); }
+export function getWeapon(s: GameState): WeaponDef { const weapon=getDefinition(s.content.weapons,s.selectedWeaponId); return getActiveHero(s).weaponProfile==='factory'?factoryWeapon(weapon):weapon; }
 export function getSkillRange(s: GameState, which: 'ability1' | 'ability2' | 'ultimate'): number {
   const weapon = getWeapon(s), range = getActiveHero(s).skills[which].range + (weapon.kind === 'staff' && which === 'ability1' ? 70 : 0);
   return range * (which !== 'ability2' && weapon.kind !== 'blade' ? weapon.skillRangeMultiplier ?? 1 : 1);
@@ -391,7 +393,12 @@ function flyProjectiles(s: GameState, dt: number): void {
     let t = 1, contact = false, target: Enemy | null = null;
     // Walls win exact ties; actors behind a wall never receive the hit.
     for (const wall of walls) { const at = segmentRect(shot, end, wall, shot.spec.radius); if (at !== null && at <= t) { t = at; contact = true; target = null; } }
-    for (const enemy of s.enemies) if (enemy.hp > 0) { const at = segmentCircle(shot, end, enemy, enemy.radius + shot.spec.radius); if (at !== null && (at < t || at === t && !contact)) { t = at; contact = true; target = enemy; } }
+    for (const enemy of s.enemies) if (enemy.hp > 0) {
+      const profile=getDefinition(s.content.enemies,enemy.definitionId).projectileHurtProfile;
+      if(profile&&!clearLine(shot,enemy,walls))continue;
+      const at=profile?projectileBodyContact(shot,travel,enemy,profile):segmentCircle(shot,end,enemy,enemy.radius+shot.spec.radius);
+      if(at!==null&&(at<t||at===t&&!contact)){t=at;contact=true;target=enemy;}
+    }
     shot.x += (end.x - shot.x) * t; shot.y += (end.y - shot.y) * t; shot.travelled += travel * t;
     if (contact || shot.travelled >= shot.maximum - 1e-9) {
       const outcome = target ? 'enemy' : contact ? 'wall' : 'expire';
