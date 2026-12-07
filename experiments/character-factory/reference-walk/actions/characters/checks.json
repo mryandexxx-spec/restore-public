@@ -1,0 +1,154 @@
+{
+  "engine": "4.2.1",
+  "browser": "131.0.6778.85",
+  "clips": {
+    "ivan": {
+      "idle": {
+        "frames": 30,
+        "atlasSize": [
+          1966,
+          536
+        ],
+        "event": [],
+        "distinctFrames": 20
+      },
+      "walk": {
+        "frames": 24,
+        "atlasSize": [
+          2047,
+          541
+        ],
+        "event": [],
+        "distinctFrames": 24
+      },
+      "hit": {
+        "frames": 17,
+        "atlasSize": [
+          1931,
+          532
+        ],
+        "event": [
+          {
+            "name": "hurt",
+            "frame": 2,
+            "time": 0.08
+          }
+        ],
+        "distinctFrames": 13
+      },
+      "death": {
+        "frames": 36,
+        "atlasSize": [
+          2029,
+          721
+        ],
+        "event": [
+          {
+            "name": "down",
+            "frame": 29,
+            "time": 1.16
+          }
+        ],
+        "distinctFrames": 30
+      },
+      "bow": {
+        "frames": 40,
+        "atlasSize": [
+          2034,
+          1076
+        ],
+        "event": [
+          {
+            "name": "release",
+            "frame": 25,
+            "time": 1.0
+          }
+        ],
+        "distinctFrames": 38
+      }
+    },
+    "yaga": {
+      "idle": {
+        "frames": 30,
+        "atlasSize": [
+          2045,
+          474
+        ],
+        "event": [],
+        "distinctFrames": 20
+      },
+      "walk": {
+        "frames": 24,
+        "atlasSize": [
+          1936,
+          480
+        ],
+        "event": [],
+        "distinctFrames": 24
+      },
+      "hit": {
+        "frames": 17,
+        "atlasSize": [
+          1989,
+          472
+        ],
+        "event": [
+          {
+            "name": "hurt",
+            "frame": 2,
+            "time": 0.08
+          }
+        ],
+        "distinctFrames": 13
+      },
+      "death": {
+        "frames": 36,
+        "atlasSize": [
+          2026,
+          636
+        ],
+        "event": [
+          {
+            "name": "down",
+            "frame": 29,
+            "time": 1.16
+          }
+        ],
+        "distinctFrames": 30
+      },
+      "cast": {
+        "frames": 54,
+        "atlasSize": [
+          2044,
+          1284
+        ],
+        "event": [
+          {
+            "name": "cast",
+            "frame": 33,
+            "time": 1.1
+          }
+        ],
+        "distinctFrames": 53
+      }
+    }
+  },
+  "halfSpeed": true,
+  "independentProjectiles": [
+    "arrow",
+    "spell"
+  ],
+  "viewports": [
+    [
+      430,
+      760
+    ],
+    [
+      844,
+      390
+    ]
+  ],
+  "interruption": true,
+  "offline": true,
+  "errors": []
+}

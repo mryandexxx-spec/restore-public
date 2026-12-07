@@ -328,7 +328,7 @@ def interp(values, idx, j, u):
     return (1 - u) * values[idx] + u * values[j]
 
 
-def hardware(body, pts, name, idx, j, u, frame, props):
+def hardware(body, pts, name, idx, j, u, frame, props, equipment=None):
     p = dict(zip(NAMES, pts))
     layer = Image.new("RGBA", SIZE)
     position = p["hn"]
@@ -338,8 +338,16 @@ def hardware(body, pts, name, idx, j, u, frame, props):
         tr = draw_prop(layer, props["sword"], position, (0.50, 0.87), 108, a)
         anchors["bladeTip"] = tr(0.5, 0)
     elif name == "cast":
-        a = interp([-83, -113, -109, -37, -43, -83], idx, j, u)
-        tr = draw_prop(layer, props["staff"], position, (0.5, 0.39), 219, a)
+        staff = equipment or {}
+        a = interp(staff.get("angles", [-83, -113, -109, -37, -43, -83]), idx, j, u)
+        tr = draw_prop(
+            layer,
+            props["staff"],
+            position,
+            staff.get("grip", (0.5, 0.39)),
+            staff.get("height", 219),
+            a,
+        )
         anchors["castOrigin"] = tr(0.50, 0.055)
     elif name == "bow":
         position = p["hf"]

@@ -1,0 +1,43 @@
+{
+  "bakes": 2,
+  "files": {
+    "manifest.json": "e39d3f2ec0dd3b2056c3ad07eb5baced59e33f6ea66c831a502b461a8dd7b124",
+    "ivan/walk-motion.json": "9ee60160ad1c8ddb2c07167fac18041243325efd43adbf1f35934ac423d5c448",
+    "ivan/bow.json": "7c334fb271d6e51c254330e361fabd3a945f7f153740ae1b2421c6aa8e4bcac8",
+    "ivan/walk.png": "c219f2c68f1f11e4b583d024c39b07c6c7898aafc344e438ab98b6c6cb5a7eb2",
+    "ivan/walk.json": "dbd161d2b7480a750b0fe0e177169baa1018b90dc1305f4e6f8adbf8c46c7185",
+    "ivan/hit-motion.json": "c97eccb60c96ef72bcdeae316d441cc215d3329897ceee7797b04fda928cef1d",
+    "ivan/bow-motion.json": "e401145e4d20e07de18c120b207926e55d5d8860bab1bac346f7e4af33b01fff",
+    "ivan/hit.json": "e84acfe15a0deb6860dea5cdd085cc36847ef3d62a3cbdebdd4943b092a3747e",
+    "ivan/idle-motion.json": "b10a66fe9d6892fe5b68933c9361d84c5d6f2dd97dd1a1013ef74ce751d976e4",
+    "ivan/idle.png": "cdd38648e96c4e3f4cd63b9d668f26c1a62cd4a84df495a8a94cdcb64773e5a4",
+    "ivan/death.png": "bcf64b3ae2d2dbc4816245af277b641d55c4bcc9d1134c9a1372d5ad7429772f",
+    "ivan/death.json": "290eb78078d1c9c1dbdf8514de4748baa0c4471c0c7b936417ccbb3662e08f58",
+    "ivan/bow.png": "5efc5360a328d34ce5d81a3ab6448e58eeb077cd6c7c27d90a02f943cf927755",
+    "ivan/idle.json": "fee1ee6379228f21994b151487d5e381266b19620fda75415ccc4d9bf00e80dc",
+    "ivan/death-motion.json": "a70575169109433b993ca1dda55cae2fd4d5a34e3fcdebd9a3bc69c638d537c9",
+    "ivan/hit.png": "f46c7da7ab676b41a493e7f115bb2e37b92df772b57153eb68bbd56e1e5ba213",
+    "yaga/walk-motion.json": "68be1569994ae6b1dbf5d985b15a3097e72fbb393ed297bc64e2b04d3bb6f920",
+    "yaga/walk.png": "01670d0ede429adef3a513a5211252da451cf93744254fe8e7021855c7e2ff8d",
+    "yaga/walk.json": "59533e1ffd0173d8201d352bd9b79a38f28197def6baa1295bf69def47a2c8ae",
+    "yaga/hit-motion.json": "1170c6a3d1e84c56df39c7c050749b40f6858853b7ee660ca778cd6433bb858e",
+    "yaga/cast.png": "1e6ece6c9b5c333b237f7b384a401bfbeb99efba49e9a8eae60f99a7fc31da54",
+    "yaga/hit.json": "76fc055df2c7624735f4c3d78b96eada058e92b15ef8b7e50c9f6cf5b88da518",
+    "yaga/idle-motion.json": "1c2233a36c7a8ee086865431dd82f7bb628037fbcd5356d45f70cf8ce2262b5d",
+    "yaga/idle.png": "df185840afd42563f85334563395cfb0d18e786f7d7b89d74686608a05e2f00d",
+    "yaga/death.png": "0a5ea7365cce60ac18ae5880aeba407ee5f90a315ec1852f9553ff3a1215e088",
+    "yaga/death.json": "686aac8f0df5b98fee1d248bc463754b0484e48c936312447641c81e3599153e",
+    "yaga/idle.json": "22f0b124d4b10c355b5164cf1639d4f682a22528999d71fa94e9124a9e3e23ad",
+    "yaga/cast-motion.json": "e98910cf283e35239c137b457bbe152280b9d6f08c919681d05914c310938aa7",
+    "yaga/death-motion.json": "048fdf817e2aed20ad318a8f3de19b05815d49ec0137b7f582babeb6849ef645",
+    "yaga/cast.json": "973f90c3261d18fac221109a3d278ba20d2a8391608017b1c0cc5c3d786420f8",
+    "yaga/hit.png": "2f8866955f6a135ad93eca55b692086e21807a59255cf7cbe5adb0c4cb9174ab"
+  },
+  "guardianCastUnchanged": {
+    "cast-motion.json": "67dd6f734c2300afed948d2137d3b2f023f77a5585abac4a36e5f619f588195c",
+    "ochre/cast.png": "3350997f60094f59ab2109dd50ff869bc76f0708e572af44c0858920090a448c",
+    "ochre/cast.json": "86bf1be9648ee54e92424430d93d32b565e667acc526ce3c45eed82d864a69a5",
+    "teal/cast.png": "3e0571e46eb977a42805c4f6ec0ba35f6408619c25a5bf6cc125117fc2f81c42",
+    "teal/cast.json": "86bf1be9648ee54e92424430d93d32b565e667acc526ce3c45eed82d864a69a5"
+  }
+}
