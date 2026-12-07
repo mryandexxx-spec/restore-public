@@ -55,7 +55,7 @@ GPU allocation or a promise of FPS, heat or startup improvements.
 absence of Factory images in actual precache, failed offline selection before
 commit, online body/item replacement, reserve eviction/re-addition, warm offline
 choices and portrait offline reload. Existing game/direct/factory journeys and
-PWA native waiting-update smoke remain. A synthetic catalogue expansion checks
+PWA checkpoint-coordinated update smoke remain. A synthetic catalogue expansion checks
 planning scope, not the performance or art quality of a thousand playable heroes.
 
 If the full review archive exceeds 25 MB, CI still fails. A separate, explicitly

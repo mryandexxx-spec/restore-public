@@ -1,35 +1,81 @@
 # Game PWA shell and update contract
 
-OPT1 optional resources (2026-12-07): Factory images now use immutable content-addressed paths, load for the selected squad and stay outside install precache. A same-origin CacheFirst cache retains at most 64 images. A new outfit/equipment/squad selection prepares its required images before the ordinary durable operation; an unavailable image refuses that selection without changing progress. Previously prepared packs support offline use until browser storage eviction. Shell update still uses native waiting. See resource-budgets.md for boundaries and verification.
+The game owns `/restore-public/game/`, its bounded install cache and independent
+save namespace. Existing selected-squad Factory packs retain the fingerprinted,
+64-entry demand cache documented in resource-budgets.md. Updating never clears
+IndexedDB, imports another profile, grants rewards or requires a new installation.
 
-The game has its own manifest, service-worker scope `/restore-public/game/`, bounded cache and IndexedDB namespace. It does not import historical qualification progress.
+## Installed shell and version proof
 
-## Offline shell
+Workbox precaches the local HTML, hashed JS/CSS, shipped common art, icons,
+manifest and metadata; each file remains below 2 MiB and the common install budget
+remains 16 MB. Only the game root and index.html have a navigation fallback.
+There is no network-only app shell, arbitrary URL cache or cross-scope claim.
+`build-info-sw.js` identifies the installed worker; `pwa-updates.js` implements
+only the candidate's cooperative activation vote. Both are imported script-graph
+resources and are downloaded with `updateViaCache:none`.
 
-Workbox generates a precache from the local game HTML, hashed JS/CSS, shipped actors, launcher icons, manifest, build metadata and license notices. Each precache file is limited to 2 MiB. No remote/runtime cache, arbitrary navigation fallback, API response or other application route is added. Only the game scope root and `index.html` may fall back to the cached game document. Unknown URLs retain their own result.
+First installation still waits for the exact registration's activated worker,
+including a real delayed precache response and a 120-second preparation window.
+No store opens before bundle, active worker, scope and mandatory controller agree.
+An uncontrolled initial document reloads once to acquire its controller.
 
-The build's installed worker script graph includes `build-info-sw.js`. An explicit `RESTORE_GAME_BUILD` request over a MessageChannel returns the installed worker's build identity. The application must distinguish the bundle, active worker, waiting worker and controller identities. First install uses `clientsClaim:false`; an initially open online document can remain uncontrolled until navigation while the shell is already installed.
+Online update discovery starts before the potentially stale bundle proof. A
+controlled stale document may reload once to the verified active build before
+accessing saves. A per-build session guard prevents reload loops. Identity errors
+remain blocking and never justify deleting saves. An offline update check failure
+leaves a prepared installed shell usable. Foreground, online and focus events
+request another check; while a candidate waits a bounded retry observes safe state.
 
-Offline readiness means the bounded shell installed successfully and its active worker identity was verified in that browser context. It does not promise permanent storage, a completed save write, account backup, standalone installation, or protection against browser data removal.
+## Cooperative update
 
-Startup observes the exact registration's `updatefound` and worker `statechange` events until its active worker reaches `activated`. The container's `ready` promise alone is insufficient because it can resolve while that active worker is still activating. First-install precaching has a bounded 120-second preparation window and visible installation/activation status; crossing 20 seconds is not a failure. The timeout rechecks current state before rejecting, including after a suspended page resumes. An already activated registration is immediately usable while another worker installs or waits. An empty failed registration receives one normal registration attempt; prepared offline launches do not require it.
+Workbox `skipWaiting:false` and `clientsClaim:false` remain. Generic SKIP_WAITING
+messages are blocked. The candidate can call skipWaiting only in this protocol:
 
-The single identity request to the identical active worker/controller has a 15-second response limit. The page rechecks the exact worker objects, activated state, scope and build after the response, before accessing saves. Failure messages identify the failed preparation phase instead of hiding it behind one generic worker message. Installation, activation and identity failures do not reset storage or bypass this proof.
+1. Enumerate all game-root/index window clients, including uncontrolled clients.
+   Unrelated pages in the origin do not vote.
+2. Probe every window before freezing any. A busy, loading, legacy or silent
+   client vetoes the attempt. Active arena/result, storage error and pending writes
+   are busy; a new release must not interrupt combat or abandon a transaction.
+3. Each available game window clears input and holds further operations after
+   starting its ordinary durable world/scout checkpoint. It acknowledges only
+   after the ordinary transaction finishes successfully. No worker writes saves,
+   changes build ownership or manufactures checkpoint acknowledgements.
+4. Check the client roster again. A missing vote, failed checkpoint, timeout or
+   changed roster cancels the attempt and releases all prepared windows.
+5. After unanimous acknowledgements the candidate announces the transition and
+   activates. Each held window reloads once on controller change. Cancellation,
+   late replies and controller/message event ordering have explicit guards.
 
-The first-install PWA smoke holds a real precache response for at least 23 seconds after observing an installing worker. Until release it requires visible loading, no error, no active/controller worker and no save database. It then requires successful startup with exactly the initial navigation plus one application-owned control reload, without a test-owned reload. Focused lifecycle unit checks cover activation transitions, failed/replaced candidates, timeout state rechecks and listener cleanup.
+Timeouts fail closed. A probe cannot periodically freeze a cooperating window
+while a legacy client remains. A prepared-page lease prevents an abandoned worker
+from holding input indefinitely. A known committed transition reloads through the
+normal version proof instead of resuming unverified writes.
 
-## Native waiting updates
+After activation the page still proves its real matching worker/controller before
+adopting ownership through the existing strict compare-and-swap. Two windows may
+race to adopt the same new build: a losing host accepts that outcome only after
+observing the identical new owner and obtaining another fresh worker proof. It
+cannot demote any other build. Every later mutation checks revision and ownership
+in its ordinary IndexedDB transaction; receipts and acknowledged progress stay
+intact. Reloaded interrupted battles retain the existing explicit recovery path
+and never generate combat rewards.
 
-There is no forced `skipWaiting`, update coordinator, countdown, automatic update reload or permission inferred from a missing response. The first uncontrolled installation navigates once before any game save access, so its document receives the installed controller. Subsequent prepared offline launches reuse the existing registration; they do not depend on a new online registration request. Workbox uses `skipWaiting:false`, `clientsClaim:false` and prompt registration. The imported identity script blocks the generated worker's generic `SKIP_WAITING` message before Workbox can handle it.
+## Initial migration and limitations
 
-A newly installed worker therefore remains waiting while an old controlled client is open. The game reports the update as waiting and asks the player to leave safely and close the game's tabs/windows. The browser activates naturally after the old controlled clients close; the next matching launch uses the new shell. Closing a tab is not itself proof that an outstanding write committed: the host must save checkpoints and confirm durable outcomes through the normal storage transaction.
+Already executing legacy pages lack the checkpoint protocol. A new waiting worker
+cannot safely inject it into those pages. That first transition may require closing
+old game windows once so the browser activates naturally; it never requires
+reinstalling, incognito mode or deleting progress. Subsequent protocol-capable
+versions update in the same windows at safe points. This bootstrap boundary is
+separate from N→N+1→N+2 verification and from physical iOS acceptance.
 
-Natural waiting is paired with storage build fencing. Before adopting a different build, the host verifies the actual active worker and matching mandatory controller against its bundle, then uses a compare-and-set adoption against the previously observed persisted build. Each mutation rechecks the persisted build and revision transactionally. A late old document, including a formerly uncontrolled one, cannot silently demote the store or write through a new build's fence. Worker identity failures or an incompatible saved schema are explicit blocking conditions, never grounds to reset progress.
-
-The store remains the sole authority for durable progress. An update does not move battle state between builds. Reloaded battles recover to their committed world checkpoint without inventing combat rewards; future recovery policies require their own migration and gameplay checks.
-
-## Bounded browser verification
-
-The regular build identity is the exact source SHA. Public CI alone may set `GAME_SW_TEST_REVISION=candidate-a` or `candidate-b`; this produces distinct worker/bundle identities from the same exact checkout while retaining the original source SHA/tree in provenance. These are synthetic release identities, not evidence for an untested future schema.
-
-The focused PWA smoke must exercise real registration, a prepared fresh offline document and saved progress, a negative uncached context, a new worker left waiting while an old game is open, and native activation after clients close. During that transition it asserts that only the uncontrolled observer remains and passively observes the exact waiting worker's `statechange` within 25 seconds. Identity messages resume only after activation: repeatedly messaging the outgoing worker can keep it busy while the browser waits for it to become idle. It must check the preserved profile and a subsequent real mutation after relaunch. Mobile WebKit game/storage results and Chromium worker results are separate evidence. Physical iPhone Safari/standalone lifecycle, process termination, storage eviction, heat, battery and sustained frame-rate acceptance remain separate.
+The PWA smoke builds two synthetic candidate identities from the exact source,
+preserves the normal artifact, and exercises first installation, prepared offline
+launch, cache boundaries, a real battle veto, generic skip rejection, multiwindow
+checkpoint/one-reload activation, a next real write, a second foreground update and
+offline reopening. Focused protocol tests cover silent/busy/changed clients,
+failed checkpoints, cancellation, late replies and controller event order. Storage
+tests retain strict fencing and old-writer rejection. Browser simulation does not
+establish installed iPhone foreground/process/eviction behaviour, sustained FPS,
+heat or battery. Physical N→N+1→N+2 with the same icon/save remains owner acceptance.

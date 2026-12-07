@@ -13,7 +13,7 @@ A small playable foundation: explore the valley, scout an encounter, choose whet
 - The bridge removes a real collision barrier. The workshop unlocks equipment improvement using earned supplies. Replaying a first-clear encounter does not repeat its reward or undo restoration.
 - Keyboard: WASD/arrows move, E scouts, 1/2/3 activate abilities, Space dodges. All main actions also have visible controls.
 
-Open the game online once to prepare its offline shell. Progress is local to this browser/device. A reload during an unfinished battle returns to its saved entry point without inventing combat rewards. If a new version is waiting, finish the current action, close the game's tabs/windows and reopen; the application does not force an update over a running session.
+Open the game online once to prepare its offline shell. Progress is local to this browser/device. A reload during an unfinished battle returns to its saved entry point without inventing combat rewards. A fully installed update applies automatically after every open game window confirms a durable checkpoint and pauses its actions. Battles, unfinished writes and incompatible old windows defer activation. The initial migration from a legacy window may require closing old game windows once; no reinstall or save clearing is needed. See docs/pwa.md for the update and version-proof contract.
 
 The settings panel includes a clearly labelled **test purchase**. It grants a small demo resource amount and never takes money. This demo entry is rejected when built as a commercial application, and storage independently disables mock grants unless explicitly opened in demo mode.
 

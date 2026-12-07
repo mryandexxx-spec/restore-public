@@ -248,3 +248,15 @@ test('river transition keeps a valid restored-bridge point and refuses corrupt l
  const dbName=await seed(t,bad);const store=track(t,await openPersistence({dbName,buildId:'build-a',workerProof:proof('build-a')}));
  await assert.rejects(store.load(),code('corrupt'));const raw=await rawConnection(t,dbName);assert.deepEqual(await raw.get('state','current'),bad);assert.equal(await raw.count('receipts'),0);
 });
+
+test('concurrent windows adopt one verified new build without mutating progression or letting an old writer return',async t=>{
+ const f=await fixture(t),first=await f.connect({buildId:'build-b',workerProof:proof('build-b')}),second=await f.connect({buildId:'build-b',workerProof:proof('build-b')});
+ const a=await first.readControl(),b=await second.readControl();
+ const results=await Promise.allSettled([first.adoptActivatedBuild(a.activeBuildId,proof('build-b')),second.adoptActivatedBuild(b.activeBuildId,proof('build-b'))]);
+ assert.equal(results.filter(r=>r.status==='fulfilled').length,1);assert.equal(results.find(r=>r.status==='rejected').reason.code,'stale-build');
+ // The host can recognise a lost adoption race only after observing the same
+ // new owner and re-proving the actual active worker; the strict CAS stays strict.
+ assert.equal((await second.readControl()).activeBuildId,'build-b');assert.deepEqual(await second.load(),f.save);
+ await assert.rejects(f.store.adoptActivatedBuild('build-a',proof('build-a')),code('stale-build'));
+ await assert.rejects(f.store.execute(op('late-old-after-update',f.save,{type:'settings',settings:{fps:30,sound:false}})),code('stale-build'));
+});
