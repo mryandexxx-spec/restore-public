@@ -449,6 +449,10 @@ try {
     for (const asset of directAssets) assert.ok(cachedPaths.has(basePath + asset.file), 'Direct clip absent from real precache: ' + asset.id);
     second = await context.newPage(); attach(second);
     await second.goto(pilotUrl + '&second-window', { waitUntil: 'domcontentloaded' });
+    // DOMContentLoaded precedes software-GL/texture startup in the second client.
+    // Use the existing 25s startup budget before the strict 5s read-only probe.
+    // No worker identity, persistence, offline or update assertion is bypassed.
+    await second.waitForFunction(() => window.restoreGame?.snapshot().ready, null, { polling: 100, timeout: 25000 });
     await ready(second);
     assert.equal((await workers(second)).controllerId, source.sourceSha);
     evidence.scope = { registrations, caches, observerUncontrolled: true };
@@ -588,7 +592,7 @@ try {
   process.exitCode = 1;
 } finally {
   restoreGenerated();
-  if (failure && page && !page.isClosed()) await page.screenshot({ path: join(evidenceRoot, 'pwa-failure.png'), fullPage: false, timeout: 5000 }).catch(() => {});
+  if (failure && page && !page.isClosed()) await page.screenshot({ path: join(evidenceRoot, 'pwa-failure.jpg'), type:'jpeg', quality:72, fullPage: false, timeout: 5000 }).catch(() => {});
   await context?.close().catch(() => {});
   await browser?.close().catch(() => {});
   if (server) { server.closeAllConnections(); await new Promise(resolveClose => server.close(resolveClose)); }
