@@ -11,6 +11,7 @@ const browser = await chromium.launch(process.env.RESTORE_RESOURCE_BROWSER_PATH 
 const context = await browser.newContext({viewport:{width:956,height:540},isMobile:true,hasTouch:true});
 const page = await context.newPage(), errors = [], cases = [];
 page.on('pageerror', error => errors.push(error.message));
+page.on('console',message=>{if(/Texture .*has no frame|Texture.*not found/.test(message.text()))errors.push(message.text());});
 const snapshot = () => page.evaluate(() => window.restoreGame?.snapshot());
 const until = async (label, predicate) => {
   const end = Date.now()+25000; let s;

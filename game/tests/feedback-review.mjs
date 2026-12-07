@@ -10,7 +10,21 @@ const server = spawn(process.execPath,['node_modules/vite/bin/vite.js','--host',
 let log='';server.stdout.on('data',d=>log+=d);server.stderr.on('data',d=>log+=d);
 const browser = await webkit.launch(), results=[];
 const snapshot = page=>page.evaluate(()=>window.cf2Review.snapshot());
-async function frame(page,n=1,input) { await page.evaluate(({n,input})=>window.cf2Review.next(n,input),{n,input});await page.clock.runFor(34);return snapshot(page); }
+const frameReceipts=[];let lastFrame=null,failure=null;
+async function frame(page,n=1,input) {
+  const previous=await snapshot(page),expected=previous.tick+n;
+  await page.evaluate(({n,input})=>window.cf2Review.next(n,input),{n,input});
+  // A nominal 34 ms wait does not prove that the capped RAF loop drew a frame.
+  // Keep the core frozen and wait for its exact tick AND a completed render.
+  for(let elapsed=0;elapsed<102;elapsed+=17) {
+    await page.clock.runFor(17);const s=await snapshot(page);lastFrame=s;
+    assert.equal(s.error,''); assert.equal(s.tick,expected,'Render wait advanced the core');
+    if(s.renderedTick===expected&&s.renderer.renderFrames>previous.renderer.renderFrames) {
+      frameReceipts.push({tick:expected,previousFrames:previous.renderer.renderFrames,frames:s.renderer.renderFrames,waitMs:elapsed+17});return s;
+    }
+  }
+  assert.fail('Renderer did not draw the requested core tick within 102 ms');
+}
 try {
   for(let i=0;i<60;i++){try{const r=await fetch(base);if(r.ok)break;}catch{}await new Promise(r=>setTimeout(r,100));}
   for(const [family,action,side,portrait,extra] of [
@@ -21,6 +35,7 @@ try {
     const context=await browser.newContext({viewport:portrait?{width:430,height:932}:{width:956,height:540},isMobile:true,hasTouch:true,
       reducedMotion:family==='bow'?'reduce':'no-preference'});
     const page=await context.newPage(),errors=[]; await page.clock.install();page.on('pageerror',e=>errors.push(e.message));
+    page.on('console',message=>{if(/Texture .*has no frame|Texture.*not found/.test(message.text()))errors.push(message.text());});
     const fps=family==='bow'?30:60;
     await page.goto(`${base}?art=pilot&feedback=${mode}&family=${family}&action=${action}&side=${side}&fps=${fps}${extra}`);
     await page.waitForFunction(()=>window.cf2Review?.snapshot().ready||window.cf2Review?.snapshot().error);
@@ -68,4 +83,9 @@ try {
   const source=JSON.parse(readFileSync('public/build-info.json'));
   writeFileSync(`${out}/report.json`,JSON.stringify({source,scope:'Test-only renderer/core fixtures; no persistence. Actual world journey in game/factory smoke.',results},null,2));
   console.log('PASS CF2 matched A/B actual rendering: melee tiers, fatal, fire/ice, reduced-motion 30FPS dodge and telegraph, pause and retreat');
-} finally { await browser.close();server.kill();writeFileSync(`${out}/server.log`,log); }
+} catch(error) { failure={message:error.message,stack:error.stack};throw error; }
+finally {
+  const source=JSON.parse(readFileSync('public/build-info.json'));
+  writeFileSync(`${out}/report.json`,JSON.stringify({source,scope:'Test-only renderer/core fixtures; no persistence. Actual world journey in game/factory smoke.',results,failure,lastFrame:failure?lastFrame:null,frameReceipts},null,2));
+  await browser.close();server.kill();writeFileSync(`${out}/server.log`,log);
+}

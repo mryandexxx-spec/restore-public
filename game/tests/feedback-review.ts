@@ -17,7 +17,7 @@ const side = q.get('side') === 'left' ? -1 : 1, distance = family === 'blade' ? 
 s.player.x = 700 - side * distance; s.player.y = 380; s.player.facing = {x:side,y:0};
 s.enemies[0].x = 700; s.enemies[0].y = 380; s.enemies[0].attackCooldown = 999;
 if (q.has('incoming')) s.enemies[0].telegraph = {x:s.player.x,y:s.player.y,radius:82,remaining:.85,duration:.85};
-let ready = false, error = '', playing = false, accumulator = 0;
+let ready = false, error = '', playing = false, accumulator = 0, renderedTick = -1;
 const action = q.get('action') ?? 'auto';
 for (const h of Object.values(s.heroCombat)) { h.cooldowns.auto = action === 'auto' ? 0 : 999; h.ultimate = 100; }
 function next(input?: Input) {
@@ -28,11 +28,11 @@ function next(input?: Input) {
   step(s,input); for (const h of Object.values(s.heroCombat)) h.cooldowns.auto = 999;
 }
 const renderer = createRenderer(document.querySelector('#scene')!, { factoryMode:factory, directClips:family==='direct', getState:()=>s, fps:q.get('fps')==='30'?30:60,
-  onFrame(time){ if (!playing) { accumulator=time;return; } const count=Math.min(8,Math.floor((time-accumulator)/(1000/60)));for(let i=0;i<count;i++)next();accumulator+=count*(1000/60); },
+  onFrame(time){ if (!playing) { accumulator=time;renderedTick=s.tick;return; } const count=Math.min(8,Math.floor((time-accumulator)/(1000/60)));for(let i=0;i<count;i++)next();accumulator+=count*(1000/60); renderedTick=s.tick; },
   onReady(){ready=true;},onError(e){error=e.message;},onContextLost(){error='context lost';},onContextRestored(){},onTarget(){} });
 Object.assign(window, {cf2Review:{
   next(n=1,input?:Input){for(let i=0;i<n;i++)next(input);}, play(){playing=true;},
   retreat(){command(s,{type:'retreat'});}, swap(){command(s,{type:'swap',id:factory?'ivan':'warden'});},
   pause(){renderer.pause();},resume(){renderer.resume();},
-  snapshot(){return structuredClone({ready,error,tick:s.tick,phase:s.phase,player:s.player,enemies:s.enemies,events:s.events,shots:s.projectiles,effects:s.effects,renderer:renderer.diagnostics()});}
+  snapshot(){return structuredClone({ready,error,tick:s.tick,renderedTick,phase:s.phase,player:s.player,enemies:s.enemies,events:s.events,shots:s.projectiles,effects:s.effects,renderer:renderer.diagnostics()});}
 }});
