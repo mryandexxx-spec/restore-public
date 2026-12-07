@@ -14,7 +14,10 @@ export type Pose = 'idle' | 'walk' | 'attack' | 'skill' | 'dodge' | 'hit' | 'dea
 export interface Actor extends Vec2 { id: string; radius: number; hp: number; maxHp: number; facing: Vec2; pose: Pose; poseTime: number; poseRemaining: number; heroId?: string; weaponId?: string; action?: { clip: 'bow' | 'cast'; windup: number; cycle: number; duration: number; direction: Vec2 } }
 export interface Telegraph extends Vec2 { radius: number; remaining: number; duration: number }
 export interface Enemy extends Actor { definitionId: string; kind: 'boss' | 'mob'; color: number; damage: number; attackCooldown: number; telegraph: Telegraph | null }
-export interface Effect extends Vec2 { id: number; kind: 'slash' | 'pulse' | 'telegraph' | 'hit' | 'bolt' | 'projectile-expire'; radius: number; ttl: number; maxTtl: number; color: number; angle?: number; projectile?: ProjectileContact }
+export type FeedbackTier = 'auto' | 'skill' | 'ultimate';
+/** Immutable presentation facts; never consulted by gameplay or persistence. */
+export interface HitFeedback { sourceId: string; targetId: string; heroId?: string; damage: number; fatal: boolean; direction: Vec2; tier: FeedbackTier }
+export interface Effect extends Vec2 { id: number; kind: 'slash' | 'pulse' | 'telegraph' | 'hit' | 'bolt' | 'projectile-expire' | 'dodge-dust'; radius: number; ttl: number; maxTtl: number; color: number; angle?: number; projectile?: ProjectileContact; feedback?: HitFeedback; tier?: FeedbackTier; heroId?: string; melee?: boolean }
 export interface GameEvent { id: number; tick: number; type: 'scout' | 'enter' | 'attack' | 'hit' | 'skill' | 'dodge' | 'swap' | 'result' | 'return' | 'release'; sourceId?: string; targetId?: string }
 export interface HeroCombatState { cooldowns: { auto: number; ability1: number; ability2: number }; ultimate: number }
 export interface Cooldowns { auto: number; ability1: number; ability2: number; dodge: number; swap: number }
@@ -307,12 +310,15 @@ function steering(enemy: Enemy, target: Vec2, zone: ZoneDef): Vec2 {
 function gainUltimate(s: GameState, amount: number, heroId = s.activeHeroId): void {
   const combat = s.heroCombat[heroId]; if (!combat || s.heroHp[heroId]! <= 0) return; combat.ultimate = Math.min(s.content.combat.ultimateMax, combat.ultimate + amount);
 }
-function hurtEnemy(s: GameState, enemy: Enemy, damage: number, grantsCharge = true, owner = s.activeHeroId, charge = s.content.combat.ultimateGainPerHit, projectile?: ProjectileContact): void {
+function hurtEnemy(s: GameState, enemy: Enemy, damage: number, grantsCharge = true, owner = s.activeHeroId, charge = s.content.combat.ultimateGainPerHit, projectile?: ProjectileContact, tier: FeedbackTier = 'auto'): void {
   if (enemy.hp <= 0 || damage <= 0) return;
+  const before = enemy.hp;
   enemy.hp = Math.max(0, enemy.hp - damage); pose(enemy, enemy.hp > 0 ? 'hit' : 'dead', enemy.hp > 0 ? 0.15 : 999);
   if (enemy.hp <= 0) { enemy.telegraph = null; if (s.targetId === enemy.id) s.targetId = null; }
   if (grantsCharge) gainUltimate(s, charge, owner);
   const cue = effect(s, 'hit', enemy, 28, 0.2, 0xffd791);
+  cue.feedback = { sourceId: owner, targetId: enemy.id, damage: before - enemy.hp, fatal: enemy.hp <= 0,
+    direction: projectile ? { ...projectile.shot.direction } : unit({ x: enemy.x - s.player.x, y: enemy.y - s.player.y }), tier };
   if (projectile) cue.projectile = projectile;
   event(s, 'hit', 'player', enemy.id);
 }
@@ -320,8 +326,12 @@ function hurtPlayer(s: GameState, damage: number, sourceId: string): void {
   if (s.invulnerableFor > 0 || s.phase !== 'arena') return;
   const passive = getActiveHero(s).passive;
   const amount = Math.max(1, Math.round(damage * (passive.kind === 'guard' ? 1 - passive.amount : 1)));
+  const before = s.player.hp, source = s.enemies.find(enemy => enemy.id === sourceId);
   s.player.hp = Math.max(0, s.player.hp - amount); s.heroHp[s.activeHeroId] = s.player.hp;
-  effect(s, 'hit', s.player, 24, 0.2, 0xf48691); event(s, 'hit', sourceId, 'player');
+  effect(s, 'hit', s.player, 24, 0.2, 0xf48691).feedback = { sourceId, targetId: 'player', heroId: s.activeHeroId,
+    damage: before - s.player.hp, fatal: s.player.hp <= 0, tier: source?.kind === 'boss' ? 'skill' : 'auto',
+    direction: source ? unit({ x: s.player.x - source.x, y: s.player.y - source.y }) : { ...s.player.facing } };
+  event(s, 'hit', sourceId, 'player');
   if (s.player.hp > 0) { s.pendingHits = []; pose(s.player, 'hit', 0.15); }
   else {
     const next = s.progress.squad.find(id => s.heroHp[id]! > 0);
@@ -385,7 +395,8 @@ function flyProjectiles(s: GameState, dt: number): void {
     if (contact || shot.travelled >= shot.maximum - 1e-9) {
       const outcome = target ? 'enemy' : contact ? 'wall' : 'expire';
       const cue: ProjectileContact = { shot: { ...shot, emitter: { ...shot.emitter }, direction: { ...shot.direction }, spec: { ...shot.spec } }, outcome };
-      if (target) { cue.targetId = target.id; hurtEnemy(s, target, shot.damage, shot.charge > 0, shot.heroId, shot.charge, cue); }
+      if (target) { cue.targetId = target.id; hurtEnemy(s, target, shot.damage, shot.charge > 0, shot.heroId, shot.charge, cue,
+        shot.charge === 0 ? 'ultimate' : shot.charge < s.content.combat.ultimateGainPerHit ? 'skill' : 'auto'); }
       else if (contact) effect(s, 'hit', shot, 14, .14, shot.color).projectile = cue;
       else effect(s, 'projectile-expire', shot, 6, .12, shot.color).projectile = cue;
       s.projectiles.splice(s.projectiles.indexOf(shot), 1);
@@ -437,6 +448,7 @@ export function step(s: GameState, input: Input, dt: number = FIXED_DT, movement
       s.dodgeDirection = length > 0.001 ? unit(raw) : { ...s.player.facing };
       s.dodgeRemaining = 0.16; s.invulnerableFor = 0.2; s.pendingHits = []; s.aim = null;
       pose(s.player, 'dodge', 0.22); event(s, 'dodge');
+      effect(s, 'dodge-dust', s.player, 18, .24, 0xa2b396, Math.atan2(s.dodgeDirection.y, s.dodgeDirection.x)).heroId = s.activeHeroId;
     }
     if (input.ability1) beginAbility(s, 'ability1', input.aim);
     if (input.ability2) beginAbility(s, 'ability2');
@@ -480,9 +492,13 @@ export function step(s: GameState, input: Input, dt: number = FIXED_DT, movement
     for (const enemy of targets) {
       const direction = unit({ x: enemy.x - s.player.x, y: enemy.y - s.player.y });
       const inCone = hit.coneCos <= -1 || direction.x * hit.direction.x + direction.y * hit.direction.y >= hit.coneCos;
-      if (enemy.hp > 0 && inCone && distance(s.player, enemy) <= hit.range + enemy.radius && clearLine(s.player, enemy, zone.walls)) hurtEnemy(s, enemy, hit.damage, hit.kind !== 'ultimate');
+      if (enemy.hp > 0 && inCone && distance(s.player, enemy) <= hit.range + enemy.radius && clearLine(s.player, enemy, zone.walls)) hurtEnemy(s, enemy, hit.damage, hit.kind !== 'ultimate', s.activeHeroId, s.content.combat.ultimateGainPerHit, undefined,
+        hit.kind === 'ultimate' ? 'ultimate' : hit.kind === 'blade' || hit.kind === 'bolt' ? 'auto' : 'skill');
     }
-    effect(s, hit.kind === 'blade' ? 'slash' : hit.kind === 'bolt' ? 'bolt' : 'pulse', s.player, hit.range, 0.22, hit.kind === 'ward' ? 0x88dcb7 : getWeapon(s).color, Math.atan2(hit.direction.y, hit.direction.x));
+    const cue = effect(s, hit.kind === 'blade' ? 'slash' : hit.kind === 'bolt' ? 'bolt' : 'pulse', s.player, hit.range, 0.22, hit.kind === 'ward' ? 0x88dcb7 : getWeapon(s).color, Math.atan2(hit.direction.y, hit.direction.x));
+    cue.tier = hit.kind === 'ultimate' ? 'ultimate' : hit.kind === 'blade' || hit.kind === 'bolt' ? 'auto' : 'skill'; cue.heroId = hit.heroId;
+    // Melee skills share the authored strike timing; ward remains a compact pulse.
+    if (getWeapon(s).kind === 'blade' && hit.kind !== 'ward') cue.melee = true;
   }
   flyProjectiles(s, dt);
   if (s.enemies.length && s.enemies.every(e => e.hp <= 0)) { finish(s, 'victory'); return; }

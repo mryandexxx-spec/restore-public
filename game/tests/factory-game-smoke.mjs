@@ -95,3 +95,4 @@ try {
 
 }
 await browser.close();
+await import('./feedback-review.mjs');

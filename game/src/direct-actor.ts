@@ -1,3 +1,4 @@
+import { applyAccent, type ActorAccent } from './actor-accent.js';
 import type Phaser from 'phaser';
 import { getWeapon, type Actor, type GameState } from './core.js';
 import { project } from './assets.js';
@@ -30,6 +31,7 @@ export class DirectActor {
     this.root = scene.add.container(0, 0, [this.shadow.root, this.puppet]);
   }
   update(actor: Actor, state: GameState, _player: boolean): void {
+    this.puppet.setRotation(0); // Sample the authored frame before this render's local accent.
     const weapon = getWeapon(state), costume = state.progress.costumes?.[state.activeHeroId] ?? 'forest';
     this.motion = advanceLocomotion(this.motion, actor, state.time, actor.pose === 'walk');
     const action = actor.action, ranged = !!action && (actor.pose === 'attack' || actor.pose === 'skill');
@@ -73,5 +75,14 @@ export class DirectActor {
       direct: { clip: clipId, frame: frameIndex, bakedWeapon: ranged, costume, scale, bodyHeight: clip.bodyHeight, action: action ? structuredClone(action) : undefined, time: actor.poseTime, walkPhase: this.motion.phase, distance: this.motion.distance } };
   }
   diagnostics(): DirectActorDiagnostics { return this.sample!; }
+  feedback(accent: ActorAccent): void {
+    applyAccent(this.puppet, [this.body, this.hand, this.weapon], accent);
+    if (!this.sample) return;
+    const angle = this.puppet.rotation, c = Math.cos(angle), s = Math.sin(angle), at = this.sample.rootPoint;
+    for (const key of ['worldHand', 'worldGrip', 'worldFoot'] as const) {
+      const p = this.sample[key], x = p.x - at.x, y = p.y - at.y;
+      this.sample[key] = { x: at.x + x * c - y * s, y: at.y + x * s + y * c };
+    }
+  }
   destroy(): void { this.root.destroy(true); }
 }

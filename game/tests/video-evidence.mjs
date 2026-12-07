@@ -13,7 +13,7 @@ const sessions = new WeakMap(), activePages = new WeakSet();
 // Read the finalized WebM header only. Duration uses TimestampScale; dimensions
 // come from the video track. No decoder, transcode, external binary or dependency.
 // Element IDs: https://www.matroska.org/technical/elements.html
-function webmMetadata(bytes) {
+export function webmMetadata(bytes) {
   const vint = (at, limit, size) => {
     assert.ok(at < limit && bytes[at] !== 0, 'Invalid WebM variable integer');
     let length = 1, marker = 0x80;
@@ -65,7 +65,9 @@ function webmMetadata(bytes) {
   }
   assert.equal(videos.length, 1, 'Expected one continuous video track');
   assert.ok(Number.isFinite(durationMs) && durationMs > 0, 'Invalid encoded motion duration');
-  return { ...videos[0], durationMs };
+  const frames = elements.filter(e=>e.id===0x1f43b675).reduce((sum,cluster)=>sum+children(cluster.start,cluster.end).filter(e=>e.id===0xa3||e.id===0xa0).length,0);
+  assert.ok(frames>0, 'Video frame blocks missing');
+  return { ...videos[0], durationMs, frames };
 }
 
 function stopRecording(session) {

@@ -8,6 +8,9 @@ import { buildWorldArt, type WorldArtLayer } from './world-art.js';
 import { buildArenaArt, type ArenaArtLayer } from './arena-art.js';
 import { registerGrassFrames } from './grass-assets.js';
 import type { MeadowDiagnostics } from './meadow-art.js';
+import { FeedbackTimeline } from './feedback.js';
+import { applyAccent } from './actor-accent.js';
+import { drawFeedback, drawWarnings } from './combat-feedback.js';
 import { drawCombatArt } from './combat-art.js';
 import { ACTOR_TEXTURE_ASSETS, preloadActorArt, registerActorFrames, actorArtReady } from './actor-assets.js';
 import { FactoryActor, preloadFactory, registerFactory, type FactoryDiagnostics } from './factory-actor.js';
@@ -30,6 +33,7 @@ export interface ArtDiagnostics {
   bridge: 'ruined' | 'restored' | null; workshop: 'ruined' | 'restored' | null;
   camera: { scrollX: number; scrollY: number; zoom: number };
   projectiles: ReturnType<ProjectileFeel['diagnostics']> | null;
+  feedback: ReturnType<FeedbackTimeline['diagnostics']> | null;
   arena: string | null;
   meadow: MeadowDiagnostics | null;
   terrain: import('./terrain-art.js').TerrainDiagnostics | null;
@@ -54,6 +58,8 @@ export function createRenderer(host: HTMLElement, options: RendererOptions): Ren
   const artPilot = options.factoryMode === true || new URLSearchParams(window.location.search).get('art') === 'pilot' || options.directClips === true;
   // Bounded observations of genuine rendered poses; never commands or state seeding.
   const directMode = new URLSearchParams(window.location.search).get('combat') === 'direct' || options.directClips === true;
+  const feedbackBaseline = new URLSearchParams(window.location.search).get('feedback') === 'before';
+  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
   const projectileBaseline = new URLSearchParams(window.location.search).get('feel') === 'before';
   const observedActors = new Map<string, PaintedActorDiagnostics | DirectActorDiagnostics | FactoryDiagnostics>();
   let game: Phaser.Game, active: PlayScene | null = null, ready = false, destroyed = false, contextLost = false;
@@ -87,7 +93,10 @@ export function createRenderer(host: HTMLElement, options: RendererOptions): Ren
     private scenery: Phaser.GameObjects.GameObject[] = [];
     private ground!: Phaser.GameObjects.Graphics;
     private effects!: Phaser.GameObjects.Graphics;
+    private feedbackInk!: Phaser.GameObjects.Graphics;
+    private warningInk!: Phaser.GameObjects.Graphics;
     private projectileFeel!: ProjectileFeel;
+    private feedback = new FeedbackTimeline(feedbackBaseline);
     private worldArt: WorldArtLayer | null = null;
     private arenaArt: ArenaArtLayer | null = null;
     private focus: Vec2 | null = null;
@@ -99,7 +108,10 @@ export function createRenderer(host: HTMLElement, options: RendererOptions): Ren
       this.physics.disableUpdate(); this.physics.world.setFPS(60);
       this.ground = this.add.graphics().setDepth(-10000);
       this.effects = this.add.graphics().setDepth(10000);
+      this.feedbackInk = this.add.graphics().setDepth(10002);
+      this.warningInk = this.add.graphics().setDepth(-4500);
       this.projectileFeel = new ProjectileFeel(this, projectileBaseline);
+      this.feedback = new FeedbackTimeline(feedbackBaseline);
       this.cameras.main.setBackgroundColor(artPilot ? FOREST_FLOOR_COLOR : this.location === 'world' ? '#1a3832' : '#1c3038');
       this.scale.on(Phaser.Scale.Events.RESIZE, this.resizing);
       this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
@@ -258,6 +270,7 @@ export function createRenderer(host: HTMLElement, options: RendererOptions): Ren
         if (painted && !(painted instanceof View)) { painted.destroy(); this.paintedViews.delete(actor.id); painted = undefined; }
         if (!painted) { painted = new View(this); this.paintedViews.set(actor.id, painted); }
         painted.update(actor, s, player);
+        painted.feedback(this.feedback.accent(actor, reducedMotion.matches));
         const sample = painted.diagnostics();
         const key = [sample.actorId, sample.bodyId, sample.pose, sample.weaponId, sample.mirrored, sample.weaponFront, 'direct' in sample ? sample.direct.clip + '-' + sample.direct.frame : ''].join(':');
         if (!observedActors.has(key) && observedActors.size < 256) observedActors.set(key, sample);
@@ -283,22 +296,25 @@ export function createRenderer(host: HTMLElement, options: RendererOptions): Ren
       const angle=actor.pose==='attack'||actor.pose==='skill'?(actor.poseTime<windup?-0.8:1.15):-0.18;
       view.weapon.setRotation(sign*angle);
       if(face.y<0&&actor.pose!=='attack'&&actor.pose!=='skill')view.container.moveBelow(view.weapon,view.body);else view.container.moveAbove(view.weapon,view.body);
+      applyAccent(view.container, [], this.feedback.accent(actor, reducedMotion.matches));
       view.health.clear();
       if(!player&&actor.hp>0){const ratio=Math.max(0,Math.min(1,actor.hp/actor.maxHp));view.health.fillStyle(0x152b2a,.9).fillRoundedRect(p.x-38,p.y-178,76,10,5).fillStyle(color).fillRoundedRect(p.x-35,p.y-175,70*ratio,4,2).setDepth(p.y+2);}
     }
     private drawActors(s: GameState, delta: number): void {
+      this.feedback.update(s, delta);
       this.worldArt?.update(s);
       this.arenaArt?.update(s);
       const actors:Actor[]=[s.player,...(this.location==='arena'?s.enemies:[])],ids=new Set(actors.map(a=>a.id));
       actors.forEach(a=>this.actor(a,s,a===s.player));
       for(const [id,view]of this.views)if(!ids.has(id)){view.container.destroy(true);view.health.destroy();this.views.delete(id);}
       for(const [id,view]of this.paintedViews)if(!ids.has(id)){view.destroy();this.paintedViews.delete(id);}
-      this.effects.clear();
-      if (artPilot) drawCombatArt(this.effects, s, projectileBaseline);
-      else for(const effect of s.effects){if(effect.kind==='projectile-expire'||effect.projectile&&!projectileBaseline)continue;const p=project(effect.x,effect.y),alpha=Math.min(1,Math.max(0,effect.ttl/effect.maxTtl)),w=effect.radius*2*ISO_X*Math.SQRT2,h=effect.radius*2*ISO_Y*Math.SQRT2;
+      this.effects.clear(); this.feedbackInk.clear(); this.warningInk.clear();
+      if (artPilot) drawCombatArt(this.effects, s, projectileBaseline, feedbackBaseline);
+      else for(const effect of s.effects){if(effect.kind==='dodge-dust'||!feedbackBaseline&&(effect.kind==='telegraph'||effect.kind==='slash'||effect.kind==='hit'||effect.melee))continue;if(effect.kind==='projectile-expire'||effect.projectile&&!projectileBaseline)continue;const p=project(effect.x,effect.y),alpha=Math.min(1,Math.max(0,effect.ttl/effect.maxTtl)),w=effect.radius*2*ISO_X*Math.SQRT2,h=effect.radius*2*ISO_Y*Math.SQRT2;
         this.effects.fillStyle(effect.color,effect.kind==='telegraph'?.13+.2*(1-alpha):alpha*.18).fillEllipse(p.x,p.y,w,h).lineStyle(effect.kind==='slash'?5:2.5,effect.color,.85*alpha+.1).strokeEllipse(p.x,p.y,w,h);
       }
       this.projectileFeel.update(this.effects, s);
+      if (!feedbackBaseline) { drawFeedback(this.feedbackInk, this.feedback, reducedMotion.matches, fpsLimit); drawWarnings(this.warningInk, s); }
       const targetId=getView(s).targetId,target=s.enemies.find(e=>e.id===targetId&&e.hp>0);
       if(target){const p=project(target.x,target.y);this.effects.lineStyle(3,0xffdb9c,.95).strokeEllipse(p.x,p.y,95,46);}
       const p=project(s.player.x,s.player.y);
@@ -313,8 +329,9 @@ export function createRenderer(host: HTMLElement, options: RendererOptions): Ren
       const rect=canvas.getBoundingClientRect(),at=this.cameras.main.getWorldPoint((clientX-rect.left)*this.scale.width/rect.width,(clientY-rect.top)*this.scale.height/rect.height);
       return options.getState().enemies.filter(e=>e.hp>0).sort((a,b)=>{const pa=project(a.x,a.y),pb=project(b.x,b.y);return Math.hypot(pa.x-at.x,pa.y-50-at.y)-Math.hypot(pb.x-at.x,pb.y-50-at.y);}).find(e=>{const p=project(e.x,e.y);return Math.hypot(p.x-at.x,p.y-50-at.y)<85;})?.id;
     }
+    clearFeedback(): void { this.feedback.reset(options.getState()); this.effects.clear(); this.feedbackInk.clear(); this.warningInk.clear(); }
     counts(){return{actorViews:this.views.size+this.paintedViews.size,dynamicBodies:this.physics.world.bodies.size,staticBodies:this.physics.world.staticBodies.size,displayObjects:this.children.length,cameraZoom:this.cameras.main.zoom};}
-    artState(){return{projectiles:this.projectileFeel.diagnostics(options.getState()),terrain:this.worldArt?.terrainDiagnostics()??this.arenaArt?.terrainDiagnostics()??null,atmosphere:this.worldArt?.atmosphereDiagnostics()??this.arenaArt?.atmosphereDiagnostics()??null,bridge:this.worldArt?.bridge??null,workshop:this.worldArt?.workshop??null,arena:this.arenaArt?.arenaId??null,meadow:this.worldArt?.meadowDiagnostics()??this.arenaArt?.meadowDiagnostics()??null,actors:[...this.paintedViews.values()].map(view=>view.diagnostics()),camera:{scrollX:this.cameras.main.scrollX,scrollY:this.cameras.main.scrollY,zoom:this.cameras.main.zoom}};}
+    artState(){return{feedback:{...this.feedback.diagnostics(),commands:this.feedbackInk.commandBuffer.length,reducedMotion:reducedMotion.matches},projectiles:this.projectileFeel.diagnostics(options.getState()),terrain:this.worldArt?.terrainDiagnostics()??this.arenaArt?.terrainDiagnostics()??null,atmosphere:this.worldArt?.atmosphereDiagnostics()??this.arenaArt?.atmosphereDiagnostics()??null,bridge:this.worldArt?.bridge??null,workshop:this.worldArt?.workshop??null,arena:this.arenaArt?.arenaId??null,meadow:this.worldArt?.meadowDiagnostics()??this.arenaArt?.meadowDiagnostics()??null,actors:[...this.paintedViews.values()].map(view=>view.diagnostics()),camera:{scrollX:this.cameras.main.scrollX,scrollY:this.cameras.main.scrollY,zoom:this.cameras.main.zoom}};}
   }
   const pointer=(event:PointerEvent)=>{if(options.getState().phase==='arena'&&active){event.preventDefault();options.onTarget(active.targetAt(event.clientX,event.clientY));}};
   const lost=(event:Event)=>{event.preventDefault();contextLost=true;game.pause();options.onContextLost();};
@@ -323,7 +340,7 @@ export function createRenderer(host: HTMLElement, options: RendererOptions): Ren
   game=new Phaser.Game({type:Phaser.WEBGL,parent:host,width:Math.max(1,host.clientWidth),height:Math.max(1,host.clientHeight),backgroundColor:'#1a3832',scale:{mode:Phaser.Scale.RESIZE,autoCenter:Phaser.Scale.CENTER_BOTH},render:{antialias:true,roundPixels:false},fps:{target:60,limit:fpsLimit,smoothStep:false},input:{keyboard:false,mouse:false,touch:false},audio:{noAudio:true},physics:{default:'arcade',arcade:{gravity:{x:0,y:0},debug:false,customUpdate:true}},scene:[new BootScene(),new PlayScene('world'),new PlayScene('arena')],callbacks:{postBoot:(booted:Phaser.Game)=>{canvas=booted.canvas;canvas.setAttribute('aria-label','Карта мира и арена');canvas.addEventListener('pointerdown',pointer);canvas.addEventListener('webglcontextlost',lost);canvas.addEventListener('webglcontextrestored',restored);booted.events.on(Phaser.Core.Events.POST_RENDER,rendered);}}});
   return {
     moveActors:(requests,walls,bounds,dt)=>{if(!active||destroyed||contextLost)throw new Error('Physics scene unavailable');return active.move(requests,walls,bounds,dt);},
-    setFps(fps){fpsLimit=fps;game.loop.setFPSLimit(fps);},pause(){if(!destroyed)game.pause();},resume(){if(!destroyed&&!contextLost&&!document.hidden)game.resume();},
+    setFps(fps){fpsLimit=fps;game.loop.setFPSLimit(fps);},pause(){if(!destroyed){active?.clearFeedback();game.pause();}},resume(){if(!destroyed&&!contextLost&&!document.hidden)game.resume();},
     destroy(){if(destroyed)return;destroyed=true;ready=false;canvas?.removeEventListener('pointerdown',pointer);canvas?.removeEventListener('webglcontextlost',lost);canvas?.removeEventListener('webglcontextrestored',restored);game.events.off(Phaser.Core.Events.POST_RENDER,rendered);game.destroy(true);},
     diagnostics(){
       const counts=active?.counts(),scenery=active?.artState();
@@ -332,7 +349,7 @@ export function createRenderer(host: HTMLElement, options: RendererOptions): Ren
       const actorsLoaded=artPilot&&!destroyed?ACTOR_TEXTURE_ASSETS.filter(asset=>game.textures.exists(asset.key)).map(asset=>asset.id):[];
       const actorsMissing=artPilot?ACTOR_TEXTURE_ASSETS.filter(asset=>!actorsLoaded.includes(asset.id)).map(asset=>asset.id):[];
       return{ready,contextLost,fpsLimit,activeScene:active?.scene.key??'boot',canvasCount:host.querySelectorAll('canvas').length,actorViews:counts?.actorViews??0,dynamicBodies:counts?.dynamicBodies??0,staticBodies:counts?.staticBodies??0,physicsSteps,renderFrames,textureCount:destroyed?0:Object.keys(game.textures.list).length,cameraZoom:counts?.cameraZoom??0,displayObjects:counts?.displayObjects??0,
-        art:{projectiles:scenery?.projectiles??null,softShadowKeys:game.textures.getTextureKeys().filter(key=>key.startsWith('scenery-soft-')),atmosphereTextureCount:game.textures.getTextureKeys().filter(key=>key==='scene-atmosphere-soft').length,arenaSurfaceCount:game.textures.getTextureKeys().filter(key=>key==='arena-landscape-surface').length,atmosphere:scenery?.atmosphere??null,landscapeSurfaceCount:game.textures.getTextureKeys().filter(key=>key==='world-landscape-surface').length,mode:artPilot?'pilot':'baseline',ready:artPilot&&!destroyed&&missing.length===0&&actorsMissing.length===0,loaded,missing,bridge:scenery?.bridge??null,workshop:scenery?.workshop??null,arena:scenery?.arena??null,meadow:scenery?.meadow??null,terrain:scenery?.terrain??null,camera:scenery?.camera??{scrollX:0,scrollY:0,zoom:0},actors:{ready:artPilot&&!destroyed&&actorsMissing.length===0,loaded:actorsLoaded,missing:actorsMissing,views:scenery?.actors??[],observed:[...observedActors.values()],directLoaded:artPilot?directAssets.filter(asset=>game.textures.exists(asset.key)).map(asset=>asset.id):[],directMissing:artPilot?directAssets.filter(asset=>!game.textures.exists(asset.key)).map(asset=>asset.id):[]}}};
+        art:{feedback:scenery?.feedback??null,projectiles:scenery?.projectiles??null,softShadowKeys:game.textures.getTextureKeys().filter(key=>key.startsWith('scenery-soft-')),atmosphereTextureCount:game.textures.getTextureKeys().filter(key=>key==='scene-atmosphere-soft').length,arenaSurfaceCount:game.textures.getTextureKeys().filter(key=>key==='arena-landscape-surface').length,atmosphere:scenery?.atmosphere??null,landscapeSurfaceCount:game.textures.getTextureKeys().filter(key=>key==='world-landscape-surface').length,mode:artPilot?'pilot':'baseline',ready:artPilot&&!destroyed&&missing.length===0&&actorsMissing.length===0,loaded,missing,bridge:scenery?.bridge??null,workshop:scenery?.workshop??null,arena:scenery?.arena??null,meadow:scenery?.meadow??null,terrain:scenery?.terrain??null,camera:scenery?.camera??{scrollX:0,scrollY:0,zoom:0},actors:{ready:artPilot&&!destroyed&&actorsMissing.length===0,loaded:actorsLoaded,missing:actorsMissing,views:scenery?.actors??[],observed:[...observedActors.values()],directLoaded:artPilot?directAssets.filter(asset=>game.textures.exists(asset.key)).map(asset=>asset.id):[],directMissing:artPilot?directAssets.filter(asset=>!game.textures.exists(asset.key)).map(asset=>asset.id):[]}}};
     }
   };
 }
