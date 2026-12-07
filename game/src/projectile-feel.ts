@@ -24,10 +24,10 @@ export class ProjectileFeel {
     if (this.baseline) { drawProjectiles(g, s); return; }
     for (const shot of active) {
       const p = projectileVisual(shot), arrow = shot.spec.visual === 'arrow', fire = shot.spec.visual === 'fire';
-      const age = Math.min(1, shot.travelled / 35), trail = (arrow ? 18 : fire ? 25 : 31) * age;
+      const age = Math.min(1, shot.travelled / 35), trail = (arrow ? 30 : fire ? 44 : 48) * age;
       g.fillStyle(0x10251c, .16).fillEllipse(p.ground.x, p.ground.y, arrow ? 11 : 15, 4);
       if (trail > 0) {
-        g.lineStyle(arrow ? 1 : 5, shot.color, arrow ? .22 : .12).lineBetween(p.x-p.dx*trail,p.y-p.dy*trail,p.x,p.y);
+        g.lineStyle(arrow ? 2 : 10, shot.color, arrow ? .5 : .35).lineBetween(p.x-p.dx*trail,p.y-p.dy*trail,p.x,p.y);
         if (!arrow) g.lineStyle(1.3,fire?0xffd798:0xd9f9ff,.5).lineBetween(p.x-p.dx*trail*.7,p.y-p.dy*trail*.7,p.x,p.y);
       }
       let image = this.views.get(shot.id);
@@ -37,12 +37,12 @@ export class ProjectileFeel {
       }
       // Arrow is registered by its leading tip, magic by its bright core.
       image.setVisible(true).setFrame(arrow ? 0 : fire ? 1 : 2).setOrigin(arrow ? 90/96 : .75, .5)
-        .setScale(arrow ? .46 : .55).setPosition(p.x,p.y).setRotation(Math.atan2(p.dy,p.dx));
+        .setScale(arrow ? .82 : 1.05).setPosition(p.x,p.y).setRotation(Math.atan2(p.dy,p.dx));
     }
     if (s.phase !== 'arena') return;
     for (const effect of s.effects) {
       const cue = effect.projectile;
-      if (!cue || effect.ttl <= 0) continue;
+      if (!cue || effect.ttl <= 0 || cue.outcome === 'enemy') continue; // One shared impact renderer owns enemy contacts, including fatal result frames.
       const p = projectileVisual(cue.shot), t = 1 - effect.ttl / effect.maxTtl, fade = 1-t;
       const fire = cue.shot.spec.visual === 'fire', arrow = cue.shot.spec.visual === 'arrow';
       if (cue.outcome === 'expire') {

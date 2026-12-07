@@ -1,7 +1,7 @@
 import type { Actor, Effect, FeedbackTier, GameState } from './core.js';
 import { project } from './projection.js';
 
-export const tierStrength = (tier: FeedbackTier | undefined): number => tier === 'ultimate' ? 1.65 : tier === 'skill' ? 1.3 : 1;
+export const tierStrength = (tier: FeedbackTier | undefined): number => tier === 'ultimate' ? 2.2 : tier === 'skill' ? 1.5 : 1;
 export interface FeedbackSample { effect: Effect; age: number; life: number }
 export interface ActorAccent { x: number; y: number; warmth: number }
 const zero: ActorAccent = { x: 0, y: 0, warmth: 0 };
@@ -38,7 +38,7 @@ export class FeedbackTimeline {
       if (s.phase !== 'arena' && !effect.feedback?.fatal && !(effect.melee && fatalId > 0 && effect.id > fatalId)) continue;
       if (effect.heroId && effect.heroId !== s.activeHeroId) continue;
       if (effect.feedback?.heroId && effect.feedback.heroId !== s.activeHeroId) continue;
-      const life = effect.feedback?.fatal ? .3 : effect.kind === 'slash' || effect.melee ? .17 : effect.maxTtl;
+      const life = effect.maxTtl;
       if (age >= life || effect.ttl <= 0) continue;
       this.samples.push({ effect, age, life });
     }
@@ -46,15 +46,18 @@ export class FeedbackTimeline {
     for (const id of this.births.keys()) if (!present.has(id)) this.births.delete(id);
   }
   accent(actor: Actor, reduced: boolean): ActorAccent {
-    if (reduced || actor.pose === 'dodge' || actor.pose === 'attack' || actor.pose === 'skill') return zero;
     let best: FeedbackSample | undefined;
-    for (const sample of this.samples) if (sample.effect.feedback?.targetId === actor.id && sample.age < .12) best = sample;
+    for (const sample of this.samples) if (sample.effect.feedback?.targetId === actor.id && sample.age < .26) best = sample;
     if (!best) return zero;
-    const hit = best.effect.feedback!, t = best.age / .12;
+    const hit = best.effect.feedback!, t = Math.min(1, best.age / .18);
     const direction = project(hit.direction.x, hit.direction.y), length = Math.hypot(direction.x, direction.y) || 1;
-    const distance = Math.sin(Math.PI * t) * (hit.fatal ? 2 : 2.8) * tierStrength(hit.tier);
-    return { x: direction.x / length * distance, y: direction.y / length * distance, warmth: Math.max(0, 1 - best.age / .075) * .32 };
+    const moving = actor.pose === 'dodge' || actor.pose === 'attack' || actor.pose === 'skill';
+    const distance = reduced || moving ? 0 : Math.sin(Math.PI * t) * 4 * tierStrength(hit.tier);
+    // Reduced motion keeps a static colour cue. Input suppresses lean, not damage feedback.
+    return { x: distance ? direction.x / length * distance : 0, y: distance ? direction.y / length * distance : 0,
+      warmth: best.age < .1 ? 1 : Math.max(0, 1 - (best.age - .1) / .16) };
   }
+
   diagnostics() {
     return { mode: this.baseline ? 'before' : 'after', tracked: this.births.size,
       active: this.samples.map(({ effect, age, life }) => ({ id: effect.id, kind: effect.kind, age, life, tier: effect.feedback?.tier ?? effect.tier,

@@ -36,6 +36,7 @@ let lastCommit: { id: string; outcome: string; duplicate: boolean } | null = nul
 let lastUI = 0, lastSoundEvent = 0, rosterSignature = '', upgradeSignature = '', squadSignature = '';
 let noticeTimer: ReturnType<typeof setTimeout> | null = null;
 let committedCue: string | null = null;
+let resultRevealAt = 0;
 
 function backgroundCheckpoint(): boolean { return saving && pending?.operation.action.type === 'checkpoint' && state?.phase === 'world'; }
 function paused(): boolean { return userPaused || !!modal || document.hidden || !ready || !!error || (saving && !backgroundCheckpoint()) || disposed; }
@@ -341,7 +342,7 @@ function updateUI(): void {
     text('scout-reward', save.rewardedIds.includes(encounter.rewardId) ? 'Повторный бой без награды первого освобождения.' : 'Первое освобождение: +' + (reward.resources.supplies ?? 0) + ' припасов и восстановление места.');
     button('enter').disabled = !canAct(); button('decline').disabled = !(canAct()||canQueueScout()); button('scout-prepare').disabled = !canAct();
   }
-  show('result-panel', state.phase === 'result' && !currentError && !modal && !userPaused);
+  show('result-panel', state.phase === 'result' && performance.now() >= resultRevealAt && !currentError && !modal && !userPaused);
   if (state.result) {
     const result = state.result, restored = getDefinition(gameContent.restorations, result.restorationId);
     text('result-title', result.kind === 'victory' ? result.committed ? 'Место снова живёт' : 'Победа — сохраняем результат' : result.kind === 'retreat' ? 'Возвращение к дороге' : 'Отряд отступил');
@@ -463,6 +464,8 @@ async function boot(): Promise<void> {
       if (!state) return;
       if (paused() || state.phase === 'scout' || state.phase === 'result') clock.reset(time);
       else clock.advance(time, dt => { if (!paused() && state && (state.phase === 'world' || state.phase === 'arena')) step(state, controls.consume(), dt, renderer!.moveActors); });
+      if (state.phase !== 'result') resultRevealAt = 0;
+      else if (!resultRevealAt) resultRevealAt = performance.now() + (state.result?.kind === 'retreat' ? 0 : 700);
       if (state.phase === 'result' && !state.result?.committed && !pending && !saving && !error) finishEncounter();
       if (committedCue && !save?.settings.sound) committedCue = null;
       if (committedCue && !saving && !paused() && sound.diagnostics().status === 'running') { sound.play(committedCue); committedCue = null; }

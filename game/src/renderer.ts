@@ -116,7 +116,7 @@ export function createRenderer(host: HTMLElement, options: RendererOptions): Ren
       this.ground = this.add.graphics().setDepth(-10000);
       this.effects = this.add.graphics().setDepth(10000);
       this.feedbackInk = this.add.graphics().setDepth(10002);
-      this.warningInk = this.add.graphics().setDepth(-4500);
+      this.warningInk = this.add.graphics().setDepth(9999);
       this.projectileFeel = new ProjectileFeel(this, projectileBaseline);
       this.feedback = new FeedbackTimeline(feedbackBaseline);
       this.cameras.main.setBackgroundColor(artPilot ? FOREST_FLOOR_COLOR : this.location === 'world' ? '#1a3832' : '#1c3038');
@@ -338,7 +338,7 @@ export function createRenderer(host: HTMLElement, options: RendererOptions): Ren
     }
     clearFeedback(): void { this.feedback.reset(options.getState()); this.effects.clear(); this.feedbackInk.clear(); this.warningInk.clear(); }
     counts(){return{actorViews:this.views.size+this.paintedViews.size,dynamicBodies:this.physics.world.bodies.size,staticBodies:this.physics.world.staticBodies.size,displayObjects:this.children.length,cameraZoom:this.cameras.main.zoom};}
-    artState(){return{feedback:{...this.feedback.diagnostics(),commands:this.feedbackInk.commandBuffer.length,reducedMotion:reducedMotion.matches},projectiles:this.projectileFeel.diagnostics(options.getState()),terrain:this.worldArt?.terrainDiagnostics()??this.arenaArt?.terrainDiagnostics()??null,atmosphere:this.worldArt?.atmosphereDiagnostics()??this.arenaArt?.atmosphereDiagnostics()??null,bridge:this.worldArt?.bridge??null,workshop:this.worldArt?.workshop??null,arena:this.arenaArt?.arenaId??null,meadow:this.worldArt?.meadowDiagnostics()??this.arenaArt?.meadowDiagnostics()??null,actors:[...this.paintedViews.values()].map(view=>view.diagnostics()),camera:{scrollX:this.cameras.main.scrollX,scrollY:this.cameras.main.scrollY,zoom:this.cameras.main.zoom}};}
+    artState(){return{feedback:{...this.feedback.diagnostics(),warningDepth:this.warningInk.depth,warningCommands:this.warningInk.commandBuffer.length,commands:this.feedbackInk.commandBuffer.length,reducedMotion:reducedMotion.matches},projectiles:this.projectileFeel.diagnostics(options.getState()),terrain:this.worldArt?.terrainDiagnostics()??this.arenaArt?.terrainDiagnostics()??null,atmosphere:this.worldArt?.atmosphereDiagnostics()??this.arenaArt?.atmosphereDiagnostics()??null,bridge:this.worldArt?.bridge??null,workshop:this.worldArt?.workshop??null,arena:this.arenaArt?.arenaId??null,meadow:this.worldArt?.meadowDiagnostics()??this.arenaArt?.meadowDiagnostics()??null,actors:[...this.paintedViews.values()].map(view=>view.diagnostics()),camera:{scrollX:this.cameras.main.scrollX,scrollY:this.cameras.main.scrollY,zoom:this.cameras.main.zoom}};}
   }
   const pointer=(event:PointerEvent)=>{if(options.getState().phase==='arena'&&active){event.preventDefault();options.onTarget(active.targetAt(event.clientX,event.clientY));}};
   const lost=(event:Event)=>{event.preventDefault();contextLost=true;game.pause();options.onContextLost();};
