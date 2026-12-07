@@ -34,8 +34,9 @@ function liveWarning(state:GameState,effect:Effect):Telegraph|null {
  * complete hit-shape/target data and are intentionally compact cosmetic feedback.
  * No expansion, shake, flashing loop or independent clock is used.
  */
-export function drawCombatArt(g:Phaser.GameObjects.Graphics,state:GameState):void {
+export function drawCombatArt(g:Phaser.GameObjects.Graphics,state:GameState,projectileBaseline=false):void {
   for(const effect of state.effects) {
+    if(effect.kind==='projectile-expire'||effect.projectile&&!projectileBaseline)continue;
     if(!(effect.ttl>0&&effect.maxTtl>0&&effect.radius>0))continue;
     const alpha=clamp01(effect.ttl/effect.maxTtl),p=project(effect.x,effect.y);
     const angle=effect.angle??0;

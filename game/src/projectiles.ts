@@ -4,6 +4,10 @@ export interface Projectile extends Vec2 {
   id: number; attackId: number; heroId: string; direction: Vec2; spec: ProjectileSpec;
   damage: number; charge: number; travelled: number; maximum: number; color: number;
   emitter: { x: number; y: number }; // Presentation offset, never collision geometry.
+  visualSpan?: number; // Release-time predicted contact distance; cosmetic, never homing.
+}
+export interface ProjectileContact {
+  shot: Projectile; outcome: 'enemy' | 'wall' | 'expire'; targetId?: string;
 }
 /** Swept tests return the first segment parameter, including a start overlap. */
 export function segmentCircle(a: Vec2, b: Vec2, centre: Vec2, radius: number): number | null {

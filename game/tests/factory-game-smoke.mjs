@@ -1,3 +1,4 @@
+import {beginMotionVideo,finishMotionVideo} from './video-evidence.mjs';
 import { waitForControlledBoot } from './controlled-boot.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -7,6 +8,8 @@ const url = new URL(process.env.GAME_BASE_URL || 'http://127.0.0.1:4173/restore-
 url.searchParams.set('combat', 'factory');
 const sha = JSON.parse(readFileSync('public/build-info.json')).pwaBuildId;
 const browser = await webkit.launch();
+for (const mode of ['before','after']) {
+url.searchParams.set('feel',mode);
 const context = await browser.newContext({ viewport: { width: 956, height: 540 }, isMobile: true, hasTouch: true });
 const page = await context.newPage();
 const errors = [], cases = [];
@@ -61,12 +64,24 @@ try {
     await click('explore'); await until('scout', s => s.phase === 'scout');
     await click('enter'); const entry = await until('arena', s => s.phase === 'arena' && !s.saving);
     await approach();
+    const record = mode === 'after' && second && hero === 'yaga';
+    if(record)await until('authored release before motion capture',s=>s.pendingAttacks.some(hit=>hit.heroId===hero&&hit.remaining>.08&&hit.remaining<.25));
+    const video = record ? await beginMotionVideo(page,{name:'projectile-'+mode,size:{width:430,height:932}}) : null;
     const flight = await until('visible flight', s => s.projectiles.some(p => p.heroId === hero && p.spec.visual === visual) && view(s)?.clip === (hero === 'ivan' ? 'bow' : 'cast'));
+    const presentation=flight.renderer.art.projectiles;
+    assert.equal(presentation.mode,mode);
+    if(mode==='after'){
+      assert.equal(presentation.active,flight.projectiles.length);
+      for(const point of presentation.shots)assert.ok([point.x,point.y,point.dx,point.dy].every(Number.isFinite));
+    }
     const hit = await until('enemy damage', s => s.enemies[0]?.hp < entry.enemies[0].hp);
-    cases.push({ hero, outfit, item, visual, pose: view(flight), damage: entry.enemies[0].hp - hit.enemies[0].hp });
-    if (second) await page.screenshot({path:'evidence/factory-' + hero + '.jpg', type:'jpeg', quality:66});
+    if(video){await page.waitForTimeout(250);cases.push({video:await finishMotionVideo(video)});}
+    cases.push({ mode,presentation, hero, outfit, item, visual, pose: view(flight), damage: entry.enemies[0].hp - hit.enemies[0].hp });
+    if (second) await page.screenshot({path:'evidence/factory-' + mode + '-' + hero + '.jpg', type:'jpeg', quality:66});
     await click('retreat'); await until('result', s => s.result?.committed && !s.saving);
-    await click('return'); await world();
+    await click('return'); const returned=await world();
+    assert.equal(returned.renderer.art.projectiles.active,0);
+    assert.equal(returned.renderer.art.projectiles.contacts.length,0);
   }
   const ordinary = new URL(url); ordinary.search = '';
   await page.goto(ordinary.href); const original = await world();
@@ -74,6 +89,9 @@ try {
   assert.deepEqual(errors, []);
   console.log('PASS factory heroes in the real world and arena, four weapons, costumes, durable swaps and isolated saves');
 } finally {
-  writeFileSync('evidence/factory-game.json', JSON.stringify({ sha, cases, errors }, null, 2));
-  await browser.close();
+  writeFileSync('evidence/factory-game-'+mode+'.json', JSON.stringify({ sha, cases, errors }, null, 2));
+  await context.close();
 }
+
+}
+await browser.close();

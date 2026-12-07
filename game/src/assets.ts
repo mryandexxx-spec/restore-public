@@ -2,8 +2,7 @@ import Phaser from 'phaser';
 import type { Actor } from './core.js';
 
 export const BODY_ATLAS = 'restore-body';
-export const ISO_X = 0.72;
-export const ISO_Y = 0.36;
+export { ISO_X, ISO_Y, project } from './projection.js';
 export const BODY_SCALE = 0.68;
 export const BODY_FOOT_Y = 176;
 export const BODY_FRAME_HEIGHT = 192;
@@ -16,10 +15,6 @@ export const BODY_HANDS: readonly (readonly [number, number])[] = [
 export function preloadActors(scene: Phaser.Scene): void {
   const root = import.meta.env.BASE_URL + 'actors/';
   scene.load.atlas(BODY_ATLAS, root + 'technical-atlas.svg', root + 'technical-atlas.json');
-}
-
-export function project(x: number, y: number): { x: number; y: number } {
-  return { x: (x - y) * ISO_X, y: (x + y) * ISO_Y };
 }
 
 /** Preserve analogue magnitude while converting the screen joystick to world axes. */

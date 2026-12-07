@@ -120,7 +120,7 @@ async function screenshot(name) {
   // Attachment comparisons need the entire actor and weapon, not three duplicate
   // full-scene backgrounds. Matched restoration captures still retain full views.
   const clip = name.startsWith('actor-') ? actorClip() : undefined;
-  await page.screenshot({ path: join(evidenceRoot, file), clip, ...(scene ? {type:'jpeg',quality:82} : {}), fullPage: false, timeout: 5000 }); evidence.screenshots.push(file);
+  await page.screenshot({ path: join(evidenceRoot, file), clip, ...(scene ? {type:'jpeg',quality:72} : {}), fullPage: false, timeout: 5000 }); evidence.screenshots.push(file);
   return file;
 }
 function screenPoint(value, point) {
@@ -336,7 +336,7 @@ async function captureNaturalPerimeter() {
       const foot=screenPoint(value,paintedPlayer(value).rootPoint);
       assert.ok(foot.x>=70&&foot.x<=viewport.width-70&&foot.y>=170&&foot.y<=viewport.height-115,'Actual camera put the hero outside the reviewed play frame');
       const file='game-edge-'+corner+'-'+orientation+'.jpg';
-      await page.screenshot({path:join(evidenceRoot,file),type:'jpeg',quality:82,fullPage:false,timeout:5000});evidence.screenshots.push(file);
+      await page.screenshot({path:join(evidenceRoot,file),type:'jpeg',quality:72,fullPage:false,timeout:5000});evidence.screenshots.push(file);
       frames[orientation]={player:{x:value.player.x,y:value.player.y},camera:assertPilotArt(value).camera,foot,layout,root,displayObjects:value.renderer.displayObjects,textureCount:value.renderer.textureCount,screenshot:file};
     }
     contacts[corner]={actualBoundaryContact:true,frames};
@@ -448,7 +448,7 @@ async function captureLiveWarning(before) {
   const enemy = before.enemies.find(value => value.hp > 0 && value.telegraph?.remaining > 0.6);
   if (!enemy) return before;
   // Capture during an existing played fight without pausing or changing simulation state.
-  const bytes = await page.screenshot({ type:'jpeg',quality:82,fullPage: false, timeout: 5000 });
+  const bytes = await page.screenshot({ type:'jpeg',quality:72,fullPage: false, timeout: 5000 });
   const after = await snapshot(); assert.ok(after);
   const source = after.enemies.find(value => value.id === enemy.id), warning = source?.telegraph;
   const elapsed = (after.clock.steps - before.clock.steps) / 60;

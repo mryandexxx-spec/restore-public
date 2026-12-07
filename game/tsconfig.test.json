@@ -29,6 +29,8 @@
     "src/commerce.ts",
     "src/mock-commerce.ts",
     "src/direct-art.ts",
-    "src/projectiles.ts"
+    "src/projectiles.ts",
+    "src/factory-content.ts",
+    "src/projectile-visual.ts"
   ]
 }
