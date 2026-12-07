@@ -405,14 +405,17 @@ async function checkCheckpointNavigation() {
         const before=window.restoreGame.snapshot();
         document.getElementById('hero-'+before.player.heroId).click();
         const during=window.restoreGame.snapshot();
-        window.checkpointNavigationProbe={saving:during.saving,enabled:!document.getElementById(id).disabled,phase:during.phase};
+        window.checkpointNavigationProbe={saving:during.saving,enabled:!document.getElementById(id).disabled,phase:during.phase,beforeRevision:before.progress.revision,alreadySaving:before.saving};
       },{once:true,capture:true});
     },target);
     await click('#'+target);
     const after=await waitState('native '+target+' across checkpoint ACK',v=>v.phase===phase&&!v.saving);
     const probe=await page.evaluate(()=>window.checkpointNavigationProbe);
     assert.equal(probe.saving,true);assert.equal(probe.enabled,true);
-    assert.equal(after.progress.revision,before.progress.revision+1);
+    // A real autosave can start between our earlier observation and native
+    // pointer-down. The injected checkpoint then queues behind that one. Bind
+    // the exact expected count to the actual handler boundary, not wall time.
+    assert.equal(after.progress.revision,probe.beforeRevision+(probe.alreadySaving?2:1));
     assert.equal(after.lastCommit.outcome,'checkpoint');assert.equal(after.progress.session,null);
     samePoint(after.player,before.player);
     for(const key of ['balances','rewardedIds','restoredIds','items','equipment'])assert.deepEqual(after.progress[key],before.progress[key]);
