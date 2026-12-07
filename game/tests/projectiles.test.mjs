@@ -111,3 +111,12 @@ test('30Hz and 60Hz rendering produce identical flights and a stopped clock cann
   };
   assert.deepEqual(run(30),run(60));
 });
+
+test('manual priority stays selected across the increased offensive skill reach',()=>{
+  const s=fixture('staff',420);
+  assert.equal(command(s,{type:'target',id:s.enemies[0].id}),true);
+  step(s,idle);assert.equal(s.targetId,s.enemies[0].id);
+  assert.equal(s.pendingHits.length,0,'The distant target must not extend auto range');
+  s.heroCombat.vanguard.ultimate=100;step(s,{...idle,ultimate:true});ticks(s,120);
+  assert.ok(s.enemies[0].hp<s.enemies[0].maxHp,'The ranged ultimate must reach the selected target');
+});

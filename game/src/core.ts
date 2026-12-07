@@ -480,7 +480,7 @@ export function step(s: GameState, input: Input, dt: number = FIXED_DT, movement
   if (s.phase !== 'arena') return;
   if (s.targetId) {
     const target = s.enemies.find(e => e.id === s.targetId);
-    const selectionRange = Math.max(getWeapon(s).range, hero.skills.ability1.range + 70, hero.skills.ultimate.range);
+    const selectionRange = Math.max(getWeapon(s).range, getSkillRange(s, 'ability1'), getSkillRange(s, 'ultimate'));
     if (!target || target.hp <= 0 || distance(s.player, target) > selectionRange + target.radius || !clearLine(s.player, target, zone.walls)) s.targetId = null;
   }
   for (const hit of [...s.pendingHits]) {
