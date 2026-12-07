@@ -1,0 +1,295 @@
+{
+  "id": "guardian",
+  "texture": "actor-guardian",
+  "scale": 0.30423280423280424,
+  "frames": {
+    "idle": {
+      "rect": {
+        "x": 108,
+        "y": 22,
+        "width": 204,
+        "height": 382
+      },
+      "source": {
+        "width": 418,
+        "height": 418
+      },
+      "trim": {
+        "x": 108,
+        "y": 22,
+        "width": 204,
+        "height": 382
+      },
+      "foot": {
+        "x": 214,
+        "y": 391
+      },
+      "hand": {
+        "x": 176,
+        "y": 218
+      },
+      "handRect": {
+        "x": 156,
+        "y": 198,
+        "width": 40,
+        "height": 40
+      }
+    },
+    "walk-a": {
+      "rect": {
+        "x": 493,
+        "y": 21,
+        "width": 256,
+        "height": 385
+      },
+      "source": {
+        "width": 418,
+        "height": 418
+      },
+      "trim": {
+        "x": 75,
+        "y": 21,
+        "width": 256,
+        "height": 385
+      },
+      "foot": {
+        "x": 204,
+        "y": 387
+      },
+      "hand": {
+        "x": 102,
+        "y": 234
+      },
+      "handRect": {
+        "x": 500,
+        "y": 214,
+        "width": 40,
+        "height": 40
+      }
+    },
+    "walk-b": {
+      "rect": {
+        "x": 938,
+        "y": 25,
+        "width": 233,
+        "height": 377
+      },
+      "source": {
+        "width": 418,
+        "height": 418
+      },
+      "trim": {
+        "x": 102,
+        "y": 25,
+        "width": 233,
+        "height": 377
+      },
+      "foot": {
+        "x": 203,
+        "y": 380
+      },
+      "hand": {
+        "x": 220,
+        "y": 213
+      },
+      "handRect": {
+        "x": 1036,
+        "y": 193,
+        "width": 40,
+        "height": 40
+      }
+    },
+    "windup": {
+      "rect": {
+        "x": 73,
+        "y": 441,
+        "width": 303,
+        "height": 378
+      },
+      "source": {
+        "width": 418,
+        "height": 418
+      },
+      "trim": {
+        "x": 73,
+        "y": 23,
+        "width": 303,
+        "height": 378
+      },
+      "foot": {
+        "x": 208,
+        "y": 387
+      },
+      "hand": {
+        "x": 111,
+        "y": 75
+      },
+      "handRect": {
+        "x": 91,
+        "y": 473,
+        "width": 40,
+        "height": 40
+      }
+    },
+    "strike": {
+      "rect": {
+        "x": 486,
+        "y": 449,
+        "width": 268,
+        "height": 371
+      },
+      "source": {
+        "width": 418,
+        "height": 418
+      },
+      "trim": {
+        "x": 68,
+        "y": 31,
+        "width": 268,
+        "height": 371
+      },
+      "foot": {
+        "x": 201,
+        "y": 388
+      },
+      "hand": {
+        "x": 290,
+        "y": 145
+      },
+      "handRect": {
+        "x": 688,
+        "y": 543,
+        "width": 40,
+        "height": 40
+      }
+    },
+    "cast": {
+      "rect": {
+        "x": 917,
+        "y": 441,
+        "width": 287,
+        "height": 380
+      },
+      "source": {
+        "width": 418,
+        "height": 418
+      },
+      "trim": {
+        "x": 81,
+        "y": 23,
+        "width": 287,
+        "height": 380
+      },
+      "foot": {
+        "x": 205,
+        "y": 391
+      },
+      "hand": {
+        "x": 174,
+        "y": 213
+      },
+      "handRect": {
+        "x": 990,
+        "y": 611,
+        "width": 40,
+        "height": 40
+      }
+    },
+    "dodge": {
+      "rect": {
+        "x": 49,
+        "y": 901,
+        "width": 320,
+        "height": 332
+      },
+      "source": {
+        "width": 418,
+        "height": 418
+      },
+      "trim": {
+        "x": 49,
+        "y": 65,
+        "width": 320,
+        "height": 332
+      },
+      "foot": {
+        "x": 164,
+        "y": 369
+      },
+      "hand": {
+        "x": 181,
+        "y": 209
+      },
+      "handRect": {
+        "x": 161,
+        "y": 1025,
+        "width": 40,
+        "height": 40
+      }
+    },
+    "recoil": {
+      "rect": {
+        "x": 464,
+        "y": 858,
+        "width": 266,
+        "height": 373
+      },
+      "source": {
+        "width": 418,
+        "height": 418
+      },
+      "trim": {
+        "x": 46,
+        "y": 22,
+        "width": 266,
+        "height": 373
+      },
+      "foot": {
+        "x": 194,
+        "y": 379
+      },
+      "hand": {
+        "x": 143,
+        "y": 172
+      },
+      "handRect": {
+        "x": 541,
+        "y": 988,
+        "width": 40,
+        "height": 40
+      }
+    },
+    "defeated": {
+      "rect": {
+        "x": 838,
+        "y": 1026,
+        "width": 387,
+        "height": 165
+      },
+      "source": {
+        "width": 418,
+        "height": 418
+      },
+      "trim": {
+        "x": 2,
+        "y": 190,
+        "width": 387,
+        "height": 165
+      },
+      "foot": {
+        "x": 195,
+        "y": 330
+      },
+      "hand": {
+        "x": 245,
+        "y": 330
+      },
+      "handRect": {
+        "x": 1061,
+        "y": 1146,
+        "width": 40,
+        "height": 40
+      }
+    }
+  }
+}
