@@ -24,6 +24,9 @@ test('new equipment is an explicit idempotent grant; old saves, upgrades, owners
   const second = applyAction(first, { type: 'receive-combat-kit' }); assert.equal(second.outcome, 'combat-kit-already-owned'); assert.deepEqual(second.save, first);
   const red = applyAction(first, { type: 'costume', heroId: 'vanguard', costume: 'scarlet' }).save; validateSave(JSON.parse(JSON.stringify(red)));
   assert.equal(toProgressView(red).costumes.vanguard, 'scarlet');
+  const visual = applyAction(red, { type: 'settings', settings: { ...red.settings, directClips: true } }).save;
+  validateSave(JSON.parse(JSON.stringify(visual))); assert.equal(visual.settings.directClips, true);
+  assert.throws(() => applyAction(red, { type: 'settings', settings: { ...red.settings, directClips: 'yes' } }), /preferences/);
   assert.throws(() => applyAction(red, { type: 'costume', heroId: 'warden', costume: 'scarlet' }), /unavailable/);
   first.items['probe-bow'].definitionId = 'blade'; assert.throws(() => applyAction(first, { type: 'receive-combat-kit' }), /occupied/);
   const busy = initialSave(); busy.checkpoint.point = { x: 400, y: 380 };

@@ -18,7 +18,7 @@ export { screenToWorldInput } from './assets.js';
 
 export interface RendererOptions {
   getState(): GameState; onFrame(time: number): void; onReady(): void; onError(error: Error): void;
-  onContextLost(): void; onContextRestored(): void; onTarget(id?: string): void; fps: 30 | 60;
+  onContextLost(): void; onContextRestored(): void; onTarget(id?: string): void; fps: 30 | 60; directClips?: boolean;
 }
 export interface RendererHandle {
   moveActors: MovementPort; setFps(fps: 30 | 60): void; pause(): void; resume(): void; destroy(): void;
@@ -49,9 +49,9 @@ function polygon(g: Phaser.GameObjects.Graphics, points: Vec2[], color: number, 
 /** Two presentation scenes; rules and the single simulation clock remain outside Phaser. */
 export function createRenderer(host: HTMLElement, options: RendererOptions): RendererHandle {
   // Reversible visual review; both URLs use the same commands and durable progress.
-  const artPilot = new URLSearchParams(window.location.search).get('art') === 'pilot';
+  const artPilot = new URLSearchParams(window.location.search).get('art') === 'pilot' || options.directClips === true;
   // Bounded observations of genuine rendered poses; never commands or state seeding.
-  const directMode = new URLSearchParams(window.location.search).get('combat') === 'direct';
+  const directMode = new URLSearchParams(window.location.search).get('combat') === 'direct' || options.directClips === true;
   const observedActors = new Map<string, PaintedActorDiagnostics | DirectActorDiagnostics>();
   let game: Phaser.Game, active: PlayScene | null = null, ready = false, destroyed = false, contextLost = false;
   let fpsLimit = options.fps, physicsSteps = 0, renderFrames = 0;

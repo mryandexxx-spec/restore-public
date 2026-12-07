@@ -7,7 +7,7 @@ export class ProgressionError extends Error {
   constructor(public readonly code: GameErrorCode, message: string, cause?: unknown) { super(message, { cause }); this.name = 'ProgressionError'; }
 }
 export interface Checkpoint { regionId: string; point: Vec2; activeHeroId: string; squadIds: string[] }
-export interface Settings { fps: 30 | 60; sound: boolean }
+export interface Settings { fps: 30 | 60; sound: boolean; directClips?: boolean }
 export interface OwnedHero { level: number }
 export interface OwnedItem { definitionId: string; level: number }
 export interface Reservation { resourceId: string; amount: number; status: 'reserved' | 'committed' | 'refunded' }
@@ -71,7 +71,7 @@ export function canonical(value: unknown): string {
 function uniqueIds(value: unknown): value is string[] { return Array.isArray(value) && value.every(validId) && new Set(value).size === value.length; }
 function positiveInteger(value: unknown): value is number { return integer(value) && value > 0; }
 function validateSettings(value: unknown): asserts value is Settings {
-  if (!record(value) || (value.fps !== 30 && value.fps !== 60) || typeof value.sound !== 'boolean') fail('corrupt', 'Malformed preferences');
+  if (!record(value) || (value.fps !== 30 && value.fps !== 60) || typeof value.sound !== 'boolean' || (value.directClips !== undefined && typeof value.directClips !== 'boolean')) fail('corrupt', 'Malformed preferences');
 }
 export function validateConfig(config: LedgerConfig, content: Content = DEFAULT_CONTENT): void {
   if (!config || !validId(config.id) || !positiveInteger(config.version) || !Array.isArray(config.resources) || !config.resources.length) fail('invalid', 'Invalid ledger configuration');

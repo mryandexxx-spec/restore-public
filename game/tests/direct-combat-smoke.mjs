@@ -74,6 +74,9 @@ try {
   await wait('explicit durable kit', v=>!v.saving && v.progress.items['probe-bow'] && v.progress.items['probe-composite-bow'] && v.progress.items['probe-fire-staff']);
   await click('#collection-close'); await settled();
   await moveTo({x:400,y:380}); await settled();
+  const checkpointRevision=(await snapshot()).progress.revision;
+  await click('#hero-vanguard');
+  await wait('real world checkpoint ACK before reload',v=>!v.saving && v.progress.revision>checkpointRevision && v.progress.checkpoint.point.x>350);
   for (const [i,[weapon,costume]] of [
     ['bow','forest'],['bow','scarlet'],['composite-bow','forest'],['composite-bow','scarlet'],
     ['staff','forest'],['staff','scarlet'],['fire-staff','forest'],['fire-staff','scarlet']
@@ -114,6 +117,8 @@ try {
   report.victory={result:victory.result,balance:victory.progress.balances,revision:victory.progress.revision};
   await click('#return'); await settled(); await page.reload({waitUntil:'domcontentloaded'}); const final=await settled();
   assert.deepEqual(final.progress.rewardedIds,victory.progress.rewardedIds); assert.deepEqual(final.progress.balances,victory.progress.balances);
+  const plainURL=new URL(url.href); plainURL.search=''; await page.goto(plainURL.href,{waitUntil:'domcontentloaded'}); const installed=await settled();
+  assert.equal(installed.progress.settings.directClips,true); assert.equal(installed.renderer.art.mode,'pilot'); assert.ok(directPlayer(installed).direct);
   assert.equal(final.progress.costumes.vanguard,'scarlet'); assert.equal(final.progress.equipment.vanguard,'probe-bow'); assert.deepEqual(report.errors,[]);
   report.status='passed'; console.log('PASS direct clips, 8 loadouts, two orientations, auto/double flights, old progress and real reward');
 } catch(e) { report.status='failed'; report.failure=String(e.stack||e); await picture('failure').catch(()=>{}); throw e; }

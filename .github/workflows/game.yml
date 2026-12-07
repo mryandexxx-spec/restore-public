@@ -119,8 +119,8 @@ jobs:
         with:
           name: game-${{ github.run_id }}-${{ github.run_attempt }}
           path: |
-            game/dist/
-            game/evidence/
+            game/review.tar.gz
+            game/evidence/artifact-size.json
           retention-days: 7
           if-no-files-found: error
           compression-level: 6

@@ -2,7 +2,8 @@
 
 Open the actual game at `/restore-public/game/?art=pilot&combat=direct`. This route
 uses the existing world, encounters, IndexedDB ledger, collection, rewards and PWA.
-It is a reversible review option, not a separate laboratory or a new save namespace.
+The explicit review link saves the visual preference; later PWA launches retain it.
+Settings can switch it off outside combat. It is not a new save namespace.
 
 In **Отряд**, choose **Взять луки и огненный посох** once, then equip the Vanguard
 or Ranger. The explicit ledger command grants three stable item instances without

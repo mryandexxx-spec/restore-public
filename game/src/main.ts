@@ -18,7 +18,7 @@ const button = (id: string) => element<HTMLButtonElement>(id);
 const text = (id: string, value: string) => { const node = element(id); if (node.textContent !== value) node.textContent = value; };
 const show = (id: string, visible: boolean) => { element(id).hidden = !visible; };
 const id = () => 'op-' + crypto.randomUUID();
-const showPilotPortrait = new URLSearchParams(window.location.search).get('art') === 'pilot';
+let showPilotPortrait = new URLSearchParams(window.location.search).get('art') === 'pilot';
 const clock = new FixedClock(), sound = new SoundPort();
 type Modal = 'collection' | 'workshop' | 'settings' | null;
 type Pending = { operation: Operation; after(result: CommitResult): void; purchase: boolean };
@@ -340,6 +340,8 @@ function updateUI(): void {
     button('fps30').setAttribute('aria-pressed', String(save.settings.fps === 30)); button('fps60').setAttribute('aria-pressed', String(save.settings.fps === 60));
     text('sound', save.settings.sound ? 'Звук включён' : 'Звук выключен'); button('sound').setAttribute('aria-pressed', String(save.settings.sound));
     for (const name of ['fps30','fps60','sound']) button(name).disabled = saving;
+    text('direct-clips', save.settings.directClips ? 'Персонажи: новые клипы ✓' : 'Персонажи: включить новые клипы');
+    button('direct-clips').disabled = saving || combat || state.phase === 'result';
     button('mock-grant').disabled = saving || combat || state.phase === 'result';
     text('build-label', 'Ранняя игровая версия · ' + __BUILD_INFO__.sourceSha.slice(0, 7));
   }
@@ -365,6 +367,13 @@ button('sound').addEventListener('click', () => {
   if (!save) return; const enabled = !save.settings.sound;
   if (!enabled) void sound.setEnabled(false);
   perform({ type: 'settings', settings: { ...save.settings, sound: enabled } }, applyCommitted);
+});
+button('direct-clips').addEventListener('click', () => {
+  if (!save || !state || state.phase === 'arena' || state.phase === 'result') return;
+  const directClips = !save.settings.directClips;
+  perform({ type: 'settings', settings: { ...save.settings, directClips } }, result => {
+    applyCommitted(result); const url = new URL(location.href); url.searchParams.set('combat', directClips ? 'direct' : 'classic'); if (directClips) url.searchParams.set('art', 'pilot'); location.assign(url.href);
+  });
 });
 button('mock-grant').addEventListener('click', () => {
   if (!state || state.phase === 'arena' || state.phase === 'result') return;
@@ -419,10 +428,15 @@ async function boot(): Promise<void> {
     onVersionChange: () => fail(new ProgressionError('closed', 'Другая версия изменила хранилище.')) });
   await loadCurrent();
   commerce = createMockCommerce(store, 'demo');
+  showPilotPortrait ||= save!.settings.directClips === true;
   state = createState(DEFAULT_CONTENT, toProgressView(save!));
   renderer = createRenderer(element('game'), {
-    getState: () => state!, fps: save!.settings.fps,
-    onReady() { ready = true; show('loading', false); resetInputs(); sound.resume(); updateUI(); },
+    getState: () => state!, fps: save!.settings.fps, directClips: save!.settings.directClips,
+    onReady() {
+      ready = true; show('loading', false); resetInputs(); sound.resume(); updateUI();
+      // Explicit review-link selection becomes the ordinary saved visual preference.
+      if (new URLSearchParams(location.search).get('combat') === 'direct' && !save!.settings.directClips) perform({ type: 'settings', settings: { ...save!.settings, directClips: true } });
+    },
     onError: fail,
     onContextLost() { suspend(); text('pause-text', 'Графика была приостановлена. Дождитесь восстановления и продолжите.'); },
     onContextRestored() { text('pause-text', 'Изображение восстановлено. Можно продолжить.'); updateUI(); },
