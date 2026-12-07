@@ -18,7 +18,7 @@ export function exportClip(doc,textures,name,ids){
  const snapshots=[];const anim=doc.animations.find(a=>a.name===name);
  for(let i=0;i<count;i++){
   const pose=new Pose(doc);pose.apply(doc,anim,Math.min(i/FPS,spec.duration),1);pose.updateWorld(doc);
-  const socket=n=>pose.world[ids[n]].apply([0,0]);snapshots.push({time:i/FPS,handNear:socket('hand_near'),handFar:socket('hand_far'),footNear:socket('foot_near'),footFar:socket('foot_far')});
+  const socket=n=>pose.world[ids[n]].apply([0,0]);snapshots.push({time:i/FPS,handNear:socket('mount_near'),handFar:socket('mount_far'),footNear:socket('foot_near'),footFar:socket('foot_far')});
  }
  const events=anim.events.map(e=>({...e,frame:Math.round(e.time*FPS),sampleTime:Math.round(e.time*FPS)/FPS}));
  return {output,metadata:{name,fps:FPS,duration:spec.duration,loop:spec.loop,frameCount:count,nominalSpeed:spec.nominalSpeed??0,events,sockets:snapshots,coordinates:'native Y-up world units; multiply by atlas scale before applying trim/pivot',scale:SCALE,motionHash:hash(JSON.stringify(anim))}};

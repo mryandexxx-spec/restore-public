@@ -1,61 +1,154 @@
 import {Skeleton,makeBone,makeSlot,makeAttachment} from '../vendor/rigby/src/core/model.js';
 import {transform} from '../vendor/rigby/src/core/math.js';
 import {Pose} from '../vendor/rigby/src/core/pose.js';
-import {autoWeights} from '../vendor/rigby/src/core/meshgeom.js';
 
-export function createCharacter(textures){
- const doc=new Skeleton();doc.name='Borderland guardian — original CF1';const ids={};
- function bone(name,parent,x,y,rotation=0,length=0){const id=doc.bones.length;doc.bones.push(makeBone(name,parent,transform(x,y,rotation),length));ids[name]=id;return id;}
- const hip=bone('hip',0,0,190,0,75),chest=bone('chest',hip,0,75,0,60),head=bone('head',chest,6,61,0,55);
- for(const [side,x,armx,army,armrot] of [['far',-15,23,31,-74],['near',15,-23,27,-88]]){
-  const thigh=bone('thigh_'+side,hip,x,-3,-90,91),shin=bone('shin_'+side,thigh,91,0,0,96),foot=bone('foot_'+side,shin,96,0,0,25);doc.bones[foot].inherit='onlyTranslation';
-  const upper=bone('upperarm_'+side,chest,armx,army,armrot,62),fore=bone('forearm_'+side,upper,62,0,side==='near'?18:-6,60),hand=bone('hand_'+side,fore,60,0,0,12);doc.bones[hand].inherit='onlyTranslation';
-  let pose=new Pose(doc);
-  for(const [type,chain,end,bend] of [['hand',[upper,fore],hand,side==='near'],['foot',[thigh,shin],foot,true]]){
-   const world=pose.world[end].apply([0,0]);const target=bone('target_'+type+'_'+side,0,...world);
-   doc.ik.push({name:'ik_'+type+'_'+side,order:doc.ik.length,skinRequired:false,bones:chain,target,mix:1,softness:0,bendPositive:bend,compress:false,stretch:false,uniform:false});
+const clamp = x => Math.max(0, Math.min(1, x));
+function at(stops, value) {
+  for (let i=1; i<stops.length; i++) {
+    const [x0,y0]=stops[i-1], [x1,y1]=stops[i];
+    if (value<=x1) return y0+(y1-y0)*clamp((value-x0)/(x1-x0));
   }
- }
- const sword=bone('weapon_sword',ids.hand_near,0,0,0),bow=bone('weapon_bow',ids.hand_far,0,0,0),staff=bone('weapon_staff',ids.hand_near,0,0,0);
- function region(name,image,parent,width,height,x=0,y=0){const a=makeAttachment(name,image,transform(x,y),width,height);const slot=doc.slots.length;doc.slots.push(makeSlot(name,parent,a));return slot;}
- function mesh(name,image,parent,cx,cy,width,height,bones){
-  const pose=new Pose(doc),cols=4,rows=12,points=[],uvs=[],triangles=[];
-  for(let y=0;y<=rows;y++)for(let x=0;x<=cols;x++){points.push([cx+(x/cols-.5)*width,cy+(.5-y/rows)*height]);uvs.push(x/cols,y/rows);}
-  for(let y=0;y<rows;y++)for(let x=0;x<cols;x++){const a=y*(cols+1)+x;triangles.push(a,a+1,a+cols+1,a+1,a+cols+2,a+cols+1);}
-  const segments=bones.map(bone=>({bone,from:pose.world[bone].apply([0,0]),to:pose.world[bone].apply([doc.bones[bone].length,0])}));
-  const weights=autoWeights(points,segments).map((ws,i)=>ws.map(({bone,weight})=>{const [x,y]=pose.world[bone].inverse().apply(points[i]);return {bone,x,y,weight};}));
-  const att={name,type:'mesh',image,width,height,uvs,triangles,weights,color:[1,1,1,1]};const slot=doc.slots.length;doc.slots.push(makeSlot(name,parent,att));return slot;
- }
- const slots={};
- slots.leg_far=mesh('leg_far','leg_far',hip,-15,96,43,207,[ids.thigh_far,ids.shin_far,ids.foot_far]);
- slots.arm_far=mesh('arm_far','arm_far',chest,36,239,35,127,[ids.upperarm_far,ids.forearm_far]);
- slots.hand_far=region('hand_far','hand_far',ids.hand_far,21,28,2,-7);
- slots.leg_near=mesh('leg_near','leg_near',hip,17,96,47,207,[ids.thigh_near,ids.shin_near,ids.foot_near]);
- slots.pelvis=region('pelvis','pelvis',hip,87,68,0,0);
- slots.torso=mesh('torso','torso',chest,2,264,83,139,[hip,chest]);
- slots.head=region('head','head',head,62,77,5,31);
- slots.arm_near=mesh('arm_near','arm_near',chest,-18,235,38,132,[ids.upperarm_near,ids.forearm_near]);
- slots.hand_near=region('hand_near','hand_near',ids.hand_near,23,29,2,-7);
- doc.slots[slots.hand_near].attachments.push(makeAttachment('hand_open','hand_open',transform(7,-3),35,27));
- slots.sword=region('sword','sword',sword,35,161,0,62);
- slots.bow=region('bow','bow',bow,43,133,4,0);
- slots.staff=region('staff','staff',staff,24,214,0,45);
- slots.arrow=region('arrow','arrow',ids.hand_near,9,119,57,0);doc.slots[slots.arrow].attachments[0].offset.rotation=-90;
- // A string is a native weighted mesh: tips follow the bow hand, middle follows the draw hand.
- const setup=new Pose(doc),weights=[],uvs=[],triangles=[];
- for(const [a,b] of [[[ids.hand_far,0,65],[ids.hand_near,3,0]],[[ids.hand_near,3,0],[ids.hand_far,0,-65]]]){
-  const start=weights.length;
-  for(const [p,dx] of [[a,-.55],[a,.55],[b,-.55],[b,.55]]){weights.push([{bone:p[0],x:p[1]+dx,y:p[2],weight:1}]);uvs.push(dx<0?0:1,p===a?0:1);}
-  triangles.push(start,start+1,start+2,start+1,start+3,start+2);
- }
- slots.string=doc.slots.length;doc.slots.push(makeSlot('string',0,{name:'string',type:'mesh',image:'thread',uvs,weights,triangles,color:[1,1,1,1]}));
- const outfitSlots=[slots.torso,slots.pelvis];
- doc.skins.push({name:'ochre',slots:outfitSlots.map(slot=>{const a=structuredClone(doc.slots[slot].attachments[0]);a.image+='_ochre';return {slot,attachments:[a]};}),bones:[],ik:[],color:null,extra:{}});
- for(const [name,tex] of textures)doc.images.push({name,path:null,width:tex.width,height:tex.height});
- for(const name of ['sword','bow','staff','arrow','string'])doc.slots[slots[name]].attachment=null;
- const err=doc.validate();if(err)throw Error(err);return {doc,ids,slots};
+  return stops.at(-1)[1];
 }
 
+export function createCharacter(textures) {
+  const doc = new Skeleton(), ids = {}, slots = {};
+  doc.name = 'Borderland guardian — registered figure';
+  function bone(name,parent,x,y,rotation=0,length=0) {
+    const id=doc.bones.length;
+    doc.bones.push(makeBone(name,parent,transform(x,y,rotation),length));
+    ids[name]=id;
+    return id;
+  }
+  function slot(name,parent,attachment) {
+    slots[name]=doc.slots.length;
+    doc.slots.push(makeSlot(name,parent,attachment));
+    return slots[name];
+  }
+  function region(name,image,parent,w,h,x=0,y=0,rotation=0) {
+    return slot(name,parent,makeAttachment(name,image,transform(x,y,rotation),w,h));
+  }
+  function mesh(name,image,parent,bind) {
+    const rows=28, cols=8, weights=[], uvs=[], triangles=[];
+    for (let row=0; row<=rows; row++) for (let col=0; col<=cols; col++) {
+      const u=col/cols, v=row/rows;
+      weights.push(bind(u,v).filter(point => point.weight>0));
+      uvs.push(u,v);
+      if (row<rows && col<cols) {
+        const a=row*(cols+1)+col;
+        triangles.push(a,a+1,a+cols+1,a+1,a+cols+2,a+cols+1);
+      }
+    }
+    return slot(name,parent,{name,type:'mesh',image,uvs,triangles,weights,color:[1,1,1,1]});
+  }
+  const hip=bone('hip',0,0,190,0,75);
+  const chest=bone('chest',hip,0,75,0,60);
+  const head=bone('head',chest,7,67,0,50);
+  // Same projected shoulder, wrist, waist and hem landmarks as the intact standing study.
+  for (const [side,legX,armX,shoulderY,upperAngle,elbowAngle] of [
+    ['far',21,33,38,-78,-8], ['near',-22,-36,38,-102,16]
+  ]) {
+    const thigh=bone('thigh_'+side,hip,legX,-3,-90,91);
+    const shin=bone('shin_'+side,thigh,91,0,0,96);
+    const foot=bone('foot_'+side,shin,96,0,0,25);
+    doc.bones[foot].inherit='onlyTranslation';
+    const upper=bone('upperarm_'+side,chest,armX,shoulderY,upperAngle,58);
+    const fore=bone('forearm_'+side,upper,58,0,elbowAngle,58);
+    doc.bones[fore].inherit='noScale';
+    const wrist=bone('hand_'+side,fore,58,0);
+    const grip=bone('grip_'+side,wrist,10,0);
+    // Keep prop orientation independently keyed while the wrist art follows the forearm.
+    const mount=bone('mount_'+side,grip,0,0);
+    doc.bones[mount].inherit='onlyTranslation';
+    const pose=new Pose(doc);
+    for(const [type,chain,end,bend] of [
+      ['hand',[upper,fore],wrist,true],['foot',[thigh,shin],foot,true]
+    ]) {
+      const target=bone('target_'+type+'_'+side,0,...pose.world[end].apply([0,0]));
+      doc.ik.push({name:'ik_'+type+'_'+side,order:doc.ik.length,skinRequired:false,
+        bones:chain,target,mix:1,softness:0,bendPositive:bend,compress:false,stretch:false,uniform:false});
+    }
+  }
+  for(const name of ['sword','bow','staff'])
+    bone('weapon_'+name,ids[name==='bow'?'mount_far':'mount_near'],0,0);
+
+  const rest=new Pose(doc);
+  const vertex=(bone,x,y,weight)=>({bone,x,y,weight});
+  function sleeve(side) {
+    const near=side==='near', upper=ids['upperarm_'+side], fore=ids['forearm_'+side];
+    // Centerline sampled on the source painting (cap, elbow, cuff). Texture width
+    // includes the bend painted into each sleeve, not just its fabric thickness.
+    const centers=near?[[0,.24],[.14,.28],[.48,.57],[.76,.75],[1,.74]]:
+      [[0,.76],[.14,.67],[.52,.38],[.78,.37],[1,.49]];
+    mesh('arm_'+side,'arm_'+side,upper,(u,v)=>{
+      const s=at([[0,-15],[.16,4],[.53,58],[.92,112],[1,120]],v);
+      const cross=(u-at(centers,v))*(near?58:55);
+      const lower=clamp((s-50)/16);
+      const cap=.78*(1-clamp((s+10)/21));
+      const [cx,cy]=rest.world[chest].inverse().apply(rest.world[upper].apply([s,cross]));
+      return [vertex(chest,cx,cy,cap),vertex(upper,s,cross,1-lower-cap),vertex(fore,s-58,cross,lower)];
+    });
+  }
+  function leg(side) {
+    const near=side==='near', thigh=ids['thigh_'+side], shin=ids['shin_'+side], foot=ids['foot_'+side];
+    const centers=near?[[0,.37],[.49,.50],[.82,.38],[1,.38]]:[[0,.59],[.5,.43],[.84,.32],[1,.32]];
+    mesh('leg_'+side,'leg_'+side,thigh,(u,v)=>{
+      const s=at([[0,-25],[.5,91],[.89,169],[1,188]],v);
+      const cross=(u-at(centers,v))*(near?69:64);
+      const knee=clamp((s-75)/32), boot=clamp((s-156)/24);
+      return [vertex(thigh,s,cross,1-knee),vertex(shin,s-91,cross,knee-boot),
+        vertex(foot,cross,187-s,boot)];
+    });
+  }
+  leg('far'); sleeve('far'); leg('near');
+  mesh('torso','core',chest,(u,v)=>{
+    const x=(u-.51)*107, y=389-v*212;
+    const neck=clamp((y-321)/23), trunk=clamp((y-219)/48);
+    return [[hip,1-trunk],[chest,trunk-neck],[head,neck]].map(([joint,weight])=>{
+      const [lx,ly]=rest.world[joint].inverse().apply([x,y]);
+      return vertex(joint,lx,ly,weight);
+    });
+  });
+  sleeve('near');
+  region('sword','sword',ids.weapon_sword,35,161,0,63);
+  region('bow','bow',ids.weapon_bow,43,133,-15,0);
+  region('staff','staff',ids.weapon_staff,24,214,0,45);
+  const arrow=bone('arrow_aim',ids.mount_near,0,0);
+  region('arrow','arrow',arrow,8,157,76,0,-90);
+  const weights=[],uvs=[],triangles=[];
+  for(const [a,b] of [[[ids.weapon_bow,-33,64],[ids.mount_near,0,0]],
+    [[ids.mount_near,0,0],[ids.weapon_bow,-33,-64]]]) {
+    const start=weights.length;
+    for(const [p,dx] of [[a,-.55],[a,.55],[b,-.55],[b,.55]]) {
+      weights.push([vertex(p[0],p[1]+dx,p[2],1)]); uvs.push(dx<0?0:1,p===a?0:1);
+    }
+    triangles.push(start,start+1,start+2,start+1,start+3,start+2);
+  }
+  slot('string',0,{name:'string',type:'mesh',image:'thread',uvs,triangles,weights,color:[1,1,1,1]});
+  const released = structuredClone(doc.slots[slots.string].attachments[0]);
+  released.name='released';
+  for(const point of released.weights.flat()) if(point.bone===ids.mount_near) {
+    point.bone=ids.weapon_bow; point.x-=33; point.y=0;
+  }
+  doc.slots[slots.string].attachments.push(released);
+  for(const side of ['far','near']) {
+    const name='hand_'+side;
+    region(name,name,ids[name],side==='near'?17:18,27,9,0,side==='near'?111:57);
+    const attachments=doc.slots[slots[name]].attachments;
+    attachments.push(makeAttachment('grip_'+side,'grip_'+side,transform(7,0),24,17));
+    if(side==='far') attachments.push(makeAttachment('hand_open','hand_open',transform(11,1,-17),32,24));
+  }
+  const outfitSlots=[slots.torso,slots.arm_near,slots.arm_far].map(slot => {
+    const attachment=structuredClone(doc.slots[slot].attachments[0]);
+    attachment.image+='_ochre';
+    return {slot,attachments:[attachment]};
+  });
+  doc.skins.push({name:'ochre',slots:outfitSlots,bones:[],ik:[],color:null,extra:{}});
+  for(const [name,tex] of textures) doc.images.push({name,path:null,width:tex.width,height:tex.height});
+  for(const name of ['sword','bow','staff','arrow','string']) doc.slots[slots[name]].attachment=null;
+  const error=doc.validate(); if(error) throw Error(error);
+  return {doc,ids,slots};
+}
 export function compileOutfit(doc,name){
  const result=doc.clone();if(name==='teal')return result;
  const skin=doc.skins.find(s=>s.name===name);if(!skin)throw Error('Unsupported outfit: '+name);

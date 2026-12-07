@@ -5,7 +5,7 @@ import {extractTextures} from '../src/textures.mjs';
 import {createCharacter,compileOutfit} from '../src/character.mjs';
 import {authorMotions,CLIPS} from '../src/motions.mjs';
 import {exportClip,guardPixels,hash} from '../src/export.mjs';
-const textures=extractTextures(fs.readFileSync(new URL('../assets/guardian-parts.png',import.meta.url)));
+const textures=extractTextures(fs.readFileSync(new URL('../assets/guardian-parts.png',import.meta.url)),fs.readFileSync(new URL('../assets/guardian-body-study.png',import.meta.url)));
 const character=createCharacter(textures);authorMotions(character);
 test('native original rig is valid, weighted, and contains all three combat families',()=>{assert.equal(character.doc.validate(),null);assert.ok(character.doc.slots.some(s=>s.attachments.some(a=>a.weights)));assert.deepEqual(character.doc.animations.map(a=>a.name),['idle','walk','sword','bow','cast']);});
 test('a different costume changes shape source and keeps all authored motion bytes',()=>{const a=compileOutfit(character.doc,'teal'),b=compileOutfit(character.doc,'ochre');assert.equal(JSON.stringify(a.animations),JSON.stringify(b.animations));assert.notEqual(a.slots[character.slots.torso].attachments[0].image,b.slots[character.slots.torso].attachments[0].image);assert.throws(()=>compileOutfit(a,'unknown'),/Unsupported/);});
@@ -13,3 +13,14 @@ test('sword, bow and cast events survive export once, loop and one-shot endpoint
 test('frozen CPU source renders identical pixels and metadata on a second release build',()=>{const a=exportClip(character.doc,textures,'bow',character.ids),b=exportClip(character.doc,textures,'bow',character.ids);assert.equal(JSON.stringify(a.metadata),JSON.stringify(b.metadata));const pixelHashes=x=>x.output.files.filter(f=>f.png).map(f=>hash(f.png.rgba));assert.deepEqual(pixelHashes(a),pixelHashes(b));});
 test('oversized or unbounded jobs fail before rendering',()=>{assert.throws(()=>guardPixels(1000,1000,65),/budget/);assert.throws(()=>guardPixels(10000,10000,1),/budget/);assert.throws(()=>guardPixels(NaN,1,1),/budget/);});
 test('preflight uses real native frame bounds rather than an assumed canvas',()=>{const doc=character.doc.clone();doc.slots[character.slots.sword].attachments[0].width=100000;assert.throws(()=>exportClip(doc,textures,'sword',character.ids),/budget/);});
+
+test('at full draw the near elbow clears the shoulder and the extended hand aims forward', async () => {
+  const {Pose} = await import('../vendor/rigby/src/core/pose.js');
+  const {doc,ids} = character;
+  const pose = new Pose(doc);
+  pose.apply(doc,doc.animations.find(clip => clip.name === 'bow'),.9,1);
+  pose.updateWorld(doc);
+  assert.ok(pose.world[ids.forearm_near].tx < pose.world[ids.upperarm_near].tx - 12);
+  assert.ok(pose.world[ids.mount_far].tx > pose.world[ids.upperarm_far].tx + 100);
+  assert.ok(Math.abs(pose.world[ids.mount_far].ty - pose.world[ids.mount_near].ty) < 14);
+});

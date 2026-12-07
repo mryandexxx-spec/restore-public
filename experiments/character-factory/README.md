@@ -10,12 +10,16 @@ compiles outfit skins, bakes CPU frames and exports Phaser atlases with an
 event/socket sidecar. Bow uses two hands and a native weighted string mesh;
 magic has its own staff/gesture/charge/release/recovery sequence.
 
-The source atlas is an original generated master. A per-master normalization
-mask removes the sleeve included in its torso cells. This is measured production
-work, not an automatic single-image-to-character claim. All other views, another
-body archetype, the price of further original costumes, and production art
-acceptance are unqualified. The ochre sample changes torso/pelvis shapes while
-reusing the arm/leg materials; it is a limited compatibility control.
+The body study supplies a complete standing reference, registered teal/ochre cores
+and painted grips. Landmark coordinates use the original 1254-pixel study grid.
+The body carries continuous paint across the neck, belt and hem. Local shoulder,
+elbow, cuff and boot weights attach the original loose limbs. Grip and open-hand
+art follows each forearm. The bow draw uses native rotation and projected length
+keys for the near elbow. Shared motion keys drive both costumes.
+
+The specimen covers one view. The arm articulation is still a projected 2D
+pose, particularly visible on the drawing elbow. Character production cost
+and device/owner acceptance remain open.
 
 Node 24 (no npm dependencies for native rendering):
 
