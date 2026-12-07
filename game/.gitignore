@@ -2,6 +2,7 @@ node_modules/
 dist/
 test-build/
 evidence/
+review.tar.gz
 public/build-info.json
 public/THIRD_PARTY_NOTICES.txt
 public/icons/*.png

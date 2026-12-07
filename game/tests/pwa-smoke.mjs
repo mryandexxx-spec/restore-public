@@ -11,6 +11,7 @@ import { DEMO_LEDGER } from '../test-build/progression.js';
 import { WORLD_ASSETS } from '../test-build/world-assets.js';
 import { assertTerrainArt } from './terrain-render-check.mjs';
 import { ACTOR_ART_ASSETS } from '../test-build/actor-assets.js';
+import { directAssets } from '../test-build/direct-art.js';
 import { assertActorArt } from './actor-render-check.mjs';
 import { assertMeadowArt } from './meadow-render-check.mjs';
 
@@ -445,6 +446,7 @@ try {
     const cachedPaths = new Set(caches.flatMap(cache => cache.urls.map(cachedUrl => new URL(cachedUrl).pathname)));
     for (const asset of WORLD_ASSETS) assert.ok(cachedPaths.has(basePath + asset.file), 'World module absent from real precache: ' + asset.id);
     for (const asset of ACTOR_ART_ASSETS) assert.ok(cachedPaths.has(basePath + asset.file), 'Actor module absent from real precache: ' + asset.id);
+    for (const asset of directAssets) assert.ok(cachedPaths.has(basePath + asset.file), 'Direct clip absent from real precache: ' + asset.id);
     second = await context.newPage(); attach(second);
     await second.goto(pilotUrl + '&second-window', { waitUntil: 'domcontentloaded' });
     await ready(second);

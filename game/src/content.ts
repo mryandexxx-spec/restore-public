@@ -4,18 +4,21 @@ export interface Vec2 { x: number; y: number }
 export type Point = Vec2;
 export interface Rect extends Vec2 { width: number; height: number }
 export interface ZoneDef { bounds: Rect; walls: Rect[]; spawn: Vec2 }
-export type WeaponKind = 'blade' | 'staff';
+export type WeaponKind = 'blade' | 'staff' | 'bow';
+export type Costume = 'forest' | 'scarlet';
+export interface ProjectileSpec { visual: 'arrow' | 'fire' | 'ice'; speed: number; radius: number }
+export const COMBAT_KIT = ['bow', 'composite-bow', 'fire-staff'] as const;
 export interface EpicDef { id: string; name: string }
 export interface GateDef { id: string; restorationId: string; wall: Rect }
 export interface RegionDef { id: string; epicId: string; name: string; zone: ZoneDef; gates: GateDef[]; river?:RiverShape; previousGeometry?:Array<{version:number;zone:ZoneDef;gates:GateDef[]}> }
 export interface SkillDef { name: string; damage: number; range: number; cooldown: number; heal: number }
 export interface HeroDef {
   id: string; epicId: string; name: string; color: number; maxHp: number; speed: number; damageScale: number;
-  weaponKinds: WeaponKind[];
+  weaponKinds: WeaponKind[]; costumes?: Costume[];
   passive: { name: string; kind: 'guard' | 'haste' | 'power'; amount: number };
   skills: { ability1: SkillDef; ability2: SkillDef; ultimate: SkillDef };
 }
-export interface WeaponDef { id: string; name: string; color: number; kind: WeaponKind; damage: number; range: number; cooldown: number; windup: number }
+export interface WeaponDef { id: string; name: string; color: number; kind: WeaponKind; damage: number; range: number; cooldown: number; windup: number; projectile?: ProjectileSpec; appearance?: 'plain' | 'composite' }
 export interface EnemyDef {
   id: string; name: string; kind: 'boss' | 'mob'; color: number; maxHp: number; damage: number; speed: number;
   radius: number; attackRange: number; telegraphSeconds: number; telegraphRadius: number; cooldown: number;
@@ -44,7 +47,7 @@ export interface ProgressView {
   regionId: string; point: Vec2; squad: string[]; activeHeroId: string;
   heroes: Record<string, { level: number }>;
   items: Record<string, { definitionId: string; level: number }>;
-  equipment: Record<string, string>; restoredIds: string[]; rewardedIds: string[];
+  equipment: Record<string, string>; restoredIds: string[]; rewardedIds: string[]; costumes?: Record<string, Costume>;
 }
 
 export const SCOUT_APPROACH_MARGIN = 55;
@@ -71,10 +74,10 @@ export const DEFAULT_CONTENT: Content = {
     river:WORLD_RIVER,previousGeometry:[{version:1,...WORLD_V1}]
   }],
   heroes: [
-    { id: 'vanguard', epicId: 'slavic', name: 'Страж', color: 0x54baa5, maxHp: 120, speed: 175, damageScale: 1, weaponKinds: ['blade', 'staff'],
+    { id: 'vanguard', epicId: 'slavic', name: 'Страж', color: 0x54baa5, maxHp: 120, speed: 175, damageScale: 1, weaponKinds: ['blade', 'staff', 'bow'], costumes: ['forest', 'scarlet'],
       passive: { name: 'Стойкость', kind: 'guard', amount: 0.1 },
       skills: { ability1: skill('Рассекающая волна', 29, 180, 3.2), ability2: skill('Круг защиты', 12, 150, 5, 18), ultimate: skill('Рубеж', 65, 290, 0) } },
-    { id: 'ranger', epicId: 'slavic', name: 'Следопыт', color: 0xe7ad60, maxHp: 100, speed: 195, damageScale: 1.05, weaponKinds: ['staff'],
+    { id: 'ranger', epicId: 'slavic', name: 'Следопыт', color: 0xe7ad60, maxHp: 100, speed: 195, damageScale: 1.05, weaponKinds: ['staff', 'bow'], costumes: ['forest', 'scarlet'],
       passive: { name: 'Быстрый ритм', kind: 'haste', amount: 0.1 },
       skills: { ability1: skill('Дальний всплеск', 25, 235, 3), ability2: skill('Ровное дыхание', 10, 170, 5.2, 22), ultimate: skill('Залп', 72, 330, 0) } },
     { id: 'warden', epicId: 'slavic', name: 'Хранитель', color: 0xa2a0ef, maxHp: 140, speed: 160, damageScale: 0.9, weaponKinds: ['blade'],
@@ -83,7 +86,10 @@ export const DEFAULT_CONTENT: Content = {
   ],
   weapons: [
     { id: 'blade', name: 'Клинок', kind: 'blade', color: 0xe7dcaa, damage: 15, range: 105, cooldown: 0.65, windup: 0.18 },
-    { id: 'staff', name: 'Посох', kind: 'staff', color: 0x8ddcec, damage: 10, range: 235, cooldown: 0.95, windup: 0.25 }
+    { id: 'staff', name: 'Ледяной посох', kind: 'staff', color: 0x8ddcec, damage: 10, range: 235, cooldown: 0.95, windup: 0.25, projectile: { visual: 'ice', speed: 330, radius: 5 } },
+    { id: 'fire-staff', name: 'Огненный посох', kind: 'staff', color: 0xffaa65, damage: 10, range: 215, cooldown: 0.95, windup: 0.25, projectile: { visual: 'fire', speed: 270, radius: 7 } },
+    { id: 'bow', name: 'Лесной лук', kind: 'bow', color: 0xe3c398, damage: 12, range: 270, cooldown: 0.8, windup: 0.3, appearance: 'plain', projectile: { visual: 'arrow', speed: 430, radius: 3 } },
+    { id: 'composite-bow', name: 'Составной лук', kind: 'bow', color: 0xe5d6b3, damage: 12, range: 305, cooldown: 0.85, windup: 0.32, appearance: 'composite', projectile: { visual: 'arrow', speed: 465, radius: 3 } }
   ],
   enemies: [
     { id: 'sentinel', name: 'Теневой страж', kind: 'boss', color: 0xba6c83, maxHp: 165, damage: 21, speed: 76, radius: 25, attackRange: 245, telegraphSeconds: 0.85, telegraphRadius: 82, cooldown: 1.15 },
@@ -162,7 +168,8 @@ export function validateContent(c: Content): void {
   }
   for (const hero of c.heroes) {
     getDefinition(c.epics, hero.epicId);
-    if (![hero.maxHp, hero.speed, hero.damageScale].every(positive) || hero.maxHp < 1 || !Array.isArray(hero.weaponKinds) || !hero.weaponKinds.length || hero.weaponKinds.some(k => k !== 'blade' && k !== 'staff') || new Set(hero.weaponKinds).size !== hero.weaponKinds.length) throw new Error('Invalid hero');
+    if (![hero.maxHp, hero.speed, hero.damageScale].every(positive) || hero.maxHp < 1 || !Array.isArray(hero.weaponKinds) || !hero.weaponKinds.length || hero.weaponKinds.some(k => !['blade', 'staff', 'bow'].includes(k)) || new Set(hero.weaponKinds).size !== hero.weaponKinds.length) throw new Error('Invalid hero');
+    if (hero.costumes && (!hero.costumes.length || new Set(hero.costumes).size !== hero.costumes.length || hero.costumes.some(c => !['forest', 'scarlet'].includes(c)))) throw new Error('Invalid costumes');
     if (!hero.passive || !['guard', 'haste', 'power'].includes(hero.passive.kind) || !finite(hero.passive.amount) || hero.passive.amount < 0 || hero.passive.amount >= 1) throw new Error('Invalid passive');
     for (const ability of [hero.skills?.ability1, hero.skills?.ability2, hero.skills?.ultimate]) {
       if (!ability || ![ability.damage, ability.heal].every(natural) || !positive(ability.range) || !finite(ability.cooldown) || ability.cooldown < 0 || ability.damage + ability.heal <= 0) throw new Error('Invalid hero skill');
@@ -170,7 +177,9 @@ export function validateContent(c: Content): void {
     if (hero.skills.ability1.cooldown <= 0 || hero.skills.ability2.cooldown <= 0) throw new Error('Active skills require cooldown');
   }
   for (const weapon of c.weapons) {
-    if (!['blade', 'staff'].includes(weapon.kind) || ![weapon.damage, weapon.range, weapon.cooldown, weapon.windup].every(positive) || weapon.windup > weapon.cooldown) throw new Error('Invalid weapon');
+    if (!['blade', 'staff', 'bow'].includes(weapon.kind) || ![weapon.damage, weapon.range, weapon.cooldown, weapon.windup].every(positive) || weapon.windup > weapon.cooldown) throw new Error('Invalid weapon');
+    if (weapon.projectile && (!['arrow', 'fire', 'ice'].includes(weapon.projectile.visual) || !positive(weapon.projectile.speed) || !positive(weapon.projectile.radius) || weapon.kind === 'blade')) throw new Error('Invalid projectile');
+    if (weapon.kind === 'bow' && (!weapon.projectile || weapon.projectile.visual !== 'arrow' || !['plain', 'composite'].includes(weapon.appearance ?? ''))) throw new Error('Invalid bow');
   }
   for (const enemy of c.enemies) {
     if (!['boss', 'mob'].includes(enemy.kind) || ![enemy.maxHp, enemy.damage, enemy.speed, enemy.radius, enemy.attackRange, enemy.telegraphSeconds, enemy.telegraphRadius, enemy.cooldown].every(positive) || enemy.maxHp < 1) throw new Error('Invalid enemy');

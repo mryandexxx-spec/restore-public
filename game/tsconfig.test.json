@@ -27,8 +27,8 @@
     "src/persistence.ts",
     "src/worker-readiness.ts",
     "src/commerce.ts",
-    "src/mock-commerce.ts"
+    "src/mock-commerce.ts",
+    "src/direct-art.ts",
+    "src/projectiles.ts"
   ]
 }
-
-
