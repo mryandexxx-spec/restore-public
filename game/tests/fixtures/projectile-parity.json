@@ -1,0 +1,6 @@
+{
+  "baseline": "8dff129be1a5922e7037fe3e40b3ee96bd019a5e",
+  "description": "Original core per-tick digest; excludes cosmetic effects/effectSerial/visualSpan and static content. No renderer or wall-clock input.",
+  "count": 864,
+  "digest": "39af407cdbbfecf1dfd5973693dd54e291d9f09e0cb3448e62223418e56f327f"
+}

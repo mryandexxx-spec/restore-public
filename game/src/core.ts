@@ -6,7 +6,7 @@ import {
 export type { Content, ProgressView, Vec2, Rect, ZoneDef, HeroDef, WeaponDef, EncounterDef } from './content.js';
 export { DEFAULT_CONTENT, canStand, circleHitsRect } from './content.js';
 
-import { segmentCircle, segmentRect, shotPattern, type Projectile, type ShotPattern } from './projectiles.js';
+import { segmentCircle, segmentRect, shotPattern, type Projectile, type ProjectileContact, type ShotPattern } from './projectiles.js';
 import type { ProjectileSpec } from './content.js';
 
 export const FIXED_DT = 1 / 60;
@@ -14,7 +14,7 @@ export type Pose = 'idle' | 'walk' | 'attack' | 'skill' | 'dodge' | 'hit' | 'dea
 export interface Actor extends Vec2 { id: string; radius: number; hp: number; maxHp: number; facing: Vec2; pose: Pose; poseTime: number; poseRemaining: number; heroId?: string; weaponId?: string; action?: { clip: 'bow' | 'cast'; windup: number; cycle: number; duration: number; direction: Vec2 } }
 export interface Telegraph extends Vec2 { radius: number; remaining: number; duration: number }
 export interface Enemy extends Actor { definitionId: string; kind: 'boss' | 'mob'; color: number; damage: number; attackCooldown: number; telegraph: Telegraph | null }
-export interface Effect extends Vec2 { id: number; kind: 'slash' | 'pulse' | 'telegraph' | 'hit' | 'bolt'; radius: number; ttl: number; maxTtl: number; color: number; angle?: number }
+export interface Effect extends Vec2 { id: number; kind: 'slash' | 'pulse' | 'telegraph' | 'hit' | 'bolt' | 'projectile-expire'; radius: number; ttl: number; maxTtl: number; color: number; angle?: number; projectile?: ProjectileContact }
 export interface GameEvent { id: number; tick: number; type: 'scout' | 'enter' | 'attack' | 'hit' | 'skill' | 'dodge' | 'swap' | 'result' | 'return' | 'release'; sourceId?: string; targetId?: string }
 export interface HeroCombatState { cooldowns: { auto: number; ability1: number; ability2: number }; ultimate: number }
 export interface Cooldowns { auto: number; ability1: number; ability2: number; dodge: number; swap: number }
@@ -154,9 +154,11 @@ function event(s: GameState, type: GameEvent['type'], sourceId = 'player', targe
   if (targetId !== undefined) entry.targetId = targetId;
   s.events.push(entry); if (s.events.length > 32) s.events.splice(0, s.events.length - 32);
 }
-function effect(s: GameState, kind: Effect['kind'], at: Vec2, radius: number, duration: number, color: number, angle = 0): void {
-  s.effects.push({ id: ++s.effectSerial, kind, x: at.x, y: at.y, radius, ttl: duration, maxTtl: duration, color, angle });
+function effect(s: GameState, kind: Effect['kind'], at: Vec2, radius: number, duration: number, color: number, angle = 0): Effect {
+  const entry: Effect = { id: ++s.effectSerial, kind, x: at.x, y: at.y, radius, ttl: duration, maxTtl: duration, color, angle };
+  s.effects.push(entry);
   if (s.effects.length > 128) s.effects.splice(0, s.effects.length - 128);
+  return entry;
 }
 function pose(actor: Actor, next: Pose, duration: number): void { actor.pose = next; actor.poseTime = 0; actor.poseRemaining = duration; delete actor.action; }
 function selectHero(s: GameState, id: string): void {
@@ -305,12 +307,14 @@ function steering(enemy: Enemy, target: Vec2, zone: ZoneDef): Vec2 {
 function gainUltimate(s: GameState, amount: number, heroId = s.activeHeroId): void {
   const combat = s.heroCombat[heroId]; if (!combat || s.heroHp[heroId]! <= 0) return; combat.ultimate = Math.min(s.content.combat.ultimateMax, combat.ultimate + amount);
 }
-function hurtEnemy(s: GameState, enemy: Enemy, damage: number, grantsCharge = true, owner = s.activeHeroId, charge = s.content.combat.ultimateGainPerHit): void {
+function hurtEnemy(s: GameState, enemy: Enemy, damage: number, grantsCharge = true, owner = s.activeHeroId, charge = s.content.combat.ultimateGainPerHit, projectile?: ProjectileContact): void {
   if (enemy.hp <= 0 || damage <= 0) return;
   enemy.hp = Math.max(0, enemy.hp - damage); pose(enemy, enemy.hp > 0 ? 'hit' : 'dead', enemy.hp > 0 ? 0.15 : 999);
   if (enemy.hp <= 0) { enemy.telegraph = null; if (s.targetId === enemy.id) s.targetId = null; }
   if (grantsCharge) gainUltimate(s, charge, owner);
-  effect(s, 'hit', enemy, 28, 0.2, 0xffd791); event(s, 'hit', 'player', enemy.id);
+  const cue = effect(s, 'hit', enemy, 28, 0.2, 0xffd791);
+  if (projectile) cue.projectile = projectile;
+  event(s, 'hit', 'player', enemy.id);
 }
 function hurtPlayer(s: GameState, damage: number, sourceId: string): void {
   if (s.invulnerableFor > 0 || s.phase !== 'arena') return;
@@ -354,9 +358,15 @@ function releaseShot(s: GameState, hit: PendingHit): void {
     const damage = Math.floor(hit.damage / shot.total) + (part < hit.damage % shot.total ? 1 : 0);
     const origin = { x: s.player.x + lane.offset.x, y: s.player.y + lane.offset.y };
     if (getZone(s).walls.some(wall => segmentRect(s.player, origin, wall, shot.spec.radius) !== null)) continue;
+    // Predict only the decorative endpoint at release. Collision, speed, range,
+    // damage and the frozen ray below keep their existing authority.
+    const maximum = hit.range + 32, end = { x: origin.x + lane.direction.x * maximum, y: origin.y + lane.direction.y * maximum };
+    let visualAt = 1;
+    for (const wall of getZone(s).walls) { const at = segmentRect(origin, end, wall, shot.spec.radius); if (at !== null) visualAt = Math.min(visualAt, at); }
+    for (const enemy of s.enemies) if (enemy.hp > 0) { const at = segmentCircle(origin, end, enemy, enemy.radius + shot.spec.radius); if (at !== null) visualAt = Math.min(visualAt, at); }
     s.projectiles.push({ id: ++s.projectileSerial, attackId: shot.attackId, heroId: hit.heroId, x: s.player.x + lane.offset.x, y: s.player.y + lane.offset.y,
       direction: lane.direction, spec: { ...shot.spec }, damage, charge: hit.kind === 'ultimate' ? 0 : s.content.combat.ultimateGainPerHit / shot.total,
-      travelled: 0, maximum: hit.range + 32, color: shot.color,
+      travelled: 0, maximum, visualSpan: Math.max(1, visualAt * maximum), color: shot.color,
       emitter: { x: face * (shot.emitter?.x ?? (shot.spec.visual === 'arrow' ? 43 : 36)),
         y: shot.emitter?.y ?? (shot.spec.visual === 'arrow' ? -80 : -89) } });
   }
@@ -372,9 +382,14 @@ function flyProjectiles(s: GameState, dt: number): void {
     for (const wall of walls) { const at = segmentRect(shot, end, wall, shot.spec.radius); if (at !== null && at <= t) { t = at; contact = true; target = null; } }
     for (const enemy of s.enemies) if (enemy.hp > 0) { const at = segmentCircle(shot, end, enemy, enemy.radius + shot.spec.radius); if (at !== null && (at < t || at === t && !contact)) { t = at; contact = true; target = enemy; } }
     shot.x += (end.x - shot.x) * t; shot.y += (end.y - shot.y) * t; shot.travelled += travel * t;
-    if (target) hurtEnemy(s, target, shot.damage, shot.charge > 0, shot.heroId, shot.charge);
-    else if (contact) effect(s, 'hit', shot, 14, .14, shot.color);
-    if (contact || shot.travelled >= shot.maximum - 1e-9) s.projectiles.splice(s.projectiles.indexOf(shot), 1);
+    if (contact || shot.travelled >= shot.maximum - 1e-9) {
+      const outcome = target ? 'enemy' : contact ? 'wall' : 'expire';
+      const cue: ProjectileContact = { shot: { ...shot, emitter: { ...shot.emitter }, direction: { ...shot.direction }, spec: { ...shot.spec } }, outcome };
+      if (target) { cue.targetId = target.id; hurtEnemy(s, target, shot.damage, shot.charge > 0, shot.heroId, shot.charge, cue); }
+      else if (contact) effect(s, 'hit', shot, 14, .14, shot.color).projectile = cue;
+      else effect(s, 'projectile-expire', shot, 6, .12, shot.color).projectile = cue;
+      s.projectiles.splice(s.projectiles.indexOf(shot), 1);
+    }
   }
 }
 function beginAbility(s: GameState, which: 'ability1' | 'ability2' | 'ultimate', explicitAim?: Vec2): void {

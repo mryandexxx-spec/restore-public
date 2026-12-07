@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="288" height="48" viewBox="0 0 288 48">
+<!-- Original RESTORE artwork, 2026-12-07. Three 96x48 cells. No external resources. -->
+<defs>
+<linearGradient id="wood" x2="0" y2="1"><stop stop-color="#e4c78b"/><stop offset=".5" stop-color="#ac7948"/><stop offset="1" stop-color="#523a29"/></linearGradient>
+<linearGradient id="flame"><stop stop-color="#b13324" stop-opacity="0"/><stop offset=".4" stop-color="#d54b28" stop-opacity=".7"/><stop offset=".8" stop-color="#ef9a43"/><stop offset="1" stop-color="#ffe7a0"/></linearGradient>
+<linearGradient id="ice" x1="0" x2=".8" y2="1"><stop stop-color="#e5ffff"/><stop offset=".45" stop-color="#9edee5"/><stop offset="1" stop-color="#3d749a"/></linearGradient>
+<radialGradient id="ember"><stop stop-color="#ffca72" stop-opacity=".5"/><stop offset="1" stop-color="#d34d24" stop-opacity="0"/></radialGradient>
+</defs>
+<g>
+<path d="M8 24L81 24" stroke="#2b2d26" stroke-width="4" stroke-linecap="round"/>
+<path d="M9 24L80 24" stroke="url(#wood)" stroke-width="2.4"/>
+<path d="M72 21L90 24L72 28L76 24Z" fill="#d5d9c6" stroke="#424d43" stroke-width=".8"/>
+<path d="M76 24L90 24L73 22" fill="#f2f0d7"/>
+<path d="M9 23L3 15L17 19L24 23M9 25L3 33L17 29L24 25" fill="#b9c9ae" stroke="#53675a" stroke-width=".7"/>
+<path d="M7 17L17 22M7 31L17 26" stroke="#edf0d6" stroke-width=".8"/>
+</g>
+<g transform="translate(96)">
+<ellipse cx="68" cy="24" rx="27" ry="22" fill="url(#ember)"/>
+<path d="M2 25Q22 24 11 15Q33 18 42 13Q36 4 58 13Q75 8 86 18Q98 25 86 32Q73 39 56 33Q38 43 42 33Q26 29 14 35Q25 27 2 25Z" fill="url(#flame)"/>
+<path d="M36 25Q52 19 48 15Q60 20 68 16Q84 16 90 24Q84 33 70 31Q59 27 48 32Q55 25 36 25Z" fill="#f9b555" opacity=".85"/>
+<path d="M58 25Q69 17 81 20L88 24Q79 30 68 27Z" fill="#ffedb3"/>
+<path d="M57 16Q67 11 75 14M34 30L23 32M39 14L32 10" fill="none" stroke="#f2a15b" stroke-width="1.5" opacity=".65"/>
+</g>
+<g transform="translate(192)">
+<path d="M3 24L41 18L34 23L57 23L25 29L31 25Z" fill="#aadce0" opacity=".25"/>
+<path d="M20 24L53 20L46 24L58 26L26 27Z" fill="#d9f9ee" opacity=".6"/>
+<path d="M48 23L64 10L78 15L94 24L75 35L58 31Z" fill="url(#ice)" stroke="#4f8eab" stroke-width=".8"/>
+<path d="M64 10L70 23L94 24L78 15Z" fill="#e2ffff" opacity=".95"/>
+<path d="M48 23L70 23L75 35L58 31Z" fill="#568eaa"/>
+<path d="M70 23L94 24L75 35Z" fill="#9fd4db"/>
+<path d="M64 10L70 23L75 35M48 23L70 23L94 24" fill="none" stroke="#e9ffff" stroke-width="1" opacity=".75"/>
+<path d="M37 15L44 11L48 16L42 18Z M48 34L54 33L51 39Z" fill="#a8dce2" opacity=".65"/>
+</g>
+</svg>

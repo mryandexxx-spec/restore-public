@@ -13,7 +13,7 @@ import { ACTOR_TEXTURE_ASSETS, preloadActorArt, registerActorFrames, actorArtRea
 import { FactoryActor, preloadFactory, registerFactory, type FactoryDiagnostics } from './factory-actor.js';
 import { DirectActor, type DirectActorDiagnostics } from './direct-actor.js';
 import { directAssets, heldBowFrames, preloadDirectArt, registerDirectFrames } from './direct-art.js';
-import { drawProjectiles } from './projectile-art.js';
+import { ProjectileFeel, preloadProjectileFeel } from './projectile-feel.js';
 import { PaintedActor, type PaintedActorDiagnostics } from './painted-actor.js';
 export { screenToWorldInput } from './assets.js';
 
@@ -29,6 +29,7 @@ export interface ArtDiagnostics {
   mode: 'pilot' | 'baseline'; ready: boolean; loaded: string[]; missing: string[];
   bridge: 'ruined' | 'restored' | null; workshop: 'ruined' | 'restored' | null;
   camera: { scrollX: number; scrollY: number; zoom: number };
+  projectiles: ReturnType<ProjectileFeel['diagnostics']> | null;
   arena: string | null;
   meadow: MeadowDiagnostics | null;
   terrain: import('./terrain-art.js').TerrainDiagnostics | null;
@@ -53,6 +54,7 @@ export function createRenderer(host: HTMLElement, options: RendererOptions): Ren
   const artPilot = options.factoryMode === true || new URLSearchParams(window.location.search).get('art') === 'pilot' || options.directClips === true;
   // Bounded observations of genuine rendered poses; never commands or state seeding.
   const directMode = new URLSearchParams(window.location.search).get('combat') === 'direct' || options.directClips === true;
+  const projectileBaseline = new URLSearchParams(window.location.search).get('feel') === 'before';
   const observedActors = new Map<string, PaintedActorDiagnostics | DirectActorDiagnostics | FactoryDiagnostics>();
   let game: Phaser.Game, active: PlayScene | null = null, ready = false, destroyed = false, contextLost = false;
   let fpsLimit = options.fps, physicsSteps = 0, renderFrames = 0;
@@ -62,6 +64,7 @@ export function createRenderer(host: HTMLElement, options: RendererOptions): Ren
     constructor() { super('game-boot'); }
     preload(): void {
       preloadActors(this);
+      preloadProjectileFeel(this, import.meta.env.BASE_URL);
       if (options.factoryMode) preloadFactory(this, import.meta.env.BASE_URL);
       if (!artPilot) this.load.image('direct-held-bows', import.meta.env.BASE_URL + 'actors/direct-held-bows.webp');
       if (artPilot) { preloadDirectArt(this, import.meta.env.BASE_URL); preloadWorldAssets(this, import.meta.env.BASE_URL); preloadActorArt(this, import.meta.env.BASE_URL); }
@@ -84,6 +87,7 @@ export function createRenderer(host: HTMLElement, options: RendererOptions): Ren
     private scenery: Phaser.GameObjects.GameObject[] = [];
     private ground!: Phaser.GameObjects.Graphics;
     private effects!: Phaser.GameObjects.Graphics;
+    private projectileFeel!: ProjectileFeel;
     private worldArt: WorldArtLayer | null = null;
     private arenaArt: ArenaArtLayer | null = null;
     private focus: Vec2 | null = null;
@@ -95,6 +99,7 @@ export function createRenderer(host: HTMLElement, options: RendererOptions): Ren
       this.physics.disableUpdate(); this.physics.world.setFPS(60);
       this.ground = this.add.graphics().setDepth(-10000);
       this.effects = this.add.graphics().setDepth(10000);
+      this.projectileFeel = new ProjectileFeel(this, projectileBaseline);
       this.cameras.main.setBackgroundColor(artPilot ? FOREST_FLOOR_COLOR : this.location === 'world' ? '#1a3832' : '#1c3038');
       this.scale.on(Phaser.Scale.Events.RESIZE, this.resizing);
       this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
@@ -289,11 +294,11 @@ export function createRenderer(host: HTMLElement, options: RendererOptions): Ren
       for(const [id,view]of this.views)if(!ids.has(id)){view.container.destroy(true);view.health.destroy();this.views.delete(id);}
       for(const [id,view]of this.paintedViews)if(!ids.has(id)){view.destroy();this.paintedViews.delete(id);}
       this.effects.clear();
-      if (artPilot) drawCombatArt(this.effects, s);
-      else for(const effect of s.effects){const p=project(effect.x,effect.y),alpha=Math.min(1,Math.max(0,effect.ttl/effect.maxTtl)),w=effect.radius*2*ISO_X*Math.SQRT2,h=effect.radius*2*ISO_Y*Math.SQRT2;
+      if (artPilot) drawCombatArt(this.effects, s, projectileBaseline);
+      else for(const effect of s.effects){if(effect.kind==='projectile-expire'||effect.projectile&&!projectileBaseline)continue;const p=project(effect.x,effect.y),alpha=Math.min(1,Math.max(0,effect.ttl/effect.maxTtl)),w=effect.radius*2*ISO_X*Math.SQRT2,h=effect.radius*2*ISO_Y*Math.SQRT2;
         this.effects.fillStyle(effect.color,effect.kind==='telegraph'?.13+.2*(1-alpha):alpha*.18).fillEllipse(p.x,p.y,w,h).lineStyle(effect.kind==='slash'?5:2.5,effect.color,.85*alpha+.1).strokeEllipse(p.x,p.y,w,h);
       }
-      drawProjectiles(this.effects, s);
+      this.projectileFeel.update(this.effects, s);
       const targetId=getView(s).targetId,target=s.enemies.find(e=>e.id===targetId&&e.hp>0);
       if(target){const p=project(target.x,target.y);this.effects.lineStyle(3,0xffdb9c,.95).strokeEllipse(p.x,p.y,95,46);}
       const p=project(s.player.x,s.player.y);
@@ -309,7 +314,7 @@ export function createRenderer(host: HTMLElement, options: RendererOptions): Ren
       return options.getState().enemies.filter(e=>e.hp>0).sort((a,b)=>{const pa=project(a.x,a.y),pb=project(b.x,b.y);return Math.hypot(pa.x-at.x,pa.y-50-at.y)-Math.hypot(pb.x-at.x,pb.y-50-at.y);}).find(e=>{const p=project(e.x,e.y);return Math.hypot(p.x-at.x,p.y-50-at.y)<85;})?.id;
     }
     counts(){return{actorViews:this.views.size+this.paintedViews.size,dynamicBodies:this.physics.world.bodies.size,staticBodies:this.physics.world.staticBodies.size,displayObjects:this.children.length,cameraZoom:this.cameras.main.zoom};}
-    artState(){return{terrain:this.worldArt?.terrainDiagnostics()??this.arenaArt?.terrainDiagnostics()??null,atmosphere:this.worldArt?.atmosphereDiagnostics()??this.arenaArt?.atmosphereDiagnostics()??null,bridge:this.worldArt?.bridge??null,workshop:this.worldArt?.workshop??null,arena:this.arenaArt?.arenaId??null,meadow:this.worldArt?.meadowDiagnostics()??this.arenaArt?.meadowDiagnostics()??null,actors:[...this.paintedViews.values()].map(view=>view.diagnostics()),camera:{scrollX:this.cameras.main.scrollX,scrollY:this.cameras.main.scrollY,zoom:this.cameras.main.zoom}};}
+    artState(){return{projectiles:this.projectileFeel.diagnostics(options.getState()),terrain:this.worldArt?.terrainDiagnostics()??this.arenaArt?.terrainDiagnostics()??null,atmosphere:this.worldArt?.atmosphereDiagnostics()??this.arenaArt?.atmosphereDiagnostics()??null,bridge:this.worldArt?.bridge??null,workshop:this.worldArt?.workshop??null,arena:this.arenaArt?.arenaId??null,meadow:this.worldArt?.meadowDiagnostics()??this.arenaArt?.meadowDiagnostics()??null,actors:[...this.paintedViews.values()].map(view=>view.diagnostics()),camera:{scrollX:this.cameras.main.scrollX,scrollY:this.cameras.main.scrollY,zoom:this.cameras.main.zoom}};}
   }
   const pointer=(event:PointerEvent)=>{if(options.getState().phase==='arena'&&active){event.preventDefault();options.onTarget(active.targetAt(event.clientX,event.clientY));}};
   const lost=(event:Event)=>{event.preventDefault();contextLost=true;game.pause();options.onContextLost();};
@@ -327,7 +332,7 @@ export function createRenderer(host: HTMLElement, options: RendererOptions): Ren
       const actorsLoaded=artPilot&&!destroyed?ACTOR_TEXTURE_ASSETS.filter(asset=>game.textures.exists(asset.key)).map(asset=>asset.id):[];
       const actorsMissing=artPilot?ACTOR_TEXTURE_ASSETS.filter(asset=>!actorsLoaded.includes(asset.id)).map(asset=>asset.id):[];
       return{ready,contextLost,fpsLimit,activeScene:active?.scene.key??'boot',canvasCount:host.querySelectorAll('canvas').length,actorViews:counts?.actorViews??0,dynamicBodies:counts?.dynamicBodies??0,staticBodies:counts?.staticBodies??0,physicsSteps,renderFrames,textureCount:destroyed?0:Object.keys(game.textures.list).length,cameraZoom:counts?.cameraZoom??0,displayObjects:counts?.displayObjects??0,
-        art:{softShadowKeys:game.textures.getTextureKeys().filter(key=>key.startsWith('scenery-soft-')),atmosphereTextureCount:game.textures.getTextureKeys().filter(key=>key==='scene-atmosphere-soft').length,arenaSurfaceCount:game.textures.getTextureKeys().filter(key=>key==='arena-landscape-surface').length,atmosphere:scenery?.atmosphere??null,landscapeSurfaceCount:game.textures.getTextureKeys().filter(key=>key==='world-landscape-surface').length,mode:artPilot?'pilot':'baseline',ready:artPilot&&!destroyed&&missing.length===0&&actorsMissing.length===0,loaded,missing,bridge:scenery?.bridge??null,workshop:scenery?.workshop??null,arena:scenery?.arena??null,meadow:scenery?.meadow??null,terrain:scenery?.terrain??null,camera:scenery?.camera??{scrollX:0,scrollY:0,zoom:0},actors:{ready:artPilot&&!destroyed&&actorsMissing.length===0,loaded:actorsLoaded,missing:actorsMissing,views:scenery?.actors??[],observed:[...observedActors.values()],directLoaded:artPilot?directAssets.filter(asset=>game.textures.exists(asset.key)).map(asset=>asset.id):[],directMissing:artPilot?directAssets.filter(asset=>!game.textures.exists(asset.key)).map(asset=>asset.id):[]}}};
+        art:{projectiles:scenery?.projectiles??null,softShadowKeys:game.textures.getTextureKeys().filter(key=>key.startsWith('scenery-soft-')),atmosphereTextureCount:game.textures.getTextureKeys().filter(key=>key==='scene-atmosphere-soft').length,arenaSurfaceCount:game.textures.getTextureKeys().filter(key=>key==='arena-landscape-surface').length,atmosphere:scenery?.atmosphere??null,landscapeSurfaceCount:game.textures.getTextureKeys().filter(key=>key==='world-landscape-surface').length,mode:artPilot?'pilot':'baseline',ready:artPilot&&!destroyed&&missing.length===0&&actorsMissing.length===0,loaded,missing,bridge:scenery?.bridge??null,workshop:scenery?.workshop??null,arena:scenery?.arena??null,meadow:scenery?.meadow??null,terrain:scenery?.terrain??null,camera:scenery?.camera??{scrollX:0,scrollY:0,zoom:0},actors:{ready:artPilot&&!destroyed&&actorsMissing.length===0,loaded:actorsLoaded,missing:actorsMissing,views:scenery?.actors??[],observed:[...observedActors.values()],directLoaded:artPilot?directAssets.filter(asset=>game.textures.exists(asset.key)).map(asset=>asset.id):[],directMissing:artPilot?directAssets.filter(asset=>!game.textures.exists(asset.key)).map(asset=>asset.id):[]}}};
     }
   };
 }
