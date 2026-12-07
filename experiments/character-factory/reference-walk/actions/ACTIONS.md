@@ -8,6 +8,12 @@ Six original equipment-free corrective body drawings for each of the five action
 
 The [LPC animation frame guide](https://github.com/LiberatedPixelCup/Universal-LPC-Spritesheet-Character-Generator#animation-frame-guide) and earlier factory contracts were consulted for the division of actions, equipable layers and timed events. All visible drawings are original to this study. These action poses were authored for the game. The motion-capture recording credited in the previous walk belongs to that walk. The standalone preview carries the Phaser 4.2.1 MIT notice.
 
+### Sword recovery revision
+
+Three additional registered drawings in art/sword-recovery.webp follow the contact pose. The last exposure reuses the starting stance. The compiler registers the stable torso and legs during the return, tracks the painted grip locally, and lets the free hand pass behind the torso as the figure turns. The event, the first thirteen frames and the four other action exports were compared with the previous release. Run the following command at the ZIP root with the previous export to reproduce the comparison and its checks.
+
+    python recipe/compare_sword.py --before /path/to/previous/output --after output --movie sword-comparison.mp4 --report sword-checks.json
+
 ## Playback
 
 The export contains a manifest, five motion records, and two sets of five transparent PNG/JSON atlases. Frames are trimmed with their original offsets and a common logical 512 × 392 canvas. Set the sprite origin to (273/512, 344/392). Register the numerical frame names in order with the per-clip fps and repeat 0. Event frame numbers are zero-based. Sockets are in the untrimmed sprite coordinate system. Process each event once per play. Use projectileOrigin with projectileAxis for the free arrow and castOrigin for the spell. Both move as independent objects in the preview. Switch to ready after recoverable actions; on death retain the last frame. Hit and death contain no weapon. Equipment persistence through a reaction and other camera views remain outside this pack.

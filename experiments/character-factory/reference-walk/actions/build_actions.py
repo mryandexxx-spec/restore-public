@@ -164,10 +164,14 @@ def keys(name, assets):
     raw = np.array(clip["poses"], float)
     go = transform(name)
     result = []
-    material = [7, 7, 0, 15, 7, 7] if name == "sword" else [7, 7, 7, 0, 7, 7]
+    material = [7, 7, 0, 15, 15, 7, 7] if name == "sword" else [7, 7, 7, 0, 7, 7]
+    first = clip.get("recoveryFirst", len(raw))
     for i, points in enumerate(raw):
-        x = i % 3 * 384
-        y = i // 3 * 324
+        if i == first:
+            sheet = Image.open(assets / clip["recoverySheet"]).convert("RGBA")
+        tile = i if i < first else i - first
+        x = tile % 3 * 384
+        y = tile // 3 * 324
         cell = sheet.crop((x, y, x + 384, y + 324))
         base = cloth_material(cell, points, {0: 0, 7: 1, 15: 2}[material[i]], name, i)
         skins = [base, color_outfit(base, points, name, i)]
@@ -221,6 +225,64 @@ def remap_pair(xy, uv0, uv1):
     return (xmin, ymin), maps
 
 
+def recovery_maps(a, b, u):
+    # During overlap, the free wrist passes behind the torso. It has no
+    # correspondence on the visible tunic. Register the stable body first.
+    core = [
+        0,
+        7,
+        8,
+        9,
+        10,
+        11,
+        *range(12, 22),
+        *range(26, 30),
+        *range(34, 38),
+        *range(38, len(a[1])),
+    ]
+    xy = (1 - u) * a[2] + u * b[2]
+    coords, maps = remap_pair(xy[core], a[1][core], b[1][core])
+    h, w = maps[0].shape[:2]
+    yy, xx = np.mgrid[:h, :w].astype(np.float32)
+    origin = np.asarray(coords)
+    control = [3]
+    if np.linalg.norm(a[2][6] - b[2][6]) < 45:
+        control.append(6)
+    for source, field in zip((a, b), maps):
+        # Keep the grip attached without folding a triangle of torso texture
+        # through an occluded arm. Sample a smooth local offset at the wrist.
+        offsets = np.zeros_like(field)
+        weight = np.zeros((h, w), np.float32)
+        for node in control:
+            wx, wy = xy[node] - origin
+            at_wrist = [
+                cv2.getRectSubPix(channel, (1, 1), (wx, wy))[0, 0]
+                for channel in cv2.split(field)
+            ]
+            delta = source[1][node] - at_wrist
+            radius = 30 + 0.6 * np.linalg.norm(delta)
+            influence = np.exp(-((xx - wx) ** 2 + (yy - wy) ** 2) / (radius**2))
+            offsets += influence[:, :, None] * delta
+            weight += influence
+        field += offsets / np.maximum(1, weight[:, :, None])
+        if len(control) == 1:
+            # The free arm changes visible sides as the torso turns. Tuck it
+            # behind the torso on one drawing and reveal it on the next.
+            face, belt, wrist = source[1][[0, 7, 6]]
+            side = np.sign(wrist[0] - belt[0])
+            sample_x, sample_y = field[:, :, 0], field[:, :, 1]
+            depth = np.clip((sample_y - face[1]) / (belt[1] - face[1]), 0, 1)
+            center_x = face[0] * (1 - depth) + belt[0] * depth
+            outside = np.maximum(0, (sample_x - center_x) * side - 23)
+            vertical = np.clip((sample_y - face[1] - 25) / 32, 0, 1) * np.clip(
+                (wrist[1] + 38 - sample_y) / 25, 0, 1
+            )
+            hidden = min(0.87, 2.8 * (u if source is a else 1 - u)) * vertical
+            wipe = np.clip(outside / 8, 0, 1)
+            field[:, :, 0] += side * abs(wrist[0] - belt[0]) * hidden * wipe
+    return coords, maps
+
+
 def compose_body(a, b, u, coords, maps, skin):
     rgba = []
     for key, mp in zip((a, b), maps):
@@ -272,7 +334,7 @@ def hardware(body, pts, name, idx, j, u, frame, props):
     position = p["hn"]
     anchors = {"handNear": p["hn"], "handFar": p["hf"]}
     if name == "sword":
-        a = interp([-58, -112, -153, -9, 39, -58], idx, j, u)
+        a = interp(DATA["clips"][name]["bladeAngles"], idx, j, u)
         tr = draw_prop(layer, props["sword"], position, (0.50, 0.87), 108, a)
         anchors["bladeTip"] = tr(0.5, 0)
     elif name == "cast":
@@ -396,7 +458,17 @@ def build(name, assets, out):
         a, b = prepared[idx], prepared[j]
         v = (1 - u) * a[2] + u * b[2]
         points = (1 - u) * a[3] + u * b[3]
-        coords, maps = remap_pair(v, a[1], b[1])
+        if name == "sword" and f > clip["ticks"][3] and 0 < u < 1:
+            coords, maps = recovery_maps(a, b, u)
+            # Locate the visible free hand on the same exposure as its silhouette.
+            view = 0 if u < 0.5 else 1
+            sampled = maps[view] - (a, b)[view][1][6]
+            error = (sampled * sampled).sum(axis=2)
+            y, x = np.unravel_index(error.argmin(), error.shape)
+            if error[y, x] < 4:
+                points[6] = np.asarray(coords) + [x, y]
+        else:
+            coords, maps = remap_pair(v, a[1], b[1])
         for si, skin in enumerate(skins):
             body = compose_body(a, b, u, coords, maps, si)
             pic, anchors = hardware(body, points, name, idx, j, u, f, props)
