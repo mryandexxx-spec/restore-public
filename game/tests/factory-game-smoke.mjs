@@ -37,7 +37,9 @@ async function approach() {
   await page.mouse.move(x, y); await page.mouse.down();
   try {
     await page.mouse.move(x + box.width * .32, y + box.width * .16);
-    await until('approach the sentinel', s => s.player.x >= 551);
+    // Stay far enough from the visible body to observe flight before contact.
+    // The corrected hurt silhouette can consume a close cast in its release tick.
+    await until('approach the sentinel at ranged distance', s => s.player.x >= 475);
   } finally { await page.mouse.up(); }
 }
 try {
