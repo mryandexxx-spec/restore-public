@@ -1,0 +1,21 @@
+{
+  "checks": [
+    {
+      "width": 956,
+      "height": 300,
+      "dpr": 1,
+      "logic": "PASS",
+      "drawCalls": 348
+    },
+    {
+      "width": 430,
+      "height": 740,
+      "dpr": 3,
+      "logic": "PASS",
+      "drawCalls": 210
+    }
+  ],
+  "method": "Node VM with DOM/canvas stubs: player logic/draw arguments only; not browser, decoding or layout qualification",
+  "browser": "UNAVAILABLE: pruned browser binaries; CDN download403",
+  "externalHTTPDependencies": false
+}
