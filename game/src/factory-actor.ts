@@ -2,7 +2,7 @@ import type Phaser from 'phaser';
 import { advanceLocomotion, type LocomotionState } from './actor-assets.js';
 import { project } from './assets.js';
 import { getWeapon, type Actor, type GameState } from './core.js';
-import { FACTORY_SCALE, factoryItems, factoryOutfit, isFactoryHero } from './factory-content.js';
+import { factoryItems, factoryOutfit, isFactoryHero } from './factory-content.js';
 import { factoryFrames } from './factory-frames.js';
 import { ActorGroundShadow } from './scenery-light.js';
 
@@ -18,7 +18,7 @@ export function registerFactory(scene: Phaser.Scene): void {
 }
 function drawLayer(sprite: Phaser.GameObjects.Image, key: string, clip: string, i: number): void {
   const [, , w, h, fx, fy] = factoryFrames[key][clip][i];
-  sprite.setTexture(key, clip + i).setOrigin(fx / w, fy / h).setScale(FACTORY_SCALE * 2);
+  sprite.setTexture(key, clip + i).setOrigin(fx / w, fy / h);
 }
 export interface FactoryDiagnostics {
   actorId: string; bodyId: string; pose: string; weaponId: string; mirrored: boolean; weaponFront: boolean;
@@ -52,7 +52,10 @@ export class FactoryActor {
     if (action) {
       clip = action.clip;
       // The simulation owns both the gesture clock and projectile release.
-      index = Math.floor((actor.poseTime % action.cycle + 1e-8) * item.fps);
+      const phase = actor.poseTime % action.cycle;
+      index = phase < action.windup - 1e-8
+        ? Math.floor(phase / action.windup * item.release)
+        : item.release + Math.floor(Math.max(0, phase - action.windup + 1e-8) * item.fps);
     } else if (actor.pose === 'hit') {
       clip = 'hit';
       index = Math.floor(actor.poseTime / Math.max(.001, actor.poseRemaining + actor.poseTime) * 17);

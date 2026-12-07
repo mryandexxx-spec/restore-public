@@ -21,8 +21,11 @@ export const factoryItems: Record<string, FactoryItem> = {
 function factoryWeapon(base: WeaponDef): WeaponDef {
   const item = factoryItems[base.id];
   if (!item) return base;
-  const duration = item.frames / item.fps;
-  return { ...base, name: item.name, windup: item.release / item.fps, gestureDuration: duration,
+  // Play the release and follow-through at their authored speed. A shorter
+  // anticipation leaves a cast window between the sentinel's interrupting hits.
+  const windup = base.windup * 2;
+  const duration = windup + (item.frames - item.release) / item.fps;
+  return { ...base, name: item.name, windup, gestureDuration: duration,
     cooldown: duration / .9 + .08,
     emitter: { x: (item.socket[0] - 273) * FACTORY_SCALE, y: (item.socket[1] - 344) * FACTORY_SCALE } };
 }
