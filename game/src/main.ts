@@ -1,5 +1,5 @@
 import './style.css';
-import { factoryContent, factoryOutfit, isFactoryHero } from './factory-content.js';
+import { factoryContent, unifiedContent, factoryWeapon, factoryOutfit, isFactoryHero } from './factory-content.js';
 import { DEFAULT_CONTENT, COMBAT_KIT, getDefinition } from './content.js';
 import { createState, applyProgress, command, getCheckpoint, getView, step, type GameState } from './core.js';
 import { DEMO_LEDGER, ProgressionError, applyAction, canonical, getUpgradeQuote, toProgressView, type CommitResult, type Operation, type SaveAction, type SaveSnapshot } from './progression.js';
@@ -13,7 +13,7 @@ import { Controls } from './input.js';
 import { createRenderer, type RendererHandle } from './renderer.js';
 
 const factoryMode = new URLSearchParams(location.search).get('combat') === 'factory';
-const gameContent = factoryMode ? factoryContent(DEFAULT_CONTENT) : DEFAULT_CONTENT;
+const gameContent = factoryMode ? factoryContent(DEFAULT_CONTENT) : unifiedContent(DEFAULT_CONTENT);
 
 const element = <T extends HTMLElement = HTMLElement>(id: string): T => {
   const found = document.getElementById(id); if (!found) throw new Error('Missing UI element: ' + id); return found as T;
@@ -101,7 +101,7 @@ async function executePending(): Promise<void> {
   if (!background) { resetInputs(); sound.pause(); }
   updateUI();
   try {
-    if (factoryMode && ['equip', 'costume', 'squad'].includes(current.operation.action.type)) {
+    if (['equip', 'costume', 'squad'].includes(current.operation.action.type)) {
       // Check the ordinary domain action, then prepare its images before any
       // durable mutation. An unavailable offline outfit leaves the old save intact.
       const projected = applyAction(save, current.operation.action, gameContent).save;
@@ -260,7 +260,7 @@ function renderRoster(): void {
     const description = document.createElement('p'); description.textContent = hero.passive.name + ' · ' + hero.weaponKinds.map(kind => names[kind]).join(' / ') + ' · уровень ' + save.heroes[hero.id]!.level;
     const select = document.createElement('select'); select.id = 'equipment-' + hero.id; select.setAttribute('aria-label', 'Оружие: ' + hero.name); select.disabled = saving;
     for (const [itemId, item] of Object.entries(save.items)) {
-      const weapon = getDefinition(gameContent.weapons, item.definitionId); if (!hero.weaponKinds.includes(weapon.kind)) continue;
+      const definition = getDefinition(gameContent.weapons, item.definitionId), weapon = isFactoryHero(hero.id) ? factoryWeapon(definition) : definition; if (!hero.weaponKinds.includes(weapon.kind)) continue;
       const owner = Object.entries(save.equipment).find(([, equipped]) => equipped === itemId)?.[0];
       const option = document.createElement('option'); option.value = itemId;
       option.textContent = weapon.name + ' · ур. ' + item.level + (owner && owner !== hero.id ? ' · ' + getDefinition(gameContent.heroes, owner).name : owner ? ' · выбран' : ' · свободен');
@@ -450,9 +450,10 @@ async function boot(): Promise<void> {
   showPilotPortrait ||= save!.settings.directClips === true;
   state = createState(gameContent, toProgressView(save!));
   renderer = createRenderer(element('game'), {
-    getState: () => state!, factoryMode, fps: save!.settings.fps, directClips: save!.settings.directClips,
+    getState: () => state!, factoryMode, unified: !factoryMode, fps: save!.settings.fps, directClips: save!.settings.directClips,
     onReady() {
       ready = true; show('loading', false); resetInputs(); sound.resume(); updateUI();
+      if(!factoryMode && gameContent.starter.heroIds.some(id=>!save!.heroes[id]))perform({type:'receive-starter-heroes'});
       // Explicit review-link selection becomes the ordinary saved visual preference.
       if (new URLSearchParams(location.search).get('combat') === 'direct' && !save!.settings.directClips) perform({ type: 'settings', settings: { ...save!.settings, directClips: true } });
     },

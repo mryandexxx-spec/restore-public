@@ -1,3 +1,4 @@
+import { bodyHitProfiles } from './body-hit-data.js';
 import {waterWalls,type RiverShape} from './waterway.js';
 /** Public foundation fixtures. These values are demonstrators, not production balance. */
 export interface Vec2 { x: number; y: number }
@@ -14,14 +15,14 @@ export interface RegionDef { id: string; epicId: string; name: string; zone: Zon
 export interface SkillDef { name: string; damage: number; range: number; cooldown: number; heal: number }
 export interface HeroDef {
   id: string; epicId: string; name: string; color: number; maxHp: number; speed: number; damageScale: number;
-  weaponKinds: WeaponKind[]; costumes?: Costume[];
+  weaponProfile?: 'factory'; weaponKinds: WeaponKind[]; costumes?: Costume[];
   passive: { name: string; kind: 'guard' | 'haste' | 'power'; amount: number };
   skills: { ability1: SkillDef; ability2: SkillDef; ultimate: SkillDef };
 }
 export interface WeaponDef { id: string; name: string; color: number; kind: WeaponKind; damage: number; range: number; cooldown: number; windup: number; projectile?: ProjectileSpec; emitter?: Vec2; gestureDuration?: number; skillRangeMultiplier?: number; appearance?: 'plain' | 'composite' }
 export interface EnemyDef {
   id: string; name: string; kind: 'boss' | 'mob'; color: number; maxHp: number; damage: number; speed: number;
-  attackVisual?: 'blade' | 'pulse'; radius: number; attackRange: number; telegraphSeconds: number; telegraphRadius: number; cooldown: number;
+  projectileHurtProfile?: string; attackVisual?: 'blade' | 'pulse'; radius: number; attackRange: number; telegraphSeconds: number; telegraphRadius: number; cooldown: number;
 }
 export interface ArenaDef { id: string; name: string; zone: ZoneDef }
 export interface EnemySpawn extends Vec2 { id: string; enemyId: string }
@@ -92,8 +93,8 @@ export const DEFAULT_CONTENT: Content = {
     { id: 'composite-bow', name: 'Составной лук', kind: 'bow', skillRangeMultiplier: 1.5, color: 0xe5d6b3, damage: 12, range: 460, cooldown: 0.85, windup: 0.32, appearance: 'composite', projectile: { visual: 'arrow', speed: 465, radius: 3 } }
   ],
   enemies: [
-    { id: 'sentinel', name: 'Теневой страж', attackVisual: 'blade', kind: 'boss', color: 0xba6c83, maxHp: 165, damage: 21, speed: 76, radius: 25, attackRange: 245, telegraphSeconds: 0.85, telegraphRadius: 82, cooldown: 1.15 },
-    { id: 'forge-keeper', name: 'Страж мастерской', attackVisual: 'blade', kind: 'boss', color: 0xc49b61, maxHp: 205, damage: 23, speed: 70, radius: 27, attackRange: 255, telegraphSeconds: 0.9, telegraphRadius: 88, cooldown: 1.2 }
+    { id: 'sentinel', name: 'Теневой страж', projectileHurtProfile: 'shadow-guardian', attackVisual: 'blade', kind: 'boss', color: 0xba6c83, maxHp: 165, damage: 21, speed: 76, radius: 25, attackRange: 245, telegraphSeconds: 0.85, telegraphRadius: 82, cooldown: 1.15 },
+    { id: 'forge-keeper', name: 'Страж мастерской', projectileHurtProfile: 'shadow-guardian', attackVisual: 'blade', kind: 'boss', color: 0xc49b61, maxHp: 205, damage: 23, speed: 70, radius: 27, attackRange: 255, telegraphSeconds: 0.9, telegraphRadius: 88, cooldown: 1.2 }
   ],
   arenas: [
     { id: 'bridge-arena', name: 'Подступы к переправе', zone: { bounds: { x: 40, y: 40, width: 1040, height: 680 }, spawn: { x: 250, y: 380 }, walls: [{ x: 500, y: 160, width: 70, height: 130 }] } },
@@ -185,6 +186,7 @@ export function validateContent(c: Content): void {
     if (weapon.kind === 'bow' && (!weapon.projectile || weapon.projectile.visual !== 'arrow' || !['plain', 'composite'].includes(weapon.appearance ?? ''))) throw new Error('Invalid bow');
   }
   for (const enemy of c.enemies) {
+    if (enemy.projectileHurtProfile !== undefined && !bodyHitProfiles[enemy.projectileHurtProfile]) throw new Error('Unknown projectile body profile');
     if (enemy.attackVisual && !['blade', 'pulse'].includes(enemy.attackVisual)) throw new Error('Invalid enemy attack visual');
     if (!['boss', 'mob'].includes(enemy.kind) || ![enemy.maxHp, enemy.damage, enemy.speed, enemy.radius, enemy.attackRange, enemy.telegraphSeconds, enemy.telegraphRadius, enemy.cooldown].every(positive) || enemy.maxHp < 1) throw new Error('Invalid enemy');
   }

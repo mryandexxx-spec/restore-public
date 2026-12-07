@@ -6,7 +6,7 @@ export const factoryImageIndex = new Map<string, typeof factoryCatalog[number]>(
 export function factoryAssetPlan(progress: ProgressView): string[] {
   const keys = new Set<string>();
   for (const hero of progress.squad) {
-    if (!isFactoryHero(hero)) throw new Error('Unknown factory hero: ' + hero);
+    if (!isFactoryHero(hero)) continue;
     const item = progress.items[progress.equipment[hero]!];
     const layer = item && factoryItems[item.definitionId]?.layer;
     if (!layer) throw new Error('Unknown factory equipment: ' + hero);

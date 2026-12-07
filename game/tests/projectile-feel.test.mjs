@@ -19,6 +19,7 @@ test('all 864 original per-tick gameplay traces survive new projectile presentat
   // explicitly changed ranged reach. New-range collision tests run below.
   const legacy=structuredClone(api.DEFAULT_CONTENT), ranges={staff:235,'fire-staff':215,bow:270,'composite-bow':305};
   for(const w of legacy.weapons) if(ranges[w.id]){w.range=ranges[w.id];delete w.skillRangeMultiplier;}
+  for(const e of legacy.enemies)delete e.projectileHurtProfile;
   const actual=cases().map(c=>runCase({...api,DEFAULT_CONTENT:legacy},c));
   assert.equal(createHash('sha256').update(JSON.stringify(actual)).digest('hex'),golden.digest);
 });

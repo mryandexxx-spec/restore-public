@@ -95,4 +95,5 @@ try {
 
 }
 await browser.close();
+await import('./mixed-roster-smoke.mjs');
 await import('./feedback-review.mjs');

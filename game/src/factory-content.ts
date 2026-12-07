@@ -18,7 +18,7 @@ export const factoryItems: Record<string, FactoryItem> = {
   staff: { layer: 'staff', name: 'Посох', socket: [334.432, 136.737], release: 33, frames: 54, fps: 30 },
   'fire-staff': { layer: 'broom', name: 'Метла', socket: [349.103, 132.976], release: 33, frames: 54, fps: 30 },
 };
-function factoryWeapon(base: WeaponDef): WeaponDef {
+export function factoryWeapon(base: WeaponDef): WeaponDef {
   const item = factoryItems[base.id];
   if (!item) return base;
   // Play the release and follow-through at their authored speed. A shorter
@@ -40,4 +40,12 @@ export function factoryContent(base: Content): Content {
   ], weapons: base.weapons.map(factoryWeapon),
     regions: base.regions.map(region => region.id === base.startRegionId ? { ...region, zone: { ...region.zone, spawn: { x: 345, y: 380 } } } : region),
     starter: { heroIds: ['ivan', 'yaga'], squadIds: ['ivan', 'yaga'], equipment: { ivan: 'bow', yaga: 'staff' }, spareWeaponIds: ['composite-bow', 'fire-staff'] } };
+}
+
+/** Main collection, preserving the ordinary content/save identity and squad size. */
+export function unifiedContent(base: Content): Content {
+  const factory = factoryContent(base);
+  return {...base, heroes:[...base.heroes,...factory.heroes.map(hero=>({...hero,weaponProfile:'factory' as const}))],
+    starter:{...base.starter,heroIds:[...base.starter.heroIds,...factory.starter.heroIds],
+      equipment:{...base.starter.equipment,...factory.starter.equipment}}};
 }

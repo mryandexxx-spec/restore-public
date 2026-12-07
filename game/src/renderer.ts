@@ -1,3 +1,4 @@
+import { isFactoryHero } from './factory-content.js';
 import { FOREST_FLOOR_COLOR } from './landscape-edge.js';
 import Phaser from 'phaser';
 import { getZone, getWeapon, getView, getSkillRange, type Actor, type GameState, type MovementPort, type Rect, type Vec2 } from './core.js';
@@ -24,7 +25,7 @@ export { screenToWorldInput } from './assets.js';
 
 export interface RendererOptions {
   getState(): GameState; onFrame(time: number): void; onReady(): void; onError(error: Error): void;
-  onContextLost(): void; onContextRestored(): void; onTarget(id?: string): void; fps: 30 | 60; directClips?: boolean; factoryMode?: boolean;
+  onContextLost(): void; onContextRestored(): void; onTarget(id?: string): void; fps: 30 | 60; directClips?: boolean; factoryMode?: boolean; unified?: boolean;
 }
 export interface RendererHandle {
   prepareAssets(progress: ProgressView): Promise<void>; releasePreparedAssets(): void;
@@ -59,7 +60,7 @@ function polygon(g: Phaser.GameObjects.Graphics, points: Vec2[], color: number, 
 /** Two presentation scenes; rules and the single simulation clock remain outside Phaser. */
 export function createRenderer(host: HTMLElement, options: RendererOptions): RendererHandle {
   // Reversible visual review; both URLs use the same commands and durable progress.
-  const artPilot = options.factoryMode === true || new URLSearchParams(window.location.search).get('art') === 'pilot' || options.directClips === true;
+  const artPilot = options.unified === true || options.factoryMode === true || new URLSearchParams(window.location.search).get('art') === 'pilot' || options.directClips === true;
   // Bounded observations of genuine rendered poses; never commands or state seeding.
   const directMode = new URLSearchParams(window.location.search).get('combat') === 'direct' || options.directClips === true;
   const requiredActorTextures = options.factoryMode ? ACTOR_TEXTURE_ASSETS.filter(asset => asset.id === 'shadow-guardian' || asset.id === 'equipment') : ACTOR_TEXTURE_ASSETS;
@@ -69,7 +70,7 @@ export function createRenderer(host: HTMLElement, options: RendererOptions): Ren
   const projectileBaseline = new URLSearchParams(window.location.search).get('feel') === 'before';
   const observedActors = new Map<string, PaintedActorDiagnostics | DirectActorDiagnostics | FactoryDiagnostics>();
   let game: Phaser.Game, active: PlayScene | null = null, ready = false, destroyed = false, contextLost = false;
-  const factoryResidency = options.factoryMode ? new FactoryResidency(() => active, import.meta.env.BASE_URL) : null;
+  const factoryResidency = (options.factoryMode || options.unified) ? new FactoryResidency(() => active, import.meta.env.BASE_URL) : null;
   let fpsLimit = options.fps, physicsSteps = 0, renderFrames = 0;
   let canvas: HTMLCanvasElement | null = null;
   const fail = (error: unknown) => options.onError(error instanceof Error ? error : new Error(String(error)));
@@ -273,7 +274,7 @@ export function createRenderer(host: HTMLElement, options: RendererOptions): Ren
       if (artPilot) {
         let painted = this.paintedViews.get(actor.id);
         const direct = player && !!s.content.heroes.find(hero => hero.id === s.activeHeroId)?.costumes && (directMode || getWeapon(s).kind === 'bow' || s.progress.costumes?.[s.activeHeroId] === 'scarlet');
-        const View = player && options.factoryMode ? FactoryActor : direct ? DirectActor : PaintedActor;
+        const View = player && isFactoryHero(s.activeHeroId) ? FactoryActor : direct ? DirectActor : PaintedActor;
         if (painted && !(painted instanceof View)) { painted.destroy(); this.paintedViews.delete(actor.id); painted = undefined; }
         if (!painted) { painted = new View(this); this.paintedViews.set(actor.id, painted); }
         painted.update(actor, s, player);

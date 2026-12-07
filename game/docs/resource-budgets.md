@@ -61,3 +61,20 @@ planning scope, not the performance or art quality of a thousand playable heroes
 If the full review archive exceeds 25 MB, CI still fails. A separate, explicitly
 incomplete diagnostic archive preserves size/source/result receipts within a
 4 MB raw receipt budget; it cannot certify the absent full build/captures.
+
+
+## Unified roster
+
+The ordinary entry point owns the three original heroes plus Ivan and Yaga; a
+squad still has at most three members. Only selected Factory members contribute
+to `factoryAssetPlan`; original members use their existing common assets. Both
+renderers share one ordinary progress store and transaction path. Existing
+ordinary saves receive missing starter heroes/items idempotently; balances,
+upgrades, rewards and the selected squad stay intact. The historical
+`?combat=factory` save family remains independent and is not merged for rewards.
+
+Factory release timing and authored hand emitters apply per Factory hero, not
+globally to mixed-squad weapons. The primary roster uses the authored Factory
+weapon names for Ivan/Yaga. No new image catalogue entries or runtime
+dependencies are introduced. The mixed-roster WebKit journey is part of the
+existing Factory smoke, including actual combat swaps and offline reopening.

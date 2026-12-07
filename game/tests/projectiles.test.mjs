@@ -61,7 +61,7 @@ test('double, fan and full-gesture burst share one aggregate damage budget', () 
     const s = fixture(weapon, 110); s.heroCombat.vanguard.cooldowns.auto = 999; s.heroCombat.vanguard.ultimate = 100;
     step(s, { ...idle, [which]: true }); const expected = s.content.heroes[0].skills[which].damage;
     let released = 0; const seen = new Set();
-    for (let i = 0; i < 125; i++) { for (const p of s.projectiles) if (!seen.has(p.id)) { seen.add(p.id); released += p.damage; } step(s, idle); }
+    for (let i = 0; i < 125; i++) { for (const p of [...s.projectiles,...s.effects.filter(e=>e.projectile).map(e=>e.projectile.shot)]) if (!seen.has(p.id)) { seen.add(p.id); released += p.damage; } step(s, idle); }
     assert.equal(seen.size, count); assert.equal(released, expected); assert.ok(s.enemies[0].maxHp - s.enemies[0].hp <= expected);
   }
   assert.equal(shotPattern({ x: 1, y: 0 }, 5, 'parallel').length, 5);
