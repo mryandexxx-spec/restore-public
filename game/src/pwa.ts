@@ -63,7 +63,11 @@ export async function preparePlatform(onWaiting: () => void, onControllerChange:
   const registration = reusable ? existing : await bounded(navigator.serviceWorker.register(base + 'sw.js', { scope: base, updateViaCache: 'none' }), 30000, 'Не удалось начать загрузку игры. Проверьте соединение и откройте её снова.');
   // Discovery precedes a possibly stale bundle/controller proof. An offline
   // update failure never invalidates a prepared installed shell.
-  if(navigator.onLine)void registration.update().catch(()=>{});
+  // register() already fetches a first install. Starting another update in
+  // the uncontrolled document races the one required control reload and can
+  // cancel its sw.js request in WebKit. Prepared controlled launches still
+  // discover updates before the version proof.
+  if(navigator.onLine&&navigator.serviceWorker.controller&&registration.active?.state==='activated')void registration.update().catch(()=>{});
   let activated: ServiceWorker;
   try { activated = await waitForActivated(registration, { onPhase: onPreparing }); }
   catch (error) {
