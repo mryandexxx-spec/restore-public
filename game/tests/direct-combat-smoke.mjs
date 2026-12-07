@@ -1,3 +1,4 @@
+import { waitForControlledBoot } from './controlled-boot.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { webkit } from 'playwright';
@@ -69,7 +70,8 @@ async function retreat() {
   await click('#return'); await settled(); return result;
 }
 try {
-  await page.goto(url.href, { waitUntil: 'domcontentloaded' }); await settled();
+  await page.goto(url.href, { waitUntil: 'domcontentloaded' });
+  await waitForControlledBoot(page, 30000); await settled();
   await click('#collection-open'); await click('#receive-combat-kit');
   await wait('explicit durable kit', v=>!v.saving && v.progress.items['probe-bow'] && v.progress.items['probe-composite-bow'] && v.progress.items['probe-fire-staff']);
   await click('#collection-close'); await settled();

@@ -18,7 +18,7 @@ export interface HeroDef {
   passive: { name: string; kind: 'guard' | 'haste' | 'power'; amount: number };
   skills: { ability1: SkillDef; ability2: SkillDef; ultimate: SkillDef };
 }
-export interface WeaponDef { id: string; name: string; color: number; kind: WeaponKind; damage: number; range: number; cooldown: number; windup: number; projectile?: ProjectileSpec; appearance?: 'plain' | 'composite' }
+export interface WeaponDef { id: string; name: string; color: number; kind: WeaponKind; damage: number; range: number; cooldown: number; windup: number; projectile?: ProjectileSpec; emitter?: Vec2; gestureDuration?: number; appearance?: 'plain' | 'composite' }
 export interface EnemyDef {
   id: string; name: string; kind: 'boss' | 'mob'; color: number; maxHp: number; damage: number; speed: number;
   radius: number; attackRange: number; telegraphSeconds: number; telegraphRadius: number; cooldown: number;
@@ -178,6 +178,8 @@ export function validateContent(c: Content): void {
   }
   for (const weapon of c.weapons) {
     if (!['blade', 'staff', 'bow'].includes(weapon.kind) || ![weapon.damage, weapon.range, weapon.cooldown, weapon.windup].every(positive) || weapon.windup > weapon.cooldown) throw new Error('Invalid weapon');
+    if (weapon.gestureDuration !== undefined && (!positive(weapon.gestureDuration) || weapon.gestureDuration <= weapon.windup)) throw new Error('Invalid gesture duration');
+    if (weapon.emitter && ![weapon.emitter.x, weapon.emitter.y].every(finite)) throw new Error('Invalid weapon emitter');
     if (weapon.projectile && (!['arrow', 'fire', 'ice'].includes(weapon.projectile.visual) || !positive(weapon.projectile.speed) || !positive(weapon.projectile.radius) || weapon.kind === 'blade')) throw new Error('Invalid projectile');
     if (weapon.kind === 'bow' && (!weapon.projectile || weapon.projectile.visual !== 'arrow' || !['plain', 'composite'].includes(weapon.appearance ?? ''))) throw new Error('Invalid bow');
   }

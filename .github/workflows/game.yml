@@ -88,6 +88,7 @@ jobs:
           test "$ready" = true
           npm run smoke
           node tests/direct-combat-smoke.mjs
+          node tests/factory-game-smoke.mjs
       - name: Exercise real offline launch and native waiting update
         id: platform
         run: npm run smoke:pwa
@@ -119,8 +120,8 @@ jobs:
         with:
           name: game-${{ github.run_id }}-${{ github.run_attempt }}
           path: |
-            game/review.tar.gz
+            game/review.tar.xz
             game/evidence/artifact-size.json
           retention-days: 7
           if-no-files-found: error
-          compression-level: 6
+          compression-level: 0
