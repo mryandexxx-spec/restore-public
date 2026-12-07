@@ -1,4 +1,5 @@
 import './style.css';
+import { factoryContent, factoryOutfit, isFactoryHero } from './factory-content.js';
 import { DEFAULT_CONTENT, COMBAT_KIT, getDefinition } from './content.js';
 import { createState, applyProgress, command, getCheckpoint, getView, step, type GameState } from './core.js';
 import { DEMO_LEDGER, ProgressionError, canonical, getUpgradeQuote, toProgressView, type CommitResult, type Operation, type SaveAction, type SaveSnapshot } from './progression.js';
@@ -10,6 +11,9 @@ import { FixedClock } from './clock.js';
 import { SoundPort } from './audio.js';
 import { Controls } from './input.js';
 import { createRenderer, type RendererHandle } from './renderer.js';
+
+const factoryMode = new URLSearchParams(location.search).get('combat') === 'factory';
+const gameContent = factoryMode ? factoryContent(DEFAULT_CONTENT) : DEFAULT_CONTENT;
 
 const element = <T extends HTMLElement = HTMLElement>(id: string): T => {
   const found = document.getElementById(id); if (!found) throw new Error('Missing UI element: ' + id); return found as T;
@@ -195,7 +199,7 @@ async function reconcile(): Promise<void> {
   if (saving || !store) return;
   saving = true; pending = null;
   try {
-    await loadCurrent(); state = createState(DEFAULT_CONTENT, toProgressView(save!));
+    await loadCurrent(); state = createState(gameContent, toProgressView(save!));
     error = null; modal = null; userPaused = false; lastSoundEvent = 0; show('error-panel', false);
     renderer?.setFps(save!.settings.fps); renderer?.resume(); notice('Подтверждённое сохранение загружено. Можно продолжать.');
   } catch (cause) { fail(cause); }
@@ -208,7 +212,7 @@ function updateSquad(): void {
   if (signature !== squadSignature) {
     squadSignature = signature; element('squad').replaceChildren();
     for (const heroId of state.progress.squad) {
-      const hero = getDefinition(DEFAULT_CONTENT.heroes, heroId), b = document.createElement('button');
+      const hero = getDefinition(gameContent.heroes, heroId), b = document.createElement('button');
       b.className = 'hero-button'; b.id = 'hero-' + heroId; b.dataset.hero = heroId;
       const name = document.createElement('span'); name.className = 'hero-name'; name.textContent = hero.name;
       const hp = document.createElement('span'); hp.className = 'hero-hp';
@@ -218,7 +222,7 @@ function updateSquad(): void {
   }
   for (const heroId of state.progress.squad) {
     const b = button('hero-' + heroId), hp = state.heroHp[heroId] ?? 0;
-    const max = Math.round(getDefinition(DEFAULT_CONTENT.heroes, heroId).maxHp * (1 + 0.08 * (save.heroes[heroId]!.level - 1)));
+    const max = Math.round(getDefinition(gameContent.heroes, heroId).maxHp * (1 + 0.08 * (save.heroes[heroId]!.level - 1)));
     b.classList.toggle('active', state.activeHeroId === heroId); b.classList.toggle('dead', hp <= 0);
     b.setAttribute('aria-pressed', String(state.activeHeroId === heroId));
     b.disabled = !(canAct() || canQueueHero()) || state.phase === 'result' || !!modal || userPaused || (state.phase === 'arena' && (hp <= 0 || state.swapCooldown > 0));
@@ -230,33 +234,33 @@ function renderRoster(): void {
   if (!save || !state) return;
   const signature = canonical([save.equipment, save.items, save.costumes ?? {}, save.checkpoint.squadIds, save.checkpoint.activeHeroId, saving]);
   if (signature === rosterSignature) return; rosterSignature = signature; element('roster').replaceChildren();
-  if (COMBAT_KIT.some(id => !save!.items['probe-' + id])) {
+  if (!factoryMode && COMBAT_KIT.some(id => !save!.items['probe-' + id])) {
     const kit = document.createElement('button'); kit.id = 'receive-combat-kit'; kit.className = 'secondary'; kit.textContent = 'Взять луки и огненный посох'; kit.disabled = saving;
     kit.addEventListener('click', () => { if (canAct()) perform({ type: 'receive-combat-kit' }, result => { applyCommitted(result); notice('Набор оружия получен бесплатно. Выберите его для Стража или Следопыта.'); }); });
     element('roster').append(kit);
   }
-  for (const hero of DEFAULT_CONTENT.heroes.filter(hero => !!save!.heroes[hero.id])) {
+  for (const hero of gameContent.heroes.filter(hero => !!save!.heroes[hero.id])) {
     const card = document.createElement('div'); card.className = 'roster-card'; card.dataset.hero = hero.id;
     const heading = document.createElement('h3'); heading.textContent = hero.name;
     const names = { blade: 'клинок', staff: 'посох', bow: 'лук' };
     const description = document.createElement('p'); description.textContent = hero.passive.name + ' · ' + hero.weaponKinds.map(kind => names[kind]).join(' / ') + ' · уровень ' + save.heroes[hero.id]!.level;
     const select = document.createElement('select'); select.id = 'equipment-' + hero.id; select.setAttribute('aria-label', 'Оружие: ' + hero.name); select.disabled = saving;
     for (const [itemId, item] of Object.entries(save.items)) {
-      const weapon = getDefinition(DEFAULT_CONTENT.weapons, item.definitionId); if (!hero.weaponKinds.includes(weapon.kind)) continue;
+      const weapon = getDefinition(gameContent.weapons, item.definitionId); if (!hero.weaponKinds.includes(weapon.kind)) continue;
       const owner = Object.entries(save.equipment).find(([, equipped]) => equipped === itemId)?.[0];
       const option = document.createElement('option'); option.value = itemId;
-      option.textContent = weapon.name + ' · ур. ' + item.level + (owner && owner !== hero.id ? ' · ' + getDefinition(DEFAULT_CONTENT.heroes, owner).name : owner ? ' · выбран' : ' · свободен');
+      option.textContent = weapon.name + ' · ур. ' + item.level + (owner && owner !== hero.id ? ' · ' + getDefinition(gameContent.heroes, owner).name : owner ? ' · выбран' : ' · свободен');
       option.disabled = !!owner && owner !== hero.id; option.selected = save.equipment[hero.id] === itemId; select.append(option);
     }
     select.addEventListener('change', () => { if (!canAct()) return; perform({ type: 'equip', heroId: hero.id, itemId: select.value }, result => { applyCommitted(result); notice('Оружие сохранено.'); }); });
     const costume = document.createElement('select'); costume.id = 'costume-' + hero.id; costume.setAttribute('aria-label', 'Костюм: ' + hero.name); costume.disabled = saving;
-    for (const look of hero.costumes ?? []) { const option = document.createElement('option'); option.value = look; option.textContent = look === 'forest' ? 'Лесной костюм' : 'Алый костюм'; option.selected = (save.costumes?.[hero.id] ?? 'forest') === look; costume.append(option); }
+    for (const look of hero.costumes ?? []) { const option = document.createElement('option'); option.value = look; option.textContent = isFactoryHero(hero.id) ? factoryOutfit(hero.id, look)[1] : look === 'forest' ? 'Лесной костюм' : 'Алый костюм'; option.selected = (save.costumes?.[hero.id] ?? 'forest') === look; costume.append(option); }
     costume.addEventListener('change', () => { if (canAct()) perform({ type: 'costume', heroId: hero.id, costume: costume.value as 'forest' | 'scarlet' }); });
     const actions = document.createElement('div'); actions.className = 'button-row';
     const choose = document.createElement('button'); choose.className = 'secondary'; choose.textContent = save.checkpoint.activeHeroId === hero.id ? 'Активный герой' : 'Выбрать героя';
     choose.disabled = saving || !save.checkpoint.squadIds.includes(hero.id); choose.addEventListener('click', () => swap(hero.id)); actions.append(choose);
     const member = document.createElement('button'); member.className = 'quiet'; const selected = save.checkpoint.squadIds.includes(hero.id); member.textContent = selected ? 'В отряде ✓' : 'Взять в отряд';
-    member.disabled = saving || (selected && save.checkpoint.squadIds.length === 1) || (!selected && save.checkpoint.squadIds.length >= DEFAULT_CONTENT.combat.defaultSquadSize);
+    member.disabled = saving || (selected && save.checkpoint.squadIds.length === 1) || (!selected && save.checkpoint.squadIds.length >= gameContent.combat.defaultSquadSize);
     member.addEventListener('click', () => {
       if (!save || !canAct()) return;
       const squadIds = selected ? save.checkpoint.squadIds.filter(h => h !== hero.id) : [...save.checkpoint.squadIds, hero.id];
@@ -272,7 +276,7 @@ function renderRoster(): void {
       identity.append(portrait, copy); card.append(identity, select, actions);
     } else card.append(heading, description, select, actions);
     if (hero.costumes?.length) card.append(costume);
-    const equipped = getDefinition(DEFAULT_CONTENT.weapons, save.items[save.equipment[hero.id]!]!.definitionId);
+    const equipped = getDefinition(gameContent.weapons, save.items[save.equipment[hero.id]!]!.definitionId);
     if (equipped.kind !== 'blade') { const hint = document.createElement('p'); hint.textContent = 'Автоатака: 1 снаряд · первая способность: 2 · ульта: ' + (equipped.appearance === 'composite' ? 'серия из 3' : 'веер из 3') + ' · дальность ' + equipped.range; card.append(hint); }
     element('roster').append(card);
   }
@@ -282,10 +286,10 @@ function renderUpgrades(): void {
   const signature = canonical([save.items, save.balances, saving]); if (signature === upgradeSignature) return; upgradeSignature = signature;
   element('upgrade-items').replaceChildren();
   for (const [itemId, item] of Object.entries(save.items)) {
-    const weapon = getDefinition(DEFAULT_CONTENT.weapons, item.definitionId), quote = getUpgradeQuote(save, itemId), owner = Object.entries(save.equipment).find(([, value]) => value === itemId)?.[0];
+    const weapon = getDefinition(gameContent.weapons, item.definitionId), quote = getUpgradeQuote(save, itemId), owner = Object.entries(save.equipment).find(([, value]) => value === itemId)?.[0];
     const row = document.createElement('div'); row.className = 'upgrade-card'; row.dataset.item = itemId;
     const description = document.createElement('div'), heading = document.createElement('h3'), info = document.createElement('p');
-    heading.textContent = weapon.name + ' · ур. ' + item.level; info.textContent = owner ? getDefinition(DEFAULT_CONTENT.heroes, owner).name : 'Свободный экземпляр'; description.append(heading, info);
+    heading.textContent = weapon.name + ' · ур. ' + item.level; info.textContent = owner ? getDefinition(gameContent.heroes, owner).name : 'Свободный экземпляр'; description.append(heading, info);
     const improve = document.createElement('button'); improve.className = 'secondary'; improve.id = 'upgrade-' + itemId;
     improve.textContent = item.level >= DEMO_LEDGER.upgrade.maximumLevel ? 'Максимум' : '+' + 1 + ' · ' + quote.amount + ' ◇'; improve.disabled = saving || !quote.available;
     improve.addEventListener('click', () => {
@@ -297,7 +301,7 @@ function renderUpgrades(): void {
 function updateUI(): void {
   if (!state || !save) return;
   const view = getView(state), combat = state.phase === 'arena', currentError = !!error;
-  text('region-name', getDefinition(DEFAULT_CONTENT.regions, state.regionId).name); text('supplies', String(save.balances.supplies ?? 0));
+  text('region-name', getDefinition(gameContent.regions, state.regionId).name); text('supplies', String(save.balances.supplies ?? 0));
   const next = view.nextEncounter;
   text('objective', next ? next.name : 'Долина оживает');
   text('objective-hint', next ? (view.canScout && view.encounter?.id === next.id ? 'Разведайте угрозу и решите, готовы ли войти.' : next.objective) : 'Используйте мастерскую и попробуйте другой стиль боя.');
@@ -318,18 +322,18 @@ function updateUI(): void {
   updateSquad();
   show('scout-panel', state.phase === 'scout' && !modal && !currentError && !userPaused);
   if (state.phase === 'scout' && view.encounter) {
-    const encounter = view.encounter, reward = getDefinition(DEFAULT_CONTENT.rewards, encounter.rewardId);
-    text('scout-title', encounter.name); text('scout-enemies', 'Противники: ' + encounter.enemySpawns.map(e => getDefinition(DEFAULT_CONTENT.enemies, e.enemyId).name).join(', '));
+    const encounter = view.encounter, reward = getDefinition(gameContent.rewards, encounter.rewardId);
+    text('scout-title', encounter.name); text('scout-enemies', 'Противники: ' + encounter.enemySpawns.map(e => getDefinition(gameContent.enemies, e.enemyId).name).join(', '));
     text('scout-threat', encounter.threat); text('scout-objective', encounter.objective);
     text('scout-reward', save.rewardedIds.includes(encounter.rewardId) ? 'Повторный бой без награды первого освобождения.' : 'Первое освобождение: +' + (reward.resources.supplies ?? 0) + ' припасов и восстановление места.');
     button('enter').disabled = !canAct(); button('decline').disabled = !(canAct()||canQueueScout()); button('scout-prepare').disabled = !canAct();
   }
   show('result-panel', state.phase === 'result' && !currentError && !modal && !userPaused);
   if (state.result) {
-    const result = state.result, restored = getDefinition(DEFAULT_CONTENT.restorations, result.restorationId);
+    const result = state.result, restored = getDefinition(gameContent.restorations, result.restorationId);
     text('result-title', result.kind === 'victory' ? result.committed ? 'Место снова живёт' : 'Победа — сохраняем результат' : result.kind === 'retreat' ? 'Возвращение к дороге' : 'Отряд отступил');
     text('result-text', result.kind === 'victory' ? result.committed ? restored.description : 'Подтверждаем награду и восстановление на устройстве.' : 'Награда за этот бой не начислена. Прежние достижения остались с вами.');
-    text('result-reward', result.committed ? result.kind === 'victory' ? result.firstClear ? 'Получено ' + getDefinition(DEFAULT_CONTENT.rewards, result.rewardId).resources.supplies + ' припасов. Восстановление сохранено.' : 'Первая награда уже получена. Сохранённое восстановление осталось с вами.' : 'Результат сохранён. Следующий обычный бой начнётся с полным здоровьем.' : 'Записываем результат на устройство…');
+    text('result-reward', result.committed ? result.kind === 'victory' ? result.firstClear ? 'Получено ' + getDefinition(gameContent.rewards, result.rewardId).resources.supplies + ' припасов. Восстановление сохранено.' : 'Первая награда уже получена. Сохранённое восстановление осталось с вами.' : 'Результат сохранён. Следующий обычный бой начнётся с полным здоровьем.' : 'Записываем результат на устройство…');
     text('return', result.committed ? 'Вернуться в мир' : 'Сохраняем…'); button('return').disabled = !view.canReturn || !canAct();
   }
   show('collection-panel', modal === 'collection' && !currentError); show('workshop-panel', modal === 'workshop' && !currentError); show('settings-panel', modal === 'settings' && !currentError);
@@ -340,6 +344,7 @@ function updateUI(): void {
     button('fps30').setAttribute('aria-pressed', String(save.settings.fps === 30)); button('fps60').setAttribute('aria-pressed', String(save.settings.fps === 60));
     text('sound', save.settings.sound ? 'Звук включён' : 'Звук выключен'); button('sound').setAttribute('aria-pressed', String(save.settings.sound));
     for (const name of ['fps30','fps60','sound']) button(name).disabled = saving;
+    show('direct-clips', !factoryMode);
     text('direct-clips', save.settings.directClips ? 'Персонажи: новые клипы ✓' : 'Персонажи: включить новые клипы');
     button('direct-clips').disabled = saving || combat || state.phase === 'result';
     button('mock-grant').disabled = saving || combat || state.phase === 'result';
@@ -423,15 +428,15 @@ async function boot(): Promise<void> {
     text('loading-message', messages[phase]);
   });
   text('loading-message', 'Открываем подтверждённый прогресс…');
-  store = await openPersistence({ buildId: __PWA_BUILD_ID__, workerProof: platform.proof, content: DEFAULT_CONTENT, allowMockCommerce: true,
+  store = await openPersistence({ buildId: __PWA_BUILD_ID__, workerProof: platform.proof, dbName: factoryMode ? 'restore-factory-07-v1' : undefined, content: gameContent, allowMockCommerce: true,
     onBlocked: () => fail(new ProgressionError('closed', 'Закройте другое окно RESTORE, чтобы открыть сохранение.')),
     onVersionChange: () => fail(new ProgressionError('closed', 'Другая версия изменила хранилище.')) });
   await loadCurrent();
   commerce = createMockCommerce(store, 'demo');
   showPilotPortrait ||= save!.settings.directClips === true;
-  state = createState(DEFAULT_CONTENT, toProgressView(save!));
+  state = createState(gameContent, toProgressView(save!));
   renderer = createRenderer(element('game'), {
-    getState: () => state!, fps: save!.settings.fps, directClips: save!.settings.directClips,
+    getState: () => state!, factoryMode, fps: save!.settings.fps, directClips: save!.settings.directClips,
     onReady() {
       ready = true; show('loading', false); resetInputs(); sound.resume(); updateUI();
       // Explicit review-link selection becomes the ordinary saved visual preference.

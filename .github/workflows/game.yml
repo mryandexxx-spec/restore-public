@@ -88,6 +88,7 @@ jobs:
           test "$ready" = true
           npm run smoke
           node tests/direct-combat-smoke.mjs
+          node tests/factory-game-smoke.mjs
       - name: Exercise real offline launch and native waiting update
         id: platform
         run: npm run smoke:pwa

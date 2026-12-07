@@ -10,6 +10,7 @@ import { registerGrassFrames } from './grass-assets.js';
 import type { MeadowDiagnostics } from './meadow-art.js';
 import { drawCombatArt } from './combat-art.js';
 import { ACTOR_TEXTURE_ASSETS, preloadActorArt, registerActorFrames, actorArtReady } from './actor-assets.js';
+import { FactoryActor, preloadFactory, registerFactory, type FactoryDiagnostics } from './factory-actor.js';
 import { DirectActor, type DirectActorDiagnostics } from './direct-actor.js';
 import { directAssets, heldBowFrames, preloadDirectArt, registerDirectFrames } from './direct-art.js';
 import { drawProjectiles } from './projectile-art.js';
@@ -18,7 +19,7 @@ export { screenToWorldInput } from './assets.js';
 
 export interface RendererOptions {
   getState(): GameState; onFrame(time: number): void; onReady(): void; onError(error: Error): void;
-  onContextLost(): void; onContextRestored(): void; onTarget(id?: string): void; fps: 30 | 60; directClips?: boolean;
+  onContextLost(): void; onContextRestored(): void; onTarget(id?: string): void; fps: 30 | 60; directClips?: boolean; factoryMode?: boolean;
 }
 export interface RendererHandle {
   moveActors: MovementPort; setFps(fps: 30 | 60): void; pause(): void; resume(): void; destroy(): void;
@@ -34,7 +35,7 @@ export interface ArtDiagnostics {
   landscapeSurfaceCount: number; arenaSurfaceCount:number;
   softShadowKeys:string[]; atmosphereTextureCount:number;
   atmosphere: import('./scene-atmosphere.js').AtmosphereDiagnostics | null;
-  actors: { ready: boolean; loaded: string[]; missing: string[]; views: (PaintedActorDiagnostics | DirectActorDiagnostics)[]; observed: (PaintedActorDiagnostics | DirectActorDiagnostics)[]; directLoaded: string[]; directMissing: string[] };
+  actors: { ready: boolean; loaded: string[]; missing: string[]; views: (PaintedActorDiagnostics | DirectActorDiagnostics | FactoryDiagnostics)[]; observed: (PaintedActorDiagnostics | DirectActorDiagnostics | FactoryDiagnostics)[]; directLoaded: string[]; directMissing: string[] };
 }
 type Location = 'world' | 'arena';
 type ActorView = { container: Phaser.GameObjects.Container; body: Phaser.GameObjects.Image; weapon: Phaser.GameObjects.Image; health: Phaser.GameObjects.Graphics };
@@ -49,10 +50,10 @@ function polygon(g: Phaser.GameObjects.Graphics, points: Vec2[], color: number, 
 /** Two presentation scenes; rules and the single simulation clock remain outside Phaser. */
 export function createRenderer(host: HTMLElement, options: RendererOptions): RendererHandle {
   // Reversible visual review; both URLs use the same commands and durable progress.
-  const artPilot = new URLSearchParams(window.location.search).get('art') === 'pilot' || options.directClips === true;
+  const artPilot = options.factoryMode === true || new URLSearchParams(window.location.search).get('art') === 'pilot' || options.directClips === true;
   // Bounded observations of genuine rendered poses; never commands or state seeding.
   const directMode = new URLSearchParams(window.location.search).get('combat') === 'direct' || options.directClips === true;
-  const observedActors = new Map<string, PaintedActorDiagnostics | DirectActorDiagnostics>();
+  const observedActors = new Map<string, PaintedActorDiagnostics | DirectActorDiagnostics | FactoryDiagnostics>();
   let game: Phaser.Game, active: PlayScene | null = null, ready = false, destroyed = false, contextLost = false;
   let fpsLimit = options.fps, physicsSteps = 0, renderFrames = 0;
   let canvas: HTMLCanvasElement | null = null;
@@ -61,20 +62,21 @@ export function createRenderer(host: HTMLElement, options: RendererOptions): Ren
     constructor() { super('game-boot'); }
     preload(): void {
       preloadActors(this);
+      if (options.factoryMode) preloadFactory(this, import.meta.env.BASE_URL);
       if (!artPilot) this.load.image('direct-held-bows', import.meta.env.BASE_URL + 'actors/direct-held-bows.webp');
       if (artPilot) { preloadDirectArt(this, import.meta.env.BASE_URL); preloadWorldAssets(this, import.meta.env.BASE_URL); preloadActorArt(this, import.meta.env.BASE_URL); }
       this.load.on(Phaser.Loader.Events.FILE_LOAD_ERROR, () => fail(new Error('Не удалось загрузить игровые изображения.')));
     }
     create(): void {
       if (!this.textures.exists(BODY_ATLAS) || (artPilot && (!worldAssetsReady(this) || !actorArtReady(this) || directAssets.some(asset => !this.textures.exists(asset.key))))) { fail(new Error('Игровые изображения ещё не готовы.')); return; }
-      if (artPilot) { try { registerActorFrames(this); registerGrassFrames(this); registerDirectFrames(this); } catch (error) { fail(error); return; } }
+      if (artPilot) { try { if (options.factoryMode) registerFactory(this); registerActorFrames(this); registerGrassFrames(this); registerDirectFrames(this); } catch (error) { fail(error); return; } }
       if (!artPilot) for (const [i, held] of heldBowFrames.entries()) { const [x,y,w,h] = held.rect; this.textures.get('direct-held-bows').add(String(i),0,x,y,w,h); }
       this.scene.start('game-' + locationFor(options.getState()));
     }
   }
   class PlayScene extends Phaser.Scene {
     private views = new Map<string, ActorView>();
-    private paintedViews = new Map<string, PaintedActor | DirectActor>();
+    private paintedViews = new Map<string, PaintedActor | DirectActor | FactoryActor>();
     private bodies = new Map<string, Phaser.Physics.Arcade.Body>();
     private wallBodies: Phaser.Physics.Arcade.StaticBody[] = [];
     private wallsSignature = '';
@@ -247,8 +249,9 @@ export function createRenderer(host: HTMLElement, options: RendererOptions): Ren
       if (artPilot) {
         let painted = this.paintedViews.get(actor.id);
         const direct = player && !!s.content.heroes.find(hero => hero.id === s.activeHeroId)?.costumes && (directMode || getWeapon(s).kind === 'bow' || s.progress.costumes?.[s.activeHeroId] === 'scarlet');
-        if (painted && (painted instanceof DirectActor) !== direct) { painted.destroy(); this.paintedViews.delete(actor.id); painted = undefined; }
-        if (!painted) { painted = direct ? new DirectActor(this) : new PaintedActor(this); this.paintedViews.set(actor.id, painted); }
+        const View = player && options.factoryMode ? FactoryActor : direct ? DirectActor : PaintedActor;
+        if (painted && !(painted instanceof View)) { painted.destroy(); this.paintedViews.delete(actor.id); painted = undefined; }
+        if (!painted) { painted = new View(this); this.paintedViews.set(actor.id, painted); }
         painted.update(actor, s, player);
         const sample = painted.diagnostics();
         const key = [sample.actorId, sample.bodyId, sample.pose, sample.weaponId, sample.mirrored, sample.weaponFront, 'direct' in sample ? sample.direct.clip + '-' + sample.direct.frame : ''].join(':');

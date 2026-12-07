@@ -19,7 +19,7 @@ export interface GameEvent { id: number; tick: number; type: 'scout' | 'enter' |
 export interface HeroCombatState { cooldowns: { auto: number; ability1: number; ability2: number }; ultimate: number }
 export interface Cooldowns { auto: number; ability1: number; ability2: number; dodge: number; swap: number }
 export interface PendingHit {
-  shot?: { spec: ProjectileSpec; count: number; total: number; index: number; pattern: ShotPattern; color: number; attackId: number };
+  shot?: { spec: ProjectileSpec; emitter?: Vec2; count: number; total: number; index: number; pattern: ShotPattern; color: number; attackId: number };
   remaining: number; targetId: string | null; damage: number; range: number;
   kind: 'blade' | 'bolt' | 'wave' | 'ward' | 'ultimate'; heroId: string; direction: Vec2; coneCos: number;
 }
@@ -338,10 +338,10 @@ function projectileSpec(weapon: WeaponDef): ProjectileSpec | null {
 }
 function prepareShot(s: GameState, hit: PendingHit, count: number, pattern: ShotPattern, burst = false): void {
   const weapon = getWeapon(s), spec = projectileSpec(weapon)!;
-  const cycle = weapon.windup * 2, totalDuration = cycle * (burst ? count : 1), attackId = ++s.attackSerial;
+  const cycle = weapon.gestureDuration ?? weapon.windup * 2, totalDuration = cycle * (burst ? count : 1), attackId = ++s.attackSerial;
   s.pendingHits = []; // A newly authored gesture interrupts an unreleased gesture.
   for (let i = 0; i < (burst ? count : 1); i++) s.pendingHits.push({ ...hit, direction: { ...hit.direction }, remaining: weapon.windup + i * cycle,
-    shot: { spec: { ...spec }, count: burst ? 1 : count, total: count, index: burst ? i : 0, pattern, color: weapon.color, attackId } });
+    shot: { spec: { ...spec }, emitter: weapon.emitter, count: burst ? 1 : count, total: count, index: burst ? i : 0, pattern, color: weapon.color, attackId } });
   pose(s.player, hit.kind === 'bolt' ? 'attack' : 'skill', totalDuration);
   s.player.action = { clip: weapon.kind === 'bow' ? 'bow' : 'cast', windup: weapon.windup, cycle, duration: totalDuration, direction: { ...hit.direction } };
 }
@@ -357,8 +357,8 @@ function releaseShot(s: GameState, hit: PendingHit): void {
     s.projectiles.push({ id: ++s.projectileSerial, attackId: shot.attackId, heroId: hit.heroId, x: s.player.x + lane.offset.x, y: s.player.y + lane.offset.y,
       direction: lane.direction, spec: { ...shot.spec }, damage, charge: hit.kind === 'ultimate' ? 0 : s.content.combat.ultimateGainPerHit / shot.total,
       travelled: 0, maximum: hit.range + 32, color: shot.color,
-      emitter: { x: face * (shot.spec.visual === 'arrow' ? 43 : 36),
-        y: (shot.spec.visual === 'arrow' ? -80 : -89) } });
+      emitter: { x: face * (shot.emitter?.x ?? (shot.spec.visual === 'arrow' ? 43 : 36)),
+        y: shot.emitter?.y ?? (shot.spec.visual === 'arrow' ? -80 : -89) } });
   }
   event(s, 'release', hit.heroId, String(shot.attackId));
 }
