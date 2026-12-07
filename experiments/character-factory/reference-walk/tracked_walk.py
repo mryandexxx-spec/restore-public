@@ -70,7 +70,7 @@ def frame_pose(i):
     pose['roll']=(delta[1]-neutral[1])/max(neutral[0],1)
     return pose
 
-def cloth(study,p,side):
+def cloth_rows(p,side):
     near=side=='near'
     oh,ok,oa,heel,toe=map(A,[(203,490),(170,633),(148,817),(119,880),(206,880)] if near
                            else [(279,490),(280,633),(275,817),(246,875),(358,875)])
@@ -121,7 +121,11 @@ def cloth(study,p,side):
                 sample=lerp(max(l,clear),mn,u)
             src.append([sample,y]);dst.append(loc)
         rows.append((src,dst))
-    sheet=Surface(study);sheet.strips(rows)
+    return rows
+
+def cloth(study,p,side):
+    near=side=='near'
+    sheet=Surface(study);sheet.strips(cloth_rows(p,side))
     if not near:
         sheet.rgba[:,:,:3]=(sheet.rgba[:,:,:3]*.87).astype(np.uint8)
     return sheet.image()
