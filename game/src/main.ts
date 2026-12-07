@@ -2,7 +2,7 @@ import './style.css';
 import { factoryContent, factoryOutfit, isFactoryHero } from './factory-content.js';
 import { DEFAULT_CONTENT, COMBAT_KIT, getDefinition } from './content.js';
 import { createState, applyProgress, command, getCheckpoint, getView, step, type GameState } from './core.js';
-import { DEMO_LEDGER, ProgressionError, canonical, getUpgradeQuote, toProgressView, type CommitResult, type Operation, type SaveAction, type SaveSnapshot } from './progression.js';
+import { DEMO_LEDGER, ProgressionError, applyAction, canonical, getUpgradeQuote, toProgressView, type CommitResult, type Operation, type SaveAction, type SaveSnapshot } from './progression.js';
 import { openPersistence, type GameStore } from './persistence.js';
 import { createMockCommerce } from './mock-commerce.js';
 import type { CommercePort } from './commerce.js';
@@ -100,6 +100,18 @@ async function executePending(): Promise<void> {
   if (!background) { resetInputs(); sound.pause(); }
   updateUI();
   try {
+    if (factoryMode && ['equip', 'costume', 'squad'].includes(current.operation.action.type)) {
+      // Check the ordinary domain action, then prepare its images before any
+      // durable mutation. An unavailable offline outfit leaves the old save intact.
+      const projected = applyAction(save, current.operation.action, gameContent).save;
+      try { await renderer!.prepareAssets(toProgressView(projected)); }
+      catch {
+        pending = null; rosterSignature = '';
+        notice('Не удалось загрузить этот образ. Подключитесь к интернету и попробуйте снова. Прежний выбор сохранён.');
+        return;
+      }
+      if (disposed) return;
+    }
     const result = current.purchase
       ? await commerce!.purchase({ operationId: current.operation.id, expectedRevision: current.operation.expectedRevision, offerId: (current.operation.action as { offerId: string }).offerId })
       : await store.execute(current.operation);
@@ -113,6 +125,7 @@ async function executePending(): Promise<void> {
     queuedScoutAction = null;
     fail(cause);
   } finally {
+    renderer?.releasePreparedAssets();
     saving = false; if (!background) clock.reset(); syncAudio(); updateUI();
     // Keep a tap made during a background checkpoint. Submit it only after the
     // current ACK, through the ordinary guarded transaction with its new revision.
@@ -269,7 +282,7 @@ function renderRoster(): void {
     if (showPilotPortrait && hero.id === 'vanguard') {
       const identity = document.createElement('div'); identity.className = 'roster-identity';
       const portrait = document.createElement('img'); portrait.className = 'roster-portrait';
-      portrait.src = import.meta.env.BASE_URL + 'actors/guardian-portrait.png';
+      portrait.src = import.meta.env.BASE_URL + 'actors/guardian-portrait.webp';
       portrait.alt = 'Портрет героя «' + hero.name + '»'; portrait.width = 64; portrait.height = 64;
       portrait.decoding = 'async'; portrait.draggable = false;
       const copy = document.createElement('div'); copy.className = 'roster-identity-copy'; copy.append(heading, description);

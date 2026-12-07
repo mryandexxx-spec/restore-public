@@ -56,14 +56,16 @@ export class PaintedActor {
 
   constructor(scene: Phaser.Scene) {
     this.groundShadow = new ActorGroundShadow(scene);
-    this.body = scene.add.image(0, 0, BODY_ART.guardian.texture, 'idle');
+    // update() assigns the actual actor's frames before its first draw. Do not
+    // force unrelated player art to be resident just to construct an enemy.
+    this.body = scene.add.image(0, 0, '__DEFAULT');
     const leg = (id: WalkLegId): LegImages => ({
-      upper: scene.add.image(0, 0, BODY_ART.guardian.texture, 'walk-' + id + '-upper').setVisible(false),
-      lower: scene.add.image(0, 0, BODY_ART.guardian.texture, 'walk-' + id + '-lower').setVisible(false)
+      upper: scene.add.image(0, 0, '__DEFAULT').setVisible(false),
+      lower: scene.add.image(0, 0, '__DEFAULT').setVisible(false)
     });
     this.legs = { near: leg('near'), far: leg('far') };
     this.weapon = scene.add.image(0, 0, WEAPON_ART.blade.texture, WEAPON_ART.blade.frame);
-    this.hand = scene.add.image(0, 0, BODY_ART.guardian.texture, 'hand-idle');
+    this.hand = scene.add.image(0, 0, '__DEFAULT');
     this.puppet = scene.add.container(0, 0, [this.legs.far.lower, this.legs.far.upper, this.legs.near.lower, this.legs.near.upper, this.body, this.weapon, this.hand]);
     this.root = scene.add.container(0, 0, [this.groundShadow.root, this.puppet]);
     this.health = scene.add.graphics().setDepth(11000);

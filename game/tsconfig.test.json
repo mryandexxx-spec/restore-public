@@ -32,6 +32,7 @@
     "src/projectiles.ts",
     "src/factory-content.ts",
     "src/projectile-visual.ts",
-    "src/feedback.ts"
+    "src/feedback.ts",
+    "src/factory-plan.ts"
   ]
 }

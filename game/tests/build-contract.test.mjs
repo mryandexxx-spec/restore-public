@@ -41,7 +41,12 @@ test('game offline shell is bounded to its own route and natural worker activati
   assert.equal(pwaOptions.scope, GAME_SCOPE);
   assert.equal(pwaOptions.workbox.skipWaiting, false);
   assert.equal(pwaOptions.workbox.clientsClaim, false);
-  assert.deepEqual(pwaOptions.workbox.runtimeCaching, []);
+  assert.equal(pwaOptions.workbox.runtimeCaching.length, 1);
+  const optional = pwaOptions.workbox.runtimeCaching[0];
+  assert.equal(optional.options.cacheName, 'restore-game-v1-factory-packs');
+  for (const path of ['/restore-public/qualify/actors/factory-test-0123456789abcdef.webp', '/restore-public/game/actors/factory-test.webp', '/api/', '/restore-public/game/index.html']) {
+    assert.equal(optional.urlPattern({url:new URL(path,'https://example.test'),sameOrigin:true}), false);
+  }
   assert.ok(pwaOptions.workbox.navigateFallbackAllowlist.some(rule => rule.test(GAME_SCOPE)));
   for (const path of ['/restore-public/qualify/', '/restore-public/lab/', '/restore-public/game/unknown', '/api/']) {
     assert.ok(pwaOptions.workbox.navigateFallbackAllowlist.every(rule => !rule.test(path)), path);

@@ -3,9 +3,9 @@
   "assets": [
     {
       "id": "guardian",
-      "file": "actors/guardian.png",
-      "bytes": 1336269,
-      "sha256": "7e706ba91ac810c2b845adf2fb70c5c41f378b4d9ec7a3c22472c72fe6af4085",
+      "file": "actors/guardian.webp",
+      "bytes": 888758,
+      "sha256": "8e579bfc2dc55cade8372248308b3a52bf482e4e559e2f77f63f459debfc4ebf",
       "width": 1254,
       "height": 1254,
       "role": "weaponless-body",
@@ -13,15 +13,24 @@
         "type": "generated",
         "tool": "native-imagegen",
         "attempts": 2,
-        "originalBytes": true,
+        "originalBytes": false,
         "thirdPartyPack": false
+      },
+      "encoding": {
+        "format": "lossless-webp",
+        "exactRgba": true,
+        "rgbaSha256": "0efeeaa48cbc8e093b945f409bc06e6b94aa652c78d1eac7086a14dcd048f6b4",
+        "originalFile": "actors/guardian.png",
+        "originalSha256": "7e706ba91ac810c2b845adf2fb70c5c41f378b4d9ec7a3c22472c72fe6af4085",
+        "originalBytes": 1336269,
+        "originalGitRef": "f54a0ed82eaa1f22e8c261a97999860bde9d696d"
       }
     },
     {
       "id": "guardian-variant",
-      "file": "actors/guardian-variant.png",
-      "bytes": 1407063,
-      "sha256": "f02f62f015fe4d137ad483b89e9c38b5d038410ca07cc2d6fa3905ff43ac7284",
+      "file": "actors/guardian-variant.webp",
+      "bytes": 936898,
+      "sha256": "d1c62a6e085c95bdb99b95f668779d4b664e43de7c38eb973853bf29b0a173bc",
       "width": 1254,
       "height": 1254,
       "role": "alternate-weaponless-body",
@@ -29,15 +38,24 @@
         "type": "generated",
         "tool": "native-imagegen",
         "attempts": 1,
-        "originalBytes": true,
+        "originalBytes": false,
         "thirdPartyPack": false
+      },
+      "encoding": {
+        "format": "lossless-webp",
+        "exactRgba": true,
+        "rgbaSha256": "69ec01060fadfd6547d27815d460eb2b3a6e7c95badab0bccdf49e800924b7b7",
+        "originalFile": "actors/guardian-variant.png",
+        "originalSha256": "f02f62f015fe4d137ad483b89e9c38b5d038410ca07cc2d6fa3905ff43ac7284",
+        "originalBytes": 1407063,
+        "originalGitRef": "f54a0ed82eaa1f22e8c261a97999860bde9d696d"
       }
     },
     {
       "id": "shadow-guardian",
-      "file": "actors/shadow-guardian.png",
-      "bytes": 1680666,
-      "sha256": "c884c08356b51256ec7e3aef633b2dbbf73a1905570f680af168a65976e1f415",
+      "file": "actors/shadow-guardian.webp",
+      "bytes": 1158152,
+      "sha256": "9d2573d93f38ec8e8fa1a1e8c53cb74eecbcac68ccafee06043047225b252206",
       "width": 1254,
       "height": 1254,
       "role": "weaponless-enemy",
@@ -45,15 +63,24 @@
         "type": "generated",
         "tool": "native-imagegen",
         "attempts": 1,
-        "originalBytes": true,
+        "originalBytes": false,
         "thirdPartyPack": false
+      },
+      "encoding": {
+        "format": "lossless-webp",
+        "exactRgba": true,
+        "rgbaSha256": "c816d7203c896d0e928dffd392cc256bf22a14b160a2943749b089da4d84adec",
+        "originalFile": "actors/shadow-guardian.png",
+        "originalSha256": "c884c08356b51256ec7e3aef633b2dbbf73a1905570f680af168a65976e1f415",
+        "originalBytes": 1680666,
+        "originalGitRef": "f54a0ed82eaa1f22e8c261a97999860bde9d696d"
       }
     },
     {
       "id": "equipment",
-      "file": "actors/equipment.png",
-      "bytes": 430760,
-      "sha256": "96c0a11e3e6898dbd644b65b97ac206c96814ed2f8297c266ec5a3ad8060059d",
+      "file": "actors/equipment.webp",
+      "bytes": 271334,
+      "sha256": "1b6773f296cbce24e4f27a2d35f397d3aaaa411576fac79173ffdcb09a573014",
       "width": 1254,
       "height": 1254,
       "role": "independent-one-handed-weapons",
@@ -61,15 +88,24 @@
         "type": "generated",
         "tool": "native-imagegen",
         "attempts": 1,
-        "originalBytes": true,
+        "originalBytes": false,
         "thirdPartyPack": false
+      },
+      "encoding": {
+        "format": "lossless-webp",
+        "exactRgba": true,
+        "rgbaSha256": "35481211ebf12a86e8e4b9566603c969ae1b69b9ef09759a347bc75e5ffebafc",
+        "originalFile": "actors/equipment.png",
+        "originalSha256": "96c0a11e3e6898dbd644b65b97ac206c96814ed2f8297c266ec5a3ad8060059d",
+        "originalBytes": 430760,
+        "originalGitRef": "f54a0ed82eaa1f22e8c261a97999860bde9d696d"
       }
     },
     {
       "id": "guardian-portrait",
-      "file": "actors/guardian-portrait.png",
-      "bytes": 1911943,
-      "sha256": "51c9fa28cb96c0844ee519f88882dcefe48b2d933228493439f886d6ddd9c5e5",
+      "file": "actors/guardian-portrait.webp",
+      "bytes": 1242148,
+      "sha256": "0d069d5bb0ff43f998227cdf2fe86fa687111f782b2251fade6fa3679de4c309",
       "width": 1254,
       "height": 1254,
       "role": "portrait",
@@ -77,8 +113,17 @@
         "type": "generated",
         "tool": "native-imagegen",
         "attempts": 1,
-        "originalBytes": true,
+        "originalBytes": false,
         "thirdPartyPack": false
+      },
+      "encoding": {
+        "format": "lossless-webp",
+        "exactRgba": true,
+        "rgbaSha256": "82b8765de91502f65688f2f8bd523aedf2bc1c7dae091af709a8fbf1ba779e53",
+        "originalFile": "actors/guardian-portrait.png",
+        "originalSha256": "51c9fa28cb96c0844ee519f88882dcefe48b2d933228493439f886d6ddd9c5e5",
+        "originalBytes": 1911943,
+        "originalGitRef": "f54a0ed82eaa1f22e8c261a97999860bde9d696d"
       }
     }
   ]

@@ -86,6 +86,8 @@ jobs:
             sleep 1
           done
           test "$ready" = true
+          node tests/resource-cancel-smoke.mjs
+          node tests/resource-smoke.mjs
           npm run smoke
           node tests/direct-combat-smoke.mjs
           node tests/factory-game-smoke.mjs
@@ -122,6 +124,15 @@ jobs:
           path: |
             game/review.tar.xz
             game/evidence/artifact-size.json
+          retention-days: 7
+          if-no-files-found: error
+          compression-level: 0
+      - name: Preserve incomplete diagnostics after review overflow
+        if: always() && steps.artifact_limit.outcome == 'failure' && hashFiles('game/diagnostics.tar.xz') != ''
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: game-overflow-diagnostics-${{ github.run_id }}-${{ github.run_attempt }}
+          path: game/diagnostics.tar.xz
           retention-days: 7
           if-no-files-found: error
           compression-level: 0

@@ -1,5 +1,7 @@
 # Painted actors and arena pilot
 
+Delivery encoding update (OPT1, 2026-12-07): the original generated PNGs remain in Git history at f54a0ed. The current delivery files are lossless WebP with identical decoded RGBA, dimensions, frames and pivots. public/image-encoding.json and provenance.json retain original and delivered hashes. Statements below about untouched PNG file bytes describe the original pilot, not the current delivery encoding.
+
 Open `game/?art=pilot` to use the painted presentation. The ordinary `game/` route
 retains the technical presentation as a comparison/fallback. Both URLs use the
 same actual save, equipment, progression, encounters and combat rules. Switching

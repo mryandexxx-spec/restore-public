@@ -1,5 +1,7 @@
 # Game PWA shell and update contract
 
+OPT1 optional resources (2026-12-07): Factory images now use immutable content-addressed paths, load for the selected squad and stay outside install precache. A same-origin CacheFirst cache retains at most 64 images. A new outfit/equipment/squad selection prepares its required images before the ordinary durable operation; an unavailable image refuses that selection without changing progress. Previously prepared packs support offline use until browser storage eviction. Shell update still uses native waiting. See resource-budgets.md for boundaries and verification.
+
 The game has its own manifest, service-worker scope `/restore-public/game/`, bounded cache and IndexedDB namespace. It does not import historical qualification progress.
 
 ## Offline shell
