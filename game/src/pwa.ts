@@ -1,3 +1,4 @@
+import { watchUpdates, type UpdateHost } from './pwa-updates.js';
 import type { WorkerBuildProof } from './persistence.js';
 import { waitForActivated, WorkerReadinessError, type WorkerPreparationPhase } from './worker-readiness.js';
 
@@ -46,8 +47,13 @@ export interface PlatformHandle {
   proof: WorkerBuildProof;
   destroy(): void;
 }
-/** Native waiting only. No skipWaiting, claim, replacement of caches or save deletion. */
-export async function preparePlatform(onWaiting: () => void, onControllerChange: () => void, onPreparing: (phase: PlatformPreparationPhase) => void = () => {}): Promise<PlatformHandle> {
+function reloadBuild(id:string):void {
+  const key='restore-game-update-reload';
+  if(sessionStorage.getItem(key)===id)throw new PlatformError('build-mismatch','Не удалось завершить обновление. Попробуйте открыть игру снова; прогресс сохранён.');
+  sessionStorage.setItem(key,id);location.reload();
+}
+/** Installed candidate activation is coordinated; storage proof remains mandatory. */
+export async function preparePlatform(onWaiting: () => void, onControllerChange: () => void, onPreparing: (phase: PlatformPreparationPhase) => void = () => {}, updateHost:UpdateHost={canPrepare:()=>false,prepare:async()=>false,release:()=>{}}): Promise<PlatformHandle> {
   if (!('serviceWorker' in navigator) || !isSecureContext) throw new PlatformError('unavailable', 'Откройте игру в Safari по защищённой ссылке.');
   const expectedScope = new URL(base, location.href).href;
   onPreparing('registration');
@@ -55,6 +61,9 @@ export async function preparePlatform(onWaiting: () => void, onControllerChange:
   // Recover an empty failed registration once, without an online dependency for installed games.
   const reusable = existing?.scope === expectedScope && [existing.active, existing.installing, existing.waiting].some(worker => worker && worker.state !== 'redundant');
   const registration = reusable ? existing : await bounded(navigator.serviceWorker.register(base + 'sw.js', { scope: base, updateViaCache: 'none' }), 30000, 'Не удалось начать загрузку игры. Проверьте соединение и откройте её снова.');
+  // Discovery precedes a possibly stale bundle/controller proof. An offline
+  // update failure never invalidates a prepared installed shell.
+  if(navigator.onLine)void registration.update().catch(()=>{});
   let activated: ServiceWorker;
   try { activated = await waitForActivated(registration, { onPhase: onPreparing }); }
   catch (error) {
@@ -78,22 +87,15 @@ export async function preparePlatform(onWaiting: () => void, onControllerChange:
     return new Promise<PlatformHandle>(() => {});
   }
   sessionStorage.removeItem('restore-game-initial-control');
-  const proof = await proveActiveBuild(registration);
-  const observed = new Set<ServiceWorker>();
-  const checkWaiting = () => { if (registration.waiting) onWaiting(); };
-  const observe = () => {
-    checkWaiting();
-    const installing = registration.installing;
-    if (installing && !observed.has(installing)) { observed.add(installing); installing.addEventListener('statechange', checkWaiting); }
-  };
-  registration.addEventListener('updatefound', observe);
-  navigator.serviceWorker.addEventListener('controllerchange', onControllerChange);
-  observe();
-  // An offline check failure is expected; the installed controlled shell remains usable.
-  if (navigator.onLine) void registration.update().catch(() => {});
-  return { registration, proof, destroy() {
-    registration.removeEventListener('updatefound', observe);
-    navigator.serviceWorker.removeEventListener('controllerchange', onControllerChange);
-    for (const worker of observed) worker.removeEventListener('statechange', checkWaiting);
-  } };
+  let proof:WorkerBuildProof;
+  try { proof=await proveActiveBuild(registration); }
+  catch(error) {
+    if(error instanceof PlatformError && error.code==='build-mismatch' && registration.active===navigator.serviceWorker.controller && registration.active?.state==='activated') {
+      const activeId=await workerIdentity(registration.active);
+      if(activeId!==__PWA_BUILD_ID__){onPreparing('taking-control');reloadBuild(activeId);return new Promise<PlatformHandle>(()=>{});}
+    }
+    throw error;
+  }
+  const updates=watchUpdates(registration,{...updateHost,status:status=>{onWaiting();updateHost.status?.(status);}},reloadBuild,onControllerChange);
+  return {registration,proof,destroy(){updates.destroy();}};
 }

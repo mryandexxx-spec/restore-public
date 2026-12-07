@@ -28,9 +28,9 @@ assert.equal(source.buildMode, 'demo');
 assert.match(source.sourceSha, /^[a-f0-9]{40}$/);
 assert.match(source.sourceTree, /^[a-f0-9]{40}$/);
 assert.equal(source.pwaBuildId, source.sourceSha, 'Main review artifact must remain the regular release');
-const candidateId = source.sourceSha + ':candidate-b';
+const candidateId = source.sourceSha + ':candidate-b', secondId=source.sourceSha+':candidate-a';
 const temporary = mkdtempSync(join(tmpdir(), 'restore-game-pwa-'));
-const candidate = join(temporary, 'candidate-b');
+const candidate = join(temporary, 'candidate-b'), nextCandidate=join(temporary,'candidate-a');
 const hash = value => createHash('sha256').update(value).digest('hex');
 const startedAt = Date.now();
 const deadline = startedAt + 240000;
@@ -43,7 +43,7 @@ const evidence = {
   checks: [], serverRequests: [], failedRequests: [], consoleErrors: [], pageErrors: [],
   limits: {
     budgetMs: 240000,
-    updates: 'The exact regular dist and one CI-only candidate-b build of the same source. Native browser waiting/activation; no second production release or future-schema compatibility claim.',
+    updates: 'The exact regular dist and CI-only candidate-b/candidate-a builds of the same source. Cooperative checkpoints and activation across two consecutive updates; no future-schema/physical iOS claim.',
     offline: 'A new opt-in art pilot document and reload with all world modules loaded in a prepared browser profile, plus an unprepared profile negative control. Not physical iPhone standalone or OS process termination.',
     rendering: 'Headless Chromium with software GL; no hardware frame-rate, heat or battery measurement.',
     commerce: 'Explicitly labelled demo grant only; no payment network or SDK.',
@@ -51,7 +51,8 @@ const evidence = {
   },
 };
 let browser, context, page, keeper, second, server, origin, release = 'a';
-let currentStage = 'build-candidate', lastSnapshot, failure;
+let currentStage = 'build-candidate', lastSnapshot, failure, browserOffline=false, failCandidate=false, injectedInstallFailures=0;
+const failedInstallStage='failed candidate installation preserves the usable old shell and save';
 let firstPrecacheHold, reportPrecacheHold;
 const precacheHeld = new Promise(resolveHeld => { reportPrecacheHold = resolveHeld; });
 
@@ -92,7 +93,7 @@ function attach(target) {
   target.on('pageerror', error => evidence.pageErrors.push(error.message));
   target.on('crash', () => evidence.pageErrors.push('Chromium game page crashed'));
   target.on('console', message => {
-    if (message.type() === 'error') evidence.consoleErrors.push({ text: message.text(), url: message.location().url, stage: currentStage, originUnavailable: server?.listening === false });
+    if (message.type() === 'error') evidence.consoleErrors.push({ text: message.text(), url: message.location().url, stage: currentStage, originUnavailable: server?.listening === false, browserOffline });
   });
 }
 async function snapshot(target = page) {
@@ -232,7 +233,7 @@ async function stage(name, action) {
 }
 
 try {
-  await stage('build one synthetic next release from the exact source', async () => {
+  await stage('build two consecutive synthetic releases from the exact source', async () => {
     let output;
     try {
       output = execFileSync('npm', ['run', 'build', '--', '--outDir', candidate, '--emptyOutDir'], {
@@ -252,6 +253,9 @@ try {
     assert.equal(metadata.pwaBuildId, candidateId);
     assert.equal(metadata.pwaTestRevision, 'candidate-b');
     assert.deepEqual(treeHashes(production), originalHashes, 'Candidate build overwrote normal dist');
+    try { execFileSync('npm',['run','build','--','--outDir',nextCandidate,'--emptyOutDir'],{cwd:root,encoding:'utf8',timeout:90000,maxBuffer:8*1024*1024,env:{...process.env,GAME_SW_TEST_REVISION:'candidate-a'}}); }
+    finally {restoreGenerated();}
+    const nextMetadata=JSON.parse(readFileSync(join(nextCandidate,'build-info.json'),'utf8'));assert.equal(nextMetadata.pwaBuildId,secondId);assert.equal(nextMetadata.sourceTree,source.sourceTree);
     evidence.releases = { a: { id: source.sourceSha, hashes: originalHashes }, b: { id: candidateId, metadata, hashes: treeHashes(candidate) } };
   });
 
@@ -269,9 +273,10 @@ try {
     }
     if (pathname === '/restore-public/uncached-probe.txt') { response.end('Outside the game offline allowlist.'); return; }
     if (!pathname.startsWith(basePath)) { response.writeHead(404); response.end('Not found'); return; }
-    const directory = release === 'a' ? production : candidate;
+    const directory = release === 'a' ? production : release==='b'?candidate:nextCandidate;
     const file = resolve(directory, pathname.slice(basePath.length) || 'index.html');
     if (!file.startsWith(directory + sep)) { response.writeHead(403); response.end('Forbidden'); return; }
+    if(failCandidate&&release==='b'&&pathname===basePath+'build-info.json'){injectedInstallFailures++;response.writeHead(503);response.end('injected candidate precache failure');return;}
     const serveFile = () => {
       try {
         response.setHeader('Content-Type', mime[extname(file)] || 'application/octet-stream');
@@ -305,7 +310,7 @@ try {
     viewport: { width: 956, height: 440 }, deviceScaleFactor: 1, isMobile: true, hasTouch: true,
     locale: 'ru-RU', colorScheme: 'dark', reducedMotion: 'reduce', serviceWorkers: 'allow',
   });
-  context.on('requestfailed', request => evidence.failedRequests.push({ url: request.url(), error: request.failure()?.errorText, stage: currentStage, originUnavailable: server?.listening === false }));
+  context.on('requestfailed', request => evidence.failedRequests.push({ url: request.url(), error: request.failure()?.errorText, stage: currentStage, originUnavailable: server?.listening === false, browserOffline }));
   page = await context.newPage(); attach(page);
   let profile;
 
@@ -383,7 +388,7 @@ try {
   });
 
   await stage(offlineStage, async () => {
-    await context.setOffline(true);
+    browserOffline=true;await context.setOffline(true);
     // Keep the real origin unavailable too, including browser-managed worker update checks.
     // No document, asset, or worker script can be served during either offline launch.
     const port = server.address().port;
@@ -419,7 +424,7 @@ try {
     assert.equal(evidence.serverRequests.length, requestsBefore, 'Prepared offline journey unexpectedly reached the server');
     await new Promise((resolveListen, rejectListen) => { server.once('error', rejectListen); server.listen(port, '127.0.0.1', resolveListen); });
     assert.equal(server.address().port, port, 'Online origin changed after the offline stage');
-    await context.setOffline(false);
+    await context.setOffline(false);browserOffline=false;
     await resume();
     evidence.offline = { freshDocument: true, reload: true, navigationFromServiceWorker: true, originUnavailable: true, uncachedNegative: true, unpreparedNegative: true, profile, art: { freshDocument: offlineFresh.renderer.art, reload: offlineReload.renderer.art } };
   });
@@ -458,125 +463,74 @@ try {
     evidence.scope = { registrations, caches, observerUncontrolled: true };
   });
 
-  await stage('a real next worker waits for both old clients and rejects forced activation', async () => {
-    release = 'b';
-    await keeper.evaluate(async scope => {
-      const registration = await navigator.serviceWorker.getRegistration(scope);
-      if (!registration) throw new Error('Game registration missing');
-      await registration.update();
-    }, basePath);
-    const waiting = await waitWorkers('candidate waits while old clients remain', value => value.activeId === source.sourceSha && value.waitingId === candidateId, keeper);
-    await keeper.evaluate(async scope => {
-      const registration = await navigator.serviceWorker.getRegistration(scope);
-      if (!registration?.waiting) throw new Error('Candidate worker is not waiting');
-      registration.waiting.postMessage({ type: 'SKIP_WAITING' });
-    }, basePath);
-    await delay(500);
-    const unchanged = await workers(keeper);
-    assert.equal(unchanged.activeId, source.sourceSha, 'Generic SKIP_WAITING forced activation');
-    assert.equal(unchanged.waitingId, candidateId);
-    assert.equal((await snapshot()).buildId, source.sourceSha, 'Waiting update reloaded the old game');
-    assert.equal((await snapshot(second)).buildId, source.sourceSha);
-    // A real subsequent write proves the old session remains usable while a new worker waits.
-    await settings(target => click('#fps60', target), value => value.progress.settings.fps === 60);
-    profile = durable(await ready());
-    const stored = await journal();
-    assert.deepEqual(durable(stored.save), profile);
-    assert.equal(stored.control.activeBuildId, source.sourceSha);
-    const stillWaiting = await workers(keeper);
-    assert.equal(stillWaiting.activeId, source.sourceSha);
-    assert.equal(stillWaiting.waitingId, candidateId);
-    evidence.waiting = { workers: waiting, forcedActivationRejected: true, oldBuildWriteSucceeded: true, revision: stored.save.revision };
+  await stage(failedInstallStage,async()=>{
+    release='b';failCandidate=true;
+    await keeper.evaluate(async scope=>{await(await navigator.serviceWorker.getRegistration(scope)).update();},basePath);
+    const end=Date.now()+15000;while(injectedInstallFailures===0&&Date.now()<end)await delay(60);assert.ok(injectedInstallFailures>0,'Failure injection was not exercised');
+    await page.waitForFunction(async()=>{const r=await navigator.serviceWorker.getRegistration();return !r.installing&&!r.waiting;},undefined,{timeout:15000});
+    assert.equal((await workers(keeper)).activeId,source.sourceSha);assert.equal((await snapshot()).buildId,source.sourceSha);assert.deepEqual(durable((await journal(keeper)).save),profile);
+    await settings(target=>click('#fps60',target),s=>s.progress.settings.fps===60,second);profile=durable(await ready(second));
+    assert.equal((await journal()).control.activeBuildId,source.sourceSha);evidence.failedInstall={injectedInstallFailures,oldShellUsable:true,nextOrdinaryWrite:true};failCandidate=false;
   });
 
-  await stage('native activation after old windows close preserves the save and permits the next action', async () => {
-    // Keep the exact waiting object, then observe its state without dispatching messages.
-    // Repeated identity requests can keep the outgoing worker busy and obstruct native activation.
-    const transition = await keeper.evaluateHandle(async scope => {
-      const registration = await navigator.serviceWorker.getRegistration(scope);
-      if (!registration?.active || !registration.waiting) throw new Error('Expected old active and new waiting workers');
-      return { registration, candidate: registration.waiting };
-    }, basePath);
-    try {
-      await page.close();
-      await second.close(); second = null;
-      page = null;
-      const remainingPages = context.pages();
-      assert.equal(remainingPages.length, 1, 'An unexpected page still retains a game client');
-      assert.equal(remainingPages[0], keeper);
-      assert.equal(await keeper.evaluate(() => Boolean(navigator.serviceWorker.controller)), false);
-      const observation = await transition.evaluate(({ registration, candidate }) => new Promise(resolveObservation => {
-        const started = Date.now();
-        const states = [];
-        let settled = false, timer;
-        const state = () => ({
-          activeState: registration.active?.state ?? null,
-          waitingState: registration.waiting?.state ?? null,
-          candidateState: candidate.state,
-          activeIsCandidate: registration.active === candidate,
-        });
-        const finish = outcome => {
-          if (settled) return;
-          settled = true;
-          clearTimeout(timer);
-          candidate.removeEventListener('statechange', check);
-          resolveObservation({ outcome, elapsedMs: Date.now() - started, states, final: state() });
-        };
-        const check = () => {
-          states.push(state());
-          if (candidate.state === 'redundant') finish('candidate-redundant');
-          else if (registration.active === candidate && registration.waiting === null && candidate.state === 'activated') finish('activated');
-        };
-        candidate.addEventListener('statechange', check);
-        timer = setTimeout(() => finish('timeout'), 25000);
-        // Activation may have completed while Playwright was closing the old pages.
-        check();
-      }));
-      evidence.nativeActivationObservation = { ...observation, remainingPages: remainingPages.map(value => value.url()), observerUncontrolled: true };
-      assert.equal(observation.outcome, 'activated', 'Passive native activation failed: ' + JSON.stringify(observation));
-    } finally { await transition.dispose(); }
-    // The browser has completed activation; one identity query can now prove the exact build.
-    const activated = await workers(keeper);
-    assert.equal(activated.activeId, candidateId);
-    assert.equal(activated.waitingId, null);
-    assert.equal(activated.activeState, 'activated');
-    assert.equal(activated.controllerId, null);
-    const before = await journal(keeper);
-    assert.equal(before.control.activeBuildId, source.sourceSha, 'Worker itself modified storage ownership');
-    assert.deepEqual(durable(before.save), profile);
-    page = await context.newPage(); attach(page);
-    await page.goto(pilotUrl, { waitUntil: 'domcontentloaded', timeout: 20000 });
-    const loaded = await ready();
-    assert.equal(loaded.buildId, candidateId);
-    assert.equal(loaded.buildInfo.sourceSha, source.sourceSha);
-    assert.deepEqual(durable(loaded), profile);
-    const newWorkers = await workers();
-    assert.equal(newWorkers.controllerId, candidateId);
-    assert.equal(newWorkers.activeId, candidateId);
-    const adopted = await journal();
-    assert.equal(adopted.control.activeBuildId, candidateId);
-    assert.deepEqual(durable(adopted.save), profile);
-    assert.ok(adopted.save.revision >= before.save.revision);
-    const supplies = loaded.progress.balances[offer.resourceId];
-    const granted = await settings(target => click('#mock-grant', target), value => value.progress.balances[offer.resourceId] === supplies + offer.amount);
-    const after = await journal();
-    assert.equal(after.save.balances[offer.resourceId], supplies + offer.amount);
-    assert.ok(after.save.revision > adopted.save.revision);
-    assert.deepEqual(after.save.restoredIds, profile.restoredIds);
-    assert.deepEqual(after.save.rewardedIds, profile.rewardedIds);
-    assert.equal(after.control.activeBuildId, candidateId);
-    evidence.activation = { workers: activated, controller: newWorkers, preservedProfile: profile, nextActionRevision: granted.progress.revision, nextActionBalance: after.save.balances[offer.resourceId] };
-    await page.screenshot({ path: join(evidenceRoot, 'pwa-after-update.jpg'), type:'jpeg', quality:82, fullPage: false });
+  await stage('busy game window vetoes activation and generic SKIP_WAITING stays blocked',async()=>{
+    // Real native input enters an actual arena in a second game window. No
+    // synthetic busy flag or fake worker identities take part in the vote.
+    await second.bringToFront();await resume(second);
+    // Approach the existing encounter using the visible native joystick.
+    const box=await second.locator('#joystick').boundingBox(),x=box.x+box.width/2,y=box.y+box.height/2;
+    await second.mouse.move(x,y);await second.mouse.down();
+    try{await second.mouse.move(x+box.width*.3,y+box.width*.15);await waitState('scout approach',s=>s.view.canScout,second);}
+    finally{await second.mouse.up();}
+    await click('#explore',second);await waitState('scout',s=>s.phase==='scout'&&!s.saving,second);await click('#enter',second);await waitState('real battle',s=>s.phase==='arena'&&!s.saving,second);
+    release='b';await second.evaluate(async()=>{await(await navigator.serviceWorker.getRegistration()).update();});
+    const waiting=await waitWorkers('candidate waits during real battle',v=>v.activeId===source.sourceSha&&v.waitingId===candidateId,keeper);
+    await keeper.evaluate(async scope=>{(await navigator.serviceWorker.getRegistration(scope)).waiting.postMessage({type:'SKIP_WAITING'});},basePath);
+    await delay(700);assert.equal((await workers(keeper)).activeId,source.sourceSha);
+    assert.equal((await snapshot(second)).phase,'arena');assert.equal((await snapshot(second)).buildId,source.sourceSha);
+    evidence.waiting={workers:waiting,busyRealArena:true,genericSkipWaitingRejected:true};
   });
 
-  const expectedOfflineWorkerFailure = value => value.stage === offlineStage && value.originUnavailable === true &&
-    [url + 'sw.js', url + 'build-info-sw.js'].includes(value.url) &&
+  await stage('all open game windows checkpoint and reload once to the installed candidate',async()=>{
+    const navigations=[[],[]],firstClient=page,secondClient=second;firstClient.on('framenavigated',frame=>{if(frame===firstClient.mainFrame())navigations[0].push(frame.url());});secondClient.on('framenavigated',frame=>{if(frame===secondClient.mainFrame())navigations[1].push(frame.url());});
+    await second.bringToFront();await click('#retreat',second);await waitState('committed retreat',s=>s.result?.committed&&!s.saving,second);
+    const afterRetreat=durable((await journal(keeper)).save);assert.deepEqual({...afterRetreat,checkpoint:profile.checkpoint},profile,'Retreat can only advance the saved checkpoint');profile=afterRetreat;
+    await click('#return',second);
+    // One ordinary client may have the old in-memory revision while another
+    // finishes the battle. Refresh that old projection through the existing
+    // read path; it must not overwrite the acknowledged new revision.
+    const loaded=await waitState('automatic next version',s=>s.ready&&!s.saving&&s.phase==='world'&&s.buildId===candidateId,second,30000,true);
+    await waitState('other open client also updates',s=>s.ready&&!s.saving&&s.buildId===candidateId,page,30000,true);
+    const adopted=await journal(keeper);assert.equal(adopted.control.activeBuildId,candidateId);
+    assert.deepEqual(durable(adopted.save),profile);assert.deepEqual(durable(loaded),profile);
+    assert.equal(navigations[0].length,1);assert.equal(navigations[1].length,1);
+    const supplies=loaded.progress.balances[offer.resourceId];
+    await settings(target=>click('#mock-grant',target),s=>s.progress.balances[offer.resourceId]===supplies+offer.amount,second);
+    profile=durable(await ready(second));assert.deepEqual(profile.rewardedIds,[]);assert.deepEqual(profile.restoredIds,[]);
+    evidence.activation={automatic:true,manuallyClosedClients:0,navigations,workers:await workers(second),nextAction:profile};
+  });
+
+  await stage('foreground check applies a second update with the same profile and no reinstall',async()=>{
+    // Keep a single game document for this distinct foreground path.
+    await page.close();page=second;second=null;await page.bringToFront();await resume();
+    release='c';await page.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));
+    const loaded=await waitState('second automatic update',s=>s.ready&&!s.saving&&s.buildId===secondId,page,30000,true);
+    assert.deepEqual(durable(loaded),profile);assert.equal((await journal()).control.activeBuildId,secondId);
+    await settings(target=>click('#fps60',target),s=>s.progress.settings.fps===60);
+    profile=durable(await ready());
+    browserOffline=true;await context.setOffline(true);await page.reload();const offline=await ready(page,true);assert.equal(offline.buildId,secondId);assert.deepEqual(durable(offline),profile);await context.setOffline(false);browserOffline=false;
+    evidence.secondUpdate={automatic:true,profile,workers:await workers(),offlineAfterSecondUpdate:true};
+    await page.screenshot({path:join(evidenceRoot,'pwa-after-update.jpg'),type:'jpeg',quality:70});
+  });
+
+  const expectedOfflineWorkerFailure = value => value.browserOffline === true &&
+    [url + 'sw.js', url + 'build-info-sw.js',url+'pwa-updates.js'].includes(value.url) &&
     /net::ERR_(?:CONNECTION_REFUSED|INTERNET_DISCONNECTED)\b/.test(value.error ?? value.text ?? '');
   evidence.offlineWorkerFailures = {
     requests: evidence.failedRequests.filter(expectedOfflineWorkerFailure),
     console: evidence.consoleErrors.filter(expectedOfflineWorkerFailure),
   };
-  const expectedFailure = value => value.url?.endsWith('/restore-public/uncached-probe.txt') || expectedOfflineWorkerFailure(value);
+  const expectedFailure = value => value.url?.endsWith('/restore-public/uncached-probe.txt') || expectedOfflineWorkerFailure(value) || (value.stage===failedInstallStage&&injectedInstallFailures>0&&((value.url||'').includes(basePath+'build-info.json')||/bad-precaching-response/.test(value.text||'')));
   const unexpectedRequests = evidence.failedRequests.filter(value => !expectedFailure(value));
   const unexpectedConsole = evidence.consoleErrors.filter(value => !expectedFailure(value));
   assert.deepEqual(evidence.pageErrors, [], 'Browser runtime errors');

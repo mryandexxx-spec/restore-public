@@ -37,10 +37,11 @@ let lastCommit: { id: string; outcome: string; duplicate: boolean } | null = nul
 let lastUI = 0, rosterSignature = '', upgradeSignature = '', squadSignature = '';
 let noticeTimer: ReturnType<typeof setTimeout> | null = null;
 let committedCue: string | null = null;
-let resultRevealAt = 0;
+let resultRevealAt = 0, updateHold = false;
+let commitTask:Promise<void> = Promise.resolve();
 
 function backgroundCheckpoint(): boolean { return saving && pending?.operation.action.type === 'checkpoint' && state?.phase === 'world'; }
-function paused(): boolean { return userPaused || !!modal || document.hidden || !ready || !!error || (saving && !backgroundCheckpoint()) || disposed; }
+function paused(): boolean { return updateHold || userPaused || !!modal || document.hidden || !ready || !!error || (saving && !backgroundCheckpoint()) || disposed; }
 function inputEnabled(): boolean { return !paused() && !!state && (state.phase === 'world' || state.phase === 'arena'); }
 const controls = new Controls(element('joystick'), element('thumb'), inputEnabled, (skill, direction) => {
   if (!state) return; if (skill && direction) command(state, { type: 'aim', skill, direction }); else command(state, { type: 'cancel-aim' });
@@ -87,9 +88,9 @@ function fail(cause: unknown): void {
   show('retry', !!pending && detail.code === 'storage'); show('reconcile', !!store && (detail.code === 'conflict' || detail.code === 'session'));
   show('error-panel', true); updateUI();
 }
-function canAct(): boolean { return ready && !saving && !pending && !error && !disposed; }
-function canQueueHero(): boolean { return ready && !error && !disposed && backgroundCheckpoint(); }
-function canQueueScout(): boolean { return ready && !error && !disposed && saving && pending?.operation.action.type === 'checkpoint' && !!state && (state.phase === 'world' || state.phase === 'scout'); }
+function canAct(): boolean { return ready && !updateHold && !saving && !pending && !error && !disposed; }
+function canQueueHero(): boolean { return ready && !updateHold && !error && !disposed && backgroundCheckpoint(); }
+function canQueueScout(): boolean { return ready && !updateHold && !error && !disposed && saving && pending?.operation.action.type === 'checkpoint' && !!state && (state.phase === 'world' || state.phase === 'scout'); }
 function applyCommitted(result: CommitResult): void {
   if (state && (state.phase === 'world' || state.phase === 'scout') && result.save.session) throw new ProgressionError('conflict', 'Another window started a battle before this acknowledgement');
   save = result.save; lastCommit = { id: result.receipt.id, outcome: result.receipt.outcome, duplicate: result.duplicate };
@@ -140,7 +141,7 @@ async function executePending(): Promise<void> {
 function perform(action: SaveAction, after: (result: CommitResult) => void = applyCommitted, purchase = false): void {
   if (!canAct() || !save) return;
   pending = { operation: { id: id(), expectedRevision: save.revision, action: structuredClone(action) }, after, purchase };
-  void executePending();
+  commitTask = executePending();
 }
 function checkpointChanged(): boolean { return !!state && !!save && canonical(getCheckpoint(state)) !== canonical(save.checkpoint); }
 function saveWorld(): void {
@@ -194,7 +195,15 @@ function swap(heroId: string): void {
 async function adoptIfNeeded(): Promise<void> {
   if (!store || !platform) return;
   const control = await store.readControl();
-  if (control.activeBuildId !== __PWA_BUILD_ID__) await store.adoptActivatedBuild(control.activeBuildId, await proveActiveBuild(platform.registration));
+  if (control.activeBuildId !== __PWA_BUILD_ID__) {
+    try { await store.adoptActivatedBuild(control.activeBuildId, await proveActiveBuild(platform.registration)); }
+    catch(cause) {
+      // Concurrent windows can adopt the same activated build. Keep strict CAS;
+      // accept only an already identical owner and another fresh worker proof.
+      if(!(cause instanceof ProgressionError)||cause.code!=='stale-build'||(await store.readControl()).activeBuildId!==__PWA_BUILD_ID__)throw cause;
+      await proveActiveBuild(platform.registration);
+    }
+  }
 }
 async function loadCurrent(): Promise<void> {
   if (!store) return;
@@ -441,8 +450,21 @@ async function boot(): Promise<void> {
       'taking-control': 'Открываем подготовленную игру…',
     };
     text('loading-message', messages[phase]);
+  }, {
+    canPrepare(){return ready&&!updateHold&&!disposed&&!error&&!saving&&!pending&&!queuedHeroId&&!queuedScoutAction&&!!state&&['world','scout'].includes(state.phase);},
+    async prepare() {
+      if(!ready||updateHold||disposed||error||saving||pending||queuedHeroId||queuedScoutAction||!state||!['world','scout'].includes(state.phase))return false;
+      // Start the ordinary durable checkpoint before holding any further input.
+      // An existing commit, battle or failed write vetoes this attempt.
+      saveWorld();updateHold=true;resetInputs();sound.pause();updateUI();
+      await commitTask;
+      return !disposed&&!error&&!saving&&!pending&&!!state&&['world','scout'].includes(state.phase);
+    },
+    release(){if(!updateHold)return;updateHold=false;resetInputs();syncAudio();updateUI();},
+    status(status){
+      text('update-note',status==='saving'?'Сохраняем прогресс перед обновлением…':status==='updating'?'Открываем новую версию…':status==='blocked'?'Обновление ждёт завершения действий в других окнах игры.':'Новая версия готова. Обновим игру после боя и сохранения.');show('update-note',true);
+    }
   });
-  text('loading-message', 'Открываем подтверждённый прогресс…');
   store = await openPersistence({ buildId: __PWA_BUILD_ID__, workerProof: platform.proof, dbName: factoryMode ? 'restore-factory-07-v1' : undefined, content: gameContent, allowMockCommerce: true,
     onBlocked: () => fail(new ProgressionError('closed', 'Закройте другое окно RESTORE, чтобы открыть сохранение.')),
     onVersionChange: () => fail(new ProgressionError('closed', 'Другая версия изменила хранилище.')) });

@@ -117,7 +117,7 @@ export class GameStore {
     try { const control = await this.db.get('control', 'current'); validateControl(control); return control; }
     catch (error) { throw wrapped(error); }
   }
-  /** Natural waiting service workers only: no skipWaiting, force activation or client claim.
+  /** Natural or cooperatively activated workers; never an unverified waiting candidate.
    * Caller first reads control, THEN obtains fresh matching worker identities, THEN calls this CAS.
    * A delayed proof cannot overwrite ownership changed after that read. Save and journal stay intact. */
   async adoptActivatedBuild(expectedActiveBuildId: string, proof: WorkerBuildProof): Promise<BuildControl> {
