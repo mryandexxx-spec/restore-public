@@ -526,7 +526,7 @@ try {
     release='c';await page.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));
     const loaded=await updated(secondId,page);
     assert.deepEqual(durable(loaded),profile);assert.equal((await journal()).control.activeBuildId,secondId);
-    await settings(target=>click('#fps60',target),s=>s.progress.settings.fps===60);
+    await settings(target=>click('#fps30',target),s=>s.progress.settings.fps===30);
     profile=durable(await ready());
     browserOffline=true;await context.setOffline(true);await page.reload();const offline=await ready(page,true);assert.equal(offline.buildId,secondId);assert.deepEqual(durable(offline),profile);await context.setOffline(false);browserOffline=false;
     evidence.secondUpdate={automatic:true,profile,workers:await workers(),offlineAfterSecondUpdate:true};
