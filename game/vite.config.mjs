@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict';
-import { readFileSync, existsSync } from 'node:fs';
+import { readFileSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { defineConfig } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
 import { GAME_SCOPE, pwaOptions } from './pwa.config.mjs';
 import { assertDemoBuild } from './scripts/build-contract.mjs';
+import { resourceInventory } from './scripts/resource-budget.mjs';
 
 assertDemoBuild(process.env.GAME_BUILD_MODE);
 const metadataPath = new URL('./public/build-info.json', import.meta.url);
@@ -18,6 +20,7 @@ if (testRevision) {
   assert.match(metadata.sourceSha, /^[a-f0-9]{40}$/);
 }
 const buildId = metadata.sourceSha + (testRevision ? ':' + testRevision : '');
+let resourceOutputDir;
 export default defineConfig({
   base: GAME_SCOPE,
   define: {
@@ -40,6 +43,22 @@ export default defineConfig({
       },
     },
     VitePWA(pwaOptions),
+    {
+      name: 'game-resource-budget',
+      apply: 'build',
+      configResolved(config) { resourceOutputDir = resolve(config.root, config.build.outDir); },
+      closeBundle: {
+        order: 'post', sequential: true,
+        handler() {
+          resourceInventory(resourceOutputDir, report => {
+            mkdirSync('evidence', { recursive: true });
+            const suffix = testRevision ? '-' + testRevision : '';
+            writeFileSync('evidence/resource-budget' + suffix + '.json', JSON.stringify(report, null, 2) + '\n');
+            console.log(JSON.stringify(report));
+          });
+        },
+      },
+    },
   ],
   build: { target: 'es2022', sourcemap: false, assetsInlineLimit: 0, reportCompressedSize: true },
   server: { host: '127.0.0.1', port: 4173, strictPort: true },

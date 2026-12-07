@@ -31,12 +31,29 @@ export class FactoryResidency {
     if (!missing.length) return;
     await new Promise<void>((resolve, reject) => {
       let settled = false;
+      let files: Phaser.Loader.File[] = [];
       const finish = (error?: Error) => {
         if (settled) return; settled = true;
         clearTimeout(timer);
         scene.load.off('complete', complete); scene.load.off('loaderror', failed);
         scene.events.off('shutdown', shutdown); this.cancel = null;
         if (error) {
+          // Loader.reset() clears sets but does not abort these File objects.
+          // Stop both XHR and image decoding before clearing the queue, or a
+          // late completion can insert an unregistered, untracked texture.
+          for (const file of files) {
+            const xhr = file.xhrLoader;
+            if (xhr) {
+              xhr.onload = xhr.onerror = xhr.onprogress = xhr.ontimeout = xhr.onabort = null;
+              xhr.abort();
+            }
+            const image = file.data;
+            if (image instanceof HTMLImageElement) {
+              image.onload = image.onerror = null;
+              if (image.src.startsWith('blob:')) URL.revokeObjectURL(image.src);
+              image.removeAttribute('src');
+            }
+          }
           scene.load.reset();
           // Partial successes cannot leak after a refused selection.
           for (const key of missing) if (scene.textures.exists(key)) scene.textures.remove(key);
@@ -59,6 +76,7 @@ export class FactoryResidency {
       this.cancel = shutdown;
       scene.load.once('complete', complete); scene.load.once('loaderror', failed); scene.events.once('shutdown', shutdown);
       for (const key of missing) scene.load.image(key, this.base + catalogue.get(key)!.file);
+      files = [...scene.load.list].filter(file => missing.includes(file.key));
       scene.load.start();
     });
   }

@@ -31,7 +31,7 @@ fail, and then its attempted selection is refused. No substitute art is saved.
 Equipment, costume and squad operations first validate the existing domain action
 and prepare required images, then execute the existing revision-guarded durable
 transaction. A missing offline pack produces a recoverable notice and preserves
-the previous selection/revision. Cached choices and a prepared squad reopen
+the previous selection/revision. Failed or timed-out preparation explicitly cancels XHR and image decoding before clearing the loader; a late response cannot insert an untracked texture. A real missing-layer/delayed-layer test checks rollback, stable texture count and complete retry. Cached choices and a prepared squad reopen
 offline. Browser eviction still requires reconnection; browser storage is not a
 guaranteed permanent download library. Native worker waiting/activation remains.
 
@@ -44,7 +44,7 @@ guaranteed permanent download library. Native worker waiting/activation remains.
 | Review working target | 20,000,000 bytes |
 | Review hard transfer cap | 25,000,000 bytes |
 
-Build-time `resource-budget.mjs` records the size inventory before checking the
+The post-PWA Vite build hook follows the resolved output directory, including alternate candidate builds, and keeps normal/candidate budget receipts separate. `resource-budget.mjs` records the size inventory before checking the
 budgets, verifies image fingerprints and excludes optional catalogue files from
 install precache. Total optional catalogue bytes are reported, not capped by the
 size of a small current roster. Adding unused catalogue entries cannot increase
