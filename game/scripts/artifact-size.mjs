@@ -19,7 +19,8 @@ assert.ok(files > 0 && files <= 500, 'unexpected artifact file count: ' + files)
 // Package the complete source-bound runtime and evidence without loss before
 // applying the transfer cap. Repeated diagnostic JSON compresses substantially.
 // Original captures, reports and dist files are all retained in the archive.
-execFileSync('tar', ['-I', 'xz -T2 -6', '-cf', 'review.tar.xz', ...['dist', 'evidence'].filter(existsSync)]);
+// The 64 MiB dictionary also matches repeated bundles across the full payload.
+execFileSync('tar', ['-I', 'xz -T2 -9e', '-cf', 'review.tar.xz', ...['dist', 'evidence'].filter(existsSync)]);
 const packed = lstatSync('review.tar.xz').size;
 assert.ok(packed + 4096 <= 25000000, 'packed artifact payload exceeds 25 MB: ' + packed);
 writeFileSync('evidence/artifact-size.json', JSON.stringify({

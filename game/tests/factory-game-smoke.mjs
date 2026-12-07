@@ -64,7 +64,9 @@ try {
     await click('explore'); await until('scout', s => s.phase === 'scout');
     await click('enter'); const entry = await until('arena', s => s.phase === 'arena' && !s.saving);
     await approach();
-    const video = second && hero === 'yaga' ? await beginMotionVideo(page,{name:'projectile-'+mode,size:{width:956,height:956}}) : null;
+    const record = mode === 'after' && second && hero === 'yaga';
+    if(record)await until('authored release before motion capture',s=>s.pendingAttacks.some(hit=>hit.heroId===hero&&hit.remaining>.08&&hit.remaining<.25));
+    const video = record ? await beginMotionVideo(page,{name:'projectile-'+mode,size:{width:430,height:932}}) : null;
     const flight = await until('visible flight', s => s.projectiles.some(p => p.heroId === hero && p.spec.visual === visual) && view(s)?.clip === (hero === 'ivan' ? 'bow' : 'cast'));
     const presentation=flight.renderer.art.projectiles;
     assert.equal(presentation.mode,mode);
@@ -73,7 +75,7 @@ try {
       for(const point of presentation.shots)assert.ok([point.x,point.y,point.dx,point.dy].every(Number.isFinite));
     }
     const hit = await until('enemy damage', s => s.enemies[0]?.hp < entry.enemies[0].hp);
-    if(video){await page.waitForTimeout(1000);cases.push({video:await finishMotionVideo(video)});}
+    if(video){await page.waitForTimeout(250);cases.push({video:await finishMotionVideo(video)});}
     cases.push({ mode,presentation, hero, outfit, item, visual, pose: view(flight), damage: entry.enemies[0].hp - hit.enemies[0].hp });
     if (second) await page.screenshot({path:'evidence/factory-' + mode + '-' + hero + '.jpg', type:'jpeg', quality:66});
     await click('retreat'); await until('result', s => s.result?.committed && !s.saving);
