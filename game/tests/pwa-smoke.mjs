@@ -40,7 +40,7 @@ assert.ok(offer, 'UI demo offer must be defined');
 mkdirSync(evidenceRoot, { recursive: true });
 const evidence = {
   schema: 1, kind: 'real-Chromium-game-service-worker-smoke', source,
-  checks: [], serverRequests: [], failedRequests: [], consoleErrors: [], pageErrors: [],
+  checks: [], updateMessages: [], updateNavigations: [], serverRequests: [], failedRequests: [], consoleErrors: [], pageErrors: [],
   limits: {
     budgetMs: 240000,
     updates: 'The exact regular dist and CI-only candidate-b/candidate-a builds of the same source. Cooperative checkpoints and activation across two consecutive updates; no future-schema/physical iOS claim.',
@@ -90,6 +90,7 @@ async function bounded(promise, ms, description) {
 }
 function attach(target) {
   target.setDefaultTimeout(5000);
+  target.on('framenavigated',frame=>{if(frame===target.mainFrame()&&evidence.updateNavigations.length<200)evidence.updateNavigations.push({url:frame.url(),stage:currentStage,atMs:Date.now()-startedAt});});
   target.on('pageerror', error => evidence.pageErrors.push(error.message));
   target.on('crash', () => evidence.pageErrors.push('Chromium game page crashed'));
   target.on('console', message => {
@@ -120,6 +121,13 @@ async function waitState(description, predicate, target = page, timeout = 15000,
     ready: lastSnapshot?.ready, phase: lastSnapshot?.phase, saving: lastSnapshot?.saving,
     error: lastSnapshot?.error, buildId: lastSnapshot?.buildId, progress: lastSnapshot?.progress,
   }));
+}
+async function updated(buildId,target,timeout=30000){
+  // Playwright's navigation-aware polling waits for the expected document in
+  // the existing update budget. A generic 5s evaluate may be parked while its
+  // execution context is being replaced; it is not a transition observation.
+  await target.waitForFunction(id=>{const s=window.restoreGame?.snapshot();return s?.error||(s?.ready&&!s.saving&&s.buildId===id);},buildId,{timeout});
+  const s=await snapshot(target);assert.equal(s.buildId,buildId);assert.ok(s.ready&&!s.saving);return s;
 }
 async function ready(target = page, allowNavigation = false) {
   const value = await waitState('ready committed world', state => state.ready && !state.saving && state.phase === 'world', target, 25000, allowNavigation);
@@ -310,6 +318,8 @@ try {
     viewport: { width: 956, height: 440 }, deviceScaleFactor: 1, isMobile: true, hasTouch: true,
     locale: 'ru-RU', colorScheme: 'dark', reducedMotion: 'reduce', serviceWorkers: 'allow',
   });
+  await context.exposeBinding('__observePwaUpdate',({page:owner},data)=>{if(evidence.updateMessages.length<200)evidence.updateMessages.push({url:owner.url(),stage:currentStage,atMs:Date.now()-startedAt,...data});});
+  await context.addInitScript(()=>{navigator.serviceWorker?.addEventListener('message',event=>{const d=event.data;if(typeof d?.type==='string'&&d.type.startsWith('RESTORE_UPDATE')||d?.type==='RESTORE_PREPARE_UPDATE')void window.__observePwaUpdate({type:d.type,token:d.token,buildId:d.buildId}).catch(()=>{});});});
   context.on('requestfailed', request => evidence.failedRequests.push({ url: request.url(), error: request.failure()?.errorText, stage: currentStage, originUnavailable: server?.listening === false, browserOffline }));
   page = await context.newPage(); attach(page);
   let profile;
@@ -499,8 +509,8 @@ try {
     // One ordinary client may have the old in-memory revision while another
     // finishes the battle. Refresh that old projection through the existing
     // read path; it must not overwrite the acknowledged new revision.
-    const loaded=await waitState('automatic next version',s=>s.ready&&!s.saving&&s.phase==='world'&&s.buildId===candidateId,second,30000,true);
-    await waitState('other open client also updates',s=>s.ready&&!s.saving&&s.buildId===candidateId,page,30000,true);
+    const loaded=await updated(candidateId,second);
+    await updated(candidateId,page);
     const adopted=await journal(keeper);assert.equal(adopted.control.activeBuildId,candidateId);
     assert.deepEqual(durable(adopted.save),profile);assert.deepEqual(durable(loaded),profile);
     assert.equal(navigations[0].length,1);assert.equal(navigations[1].length,1);
@@ -514,7 +524,7 @@ try {
     // Keep a single game document for this distinct foreground path.
     await page.close();page=second;second=null;await page.bringToFront();await resume();
     release='c';await page.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));
-    const loaded=await waitState('second automatic update',s=>s.ready&&!s.saving&&s.buildId===secondId,page,30000,true);
+    const loaded=await updated(secondId,page);
     assert.deepEqual(durable(loaded),profile);assert.equal((await journal()).control.activeBuildId,secondId);
     await settings(target=>click('#fps60',target),s=>s.progress.settings.fps===60);
     profile=durable(await ready());
@@ -542,6 +552,7 @@ try {
   failure = error;
   evidence.outcome = 'failed';
   evidence.failure = { stage: currentStage, message: error.message, stack: error.stack, lastSnapshot };
+  if(keeper&&!keeper.isClosed()){evidence.failure.independentWorkers=await workers(keeper).catch(e=>({error:e.message}));evidence.failure.independentJournal=await journal(keeper).catch(e=>({error:e.message}));}
   console.error(error.stack || error.message);
   process.exitCode = 1;
 } finally {
