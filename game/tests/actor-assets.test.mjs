@@ -1,3 +1,4 @@
+import { imageInfo as pngInfo } from './image-info.mjs';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
@@ -13,28 +14,7 @@ const provenance = JSON.parse(readFileSync(join(publicRoot, 'actors/provenance.j
 const positiveInt = value => Number.isInteger(value) && value > 0;
 const nonnegativeInt = value => Number.isInteger(value) && value >= 0;
 
-function pngInfo(bytes, id) {
-  assert.ok(bytes.length >= 45, 'Truncated PNG: ' + id);
-  assert.deepEqual(bytes.subarray(0, 8), Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]));
-  let offset = 8, header, imageData = false, transparency = false, ended = false;
-  while (offset < bytes.length) {
-    assert.ok(offset + 12 <= bytes.length, 'Truncated PNG chunk: ' + id);
-    const length = bytes.readUInt32BE(offset), type = bytes.toString('ascii', offset + 4, offset + 8), next = offset + length + 12;
-    assert.ok(next <= bytes.length, 'PNG chunk extends beyond file: ' + id);
-    if (!header) assert.equal(type, 'IHDR');
-    if (type === 'IHDR') {
-      assert.equal(header, undefined); assert.equal(length, 13);
-      header = { width: bytes.readUInt32BE(offset + 8), height: bytes.readUInt32BE(offset + 12), colorType: bytes[offset + 17] };
-      assert.ok(positiveInt(header.width) && positiveInt(header.height));
-    }
-    if (type === 'IDAT') imageData = true;
-    if (type === 'tRNS') transparency = length > 0;
-    if (type === 'IEND') { assert.equal(length, 0); assert.equal(next, bytes.length); ended = true; break; }
-    offset = next;
-  }
-  assert.ok(header && imageData && ended, 'Incomplete PNG structure: ' + id);
-  return { ...header, alpha: header.colorType === 4 || header.colorType === 6 || transparency };
-}
+
 function rectInside(rect, bounds, label) {
   assert.ok(rect && nonnegativeInt(rect.x) && nonnegativeInt(rect.y) && positiveInt(rect.width) && positiveInt(rect.height), 'Invalid rectangle: ' + label);
   assert.ok(rect.x >= (bounds.x || 0) && rect.y >= (bounds.y || 0) && rect.x + rect.width <= (bounds.x || 0) + bounds.width && rect.y + rect.height <= (bounds.y || 0) + bounds.height, 'Rectangle exceeds source: ' + label);
@@ -54,7 +34,7 @@ test('painted actor assets match byte provenance, atlas bounds and the offline s
   assert.deepEqual(ACTOR_TEXTURE_ASSETS.map(asset => asset.key).sort(), [...referencedTextures].sort(), 'GPU loads must cover exactly the actor sprites, not the DOM portrait');
   const textures = new Map(), ids = new Set(), files = new Set();
   for (const asset of ACTOR_ART_ASSETS) {
-    assert.match(asset.id, /^[a-z][a-z0-9-]*$/); assert.match(asset.file, /^actors\/[a-z][a-z0-9-]*\.png$/);
+    assert.match(asset.id, /^[a-z][a-z0-9-]*$/); assert.match(asset.file, /^actors\/[a-z][a-z0-9-]*\.webp$/);
     assert.ok(typeof asset.key === 'string' && asset.key.length > 0);
     assert.ok(asset.usage === 'sprite' || asset.usage === 'portrait');
     assert.equal(ids.has(asset.id), false); assert.equal(files.has(asset.file), false); assert.equal(textures.has(asset.key), false);
@@ -70,7 +50,7 @@ test('painted actor assets match byte provenance, atlas bounds and the offline s
     assert.equal(record.source?.type, 'generated'); assert.equal(record.source?.tool, 'native-imagegen');
   }
   assert.deepEqual(provenance.assets.map(record => record.id).sort(), [...ids].sort());
-  assert.deepEqual(readdirSync(join(publicRoot, 'actors')).filter(file => file.endsWith('.png')).map(file => 'actors/' + file).sort(), [...files].sort(), 'Unused PNG would enter the actor precache');
+  assert.deepEqual(readdirSync(join(publicRoot, 'actors')).filter(file => file.endsWith('.webp') && !file.startsWith('direct-') && !file.startsWith('factory-')).map(file => 'actors/' + file).sort(), [...files].sort(), 'Unused PNG would enter the actor precache');
   let trimmedFrames = 0;
   for (const [id, body] of Object.entries(BODY_ART)) {
     assert.equal(body.id, id); assert.ok(Number.isFinite(body.scale) && body.scale > 0);

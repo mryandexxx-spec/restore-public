@@ -1,3 +1,4 @@
+import { imageInfo as pngInfo } from './image-info.mjs';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
@@ -13,39 +14,15 @@ const publicRoot = join(root, 'public');
 const provenance = JSON.parse(readFileSync(join(publicRoot, 'world/provenance.json'), 'utf8'));
 
 /** Inspect encoded PNG structure only; this does not alter image pixels. */
-function pngInfo(bytes, id) {
-  assert.ok(bytes.length >= 45, 'Truncated PNG: ' + id);
-  assert.deepEqual(bytes.subarray(0, 8), Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), 'Invalid PNG signature: ' + id);
-  let offset = 8, header, imageData = false, transparency = false, ended = false;
-  while (offset < bytes.length) {
-    assert.ok(offset + 12 <= bytes.length, 'Truncated PNG chunk: ' + id);
-    const length = bytes.readUInt32BE(offset), type = bytes.toString('ascii', offset + 4, offset + 8);
-    const next = offset + length + 12;
-    assert.ok(next <= bytes.length, 'PNG chunk extends beyond file: ' + id);
-    if (!header) assert.equal(type, 'IHDR', 'PNG header must be first: ' + id);
-    if (type === 'IHDR') {
-      assert.equal(header, undefined, 'Duplicate PNG header: ' + id); assert.equal(length, 13);
-      header = { width: bytes.readUInt32BE(offset + 8), height: bytes.readUInt32BE(offset + 12), colorType: bytes[offset + 17] };
-      assert.ok(header.width > 0 && header.height > 0, 'Empty PNG dimensions: ' + id);
-    }
-    if (type === 'IDAT') imageData = true;
-    if (type === 'tRNS') transparency = length > 0;
-    if (type === 'IEND') { assert.equal(length, 0); assert.equal(next, bytes.length, 'Unexpected bytes after PNG: ' + id); ended = true; break; }
-    offset = next;
-  }
-  assert.ok(header && imageData && ended, 'Incomplete PNG structure: ' + id);
-  assert.ok(header.colorType === 4 || header.colorType === 6 || transparency, 'World module needs encoded transparency: ' + id);
-  return header;
-}
 
-test('shipped world modules match actual PNG bytes, pivots, provenance and offline coverage', () => {
+test('shipped world modules match lossless WebP bytes, pivots, provenance and offline coverage', () => {
   assert.ok(Array.isArray(WORLD_ASSETS) && WORLD_ASSETS.length > 0);
   assert.equal(provenance.schema, 1); assert.ok(Array.isArray(provenance.assets));
   const ids = new Set(), files = new Set(), textureKeys = new Set();
   for (const asset of WORLD_ASSETS) {
     assert.match(asset.id, /^[a-z][a-z0-9-]*$/);
     assert.ok(typeof asset.key === 'string' && asset.key.length > 0);
-    assert.match(asset.file, /^world\/[a-z][a-z0-9-]*\.png$/);
+    assert.match(asset.file, /^world\/[a-z][a-z0-9-]*\.webp$/);
     assert.equal(ids.has(asset.id), false, 'Duplicate asset ID: ' + asset.id); ids.add(asset.id);
     assert.equal(files.has(asset.file), false, 'Duplicate module file: ' + asset.file); files.add(asset.file);
     assert.equal(textureKeys.has(asset.key), false, 'Duplicate Phaser texture key: ' + asset.key); textureKeys.add(asset.key);
@@ -65,7 +42,7 @@ test('shipped world modules match actual PNG bytes, pivots, provenance and offli
     assert.equal(record.source?.type, 'generated'); assert.equal(record.source?.tool, 'native-imagegen');
   }
   assert.deepEqual(provenance.assets.map(record => record.id).sort(), [...ids].sort(), 'Provenance must cover exactly the shipped world modules');
-  const pngFiles = readdirSync(join(publicRoot, 'world')).filter(file => file.endsWith('.png')).map(file => 'world/' + file).sort();
+  const pngFiles = readdirSync(join(publicRoot, 'world')).filter(file => file.endsWith('.webp')).map(file => 'world/' + file).sort();
   assert.deepEqual(pngFiles, [...files].sort(), 'Unused or untracked world PNG would enter the release/precache');
 });
 

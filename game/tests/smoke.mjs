@@ -568,7 +568,7 @@ async function run() {
     await portrait.evaluate(image => image.decode());
     const portraitInfo = await portrait.evaluate(image => ({ source: image.currentSrc, width: image.naturalWidth, height: image.naturalHeight, complete: image.complete }));
     assert.ok(portraitInfo.complete && portraitInfo.width > 0 && portraitInfo.height > 0, 'Actual roster portrait failed to decode');
-    assert.equal(new URL(portraitInfo.source).pathname, baseURL.pathname + 'actors/guardian-portrait.png');
+    assert.equal(new URL(portraitInfo.source).pathname, baseURL.pathname + 'actors/guardian-portrait.webp');
     await visibleBounds(['#roster .roster-portrait']);
     evidence.observations.portrait = portraitInfo;
     await screenshot('collection-portrait');

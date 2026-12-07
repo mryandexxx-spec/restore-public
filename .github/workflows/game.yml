@@ -89,6 +89,7 @@ jobs:
           npm run smoke
           node tests/direct-combat-smoke.mjs
           node tests/factory-game-smoke.mjs
+          node tests/resource-smoke.mjs
       - name: Exercise real offline launch and native waiting update
         id: platform
         run: npm run smoke:pwa
@@ -122,6 +123,15 @@ jobs:
           path: |
             game/review.tar.xz
             game/evidence/artifact-size.json
+          retention-days: 7
+          if-no-files-found: error
+          compression-level: 0
+      - name: Preserve incomplete diagnostics after review overflow
+        if: always() && steps.artifact_limit.outcome == 'failure' && hashFiles('game/diagnostics.tar.xz') != ''
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: game-overflow-diagnostics-${{ github.run_id }}-${{ github.run_attempt }}
+          path: game/diagnostics.tar.xz
           retention-days: 7
           if-no-files-found: error
           compression-level: 0

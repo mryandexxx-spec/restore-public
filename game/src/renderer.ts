@@ -13,7 +13,9 @@ import { applyAccent } from './actor-accent.js';
 import { drawFeedback, drawWarnings } from './combat-feedback.js';
 import { drawCombatArt } from './combat-art.js';
 import { ACTOR_TEXTURE_ASSETS, preloadActorArt, registerActorFrames, actorArtReady } from './actor-assets.js';
-import { FactoryActor, preloadFactory, registerFactory, type FactoryDiagnostics } from './factory-actor.js';
+import { FactoryActor, type FactoryDiagnostics } from './factory-actor.js';
+import { FactoryResidency } from './factory-residency.js';
+import type { ProgressView } from './content.js';
 import { DirectActor, type DirectActorDiagnostics } from './direct-actor.js';
 import { directAssets, heldBowFrames, preloadDirectArt, registerDirectFrames } from './direct-art.js';
 import { ProjectileFeel, preloadProjectileFeel } from './projectile-feel.js';
@@ -25,10 +27,12 @@ export interface RendererOptions {
   onContextLost(): void; onContextRestored(): void; onTarget(id?: string): void; fps: 30 | 60; directClips?: boolean; factoryMode?: boolean;
 }
 export interface RendererHandle {
+  prepareAssets(progress: ProgressView): Promise<void>; releasePreparedAssets(): void;
   moveActors: MovementPort; setFps(fps: 30 | 60): void; pause(): void; resume(): void; destroy(): void;
   diagnostics(): { ready: boolean; contextLost: boolean; fpsLimit: number; activeScene: string; canvasCount: number; actorViews: number; dynamicBodies: number; staticBodies: number; physicsSteps: number; renderFrames: number; textureCount: number; cameraZoom: number; displayObjects: number; art: ArtDiagnostics };
 }
 export interface ArtDiagnostics {
+  residency: ReturnType<FactoryResidency['diagnostics']> | null;
   mode: 'pilot' | 'baseline'; ready: boolean; loaded: string[]; missing: string[];
   bridge: 'ruined' | 'restored' | null; workshop: 'ruined' | 'restored' | null;
   camera: { scrollX: number; scrollY: number; zoom: number };
@@ -58,11 +62,14 @@ export function createRenderer(host: HTMLElement, options: RendererOptions): Ren
   const artPilot = options.factoryMode === true || new URLSearchParams(window.location.search).get('art') === 'pilot' || options.directClips === true;
   // Bounded observations of genuine rendered poses; never commands or state seeding.
   const directMode = new URLSearchParams(window.location.search).get('combat') === 'direct' || options.directClips === true;
+  const requiredActorTextures = options.factoryMode ? ACTOR_TEXTURE_ASSETS.filter(asset => asset.id === 'shadow-guardian' || asset.id === 'equipment') : ACTOR_TEXTURE_ASSETS;
+  const requiredDirectAssets = options.factoryMode ? [] : directAssets;
   const feedbackBaseline = new URLSearchParams(window.location.search).get('feedback') === 'before';
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
   const projectileBaseline = new URLSearchParams(window.location.search).get('feel') === 'before';
   const observedActors = new Map<string, PaintedActorDiagnostics | DirectActorDiagnostics | FactoryDiagnostics>();
   let game: Phaser.Game, active: PlayScene | null = null, ready = false, destroyed = false, contextLost = false;
+  const factoryResidency = options.factoryMode ? new FactoryResidency(() => active, import.meta.env.BASE_URL) : null;
   let fpsLimit = options.fps, physicsSteps = 0, renderFrames = 0;
   let canvas: HTMLCanvasElement | null = null;
   const fail = (error: unknown) => options.onError(error instanceof Error ? error : new Error(String(error)));
@@ -71,14 +78,14 @@ export function createRenderer(host: HTMLElement, options: RendererOptions): Ren
     preload(): void {
       preloadActors(this);
       preloadProjectileFeel(this, import.meta.env.BASE_URL);
-      if (options.factoryMode) preloadFactory(this, import.meta.env.BASE_URL);
+      factoryResidency?.preload(this, options.getState().progress);
       if (!artPilot) this.load.image('direct-held-bows', import.meta.env.BASE_URL + 'actors/direct-held-bows.webp');
-      if (artPilot) { preloadDirectArt(this, import.meta.env.BASE_URL); preloadWorldAssets(this, import.meta.env.BASE_URL); preloadActorArt(this, import.meta.env.BASE_URL); }
+      if (artPilot) { if (!options.factoryMode) preloadDirectArt(this, import.meta.env.BASE_URL); preloadWorldAssets(this, import.meta.env.BASE_URL); preloadActorArt(this, import.meta.env.BASE_URL, requiredActorTextures); }
       this.load.on(Phaser.Loader.Events.FILE_LOAD_ERROR, () => fail(new Error('Не удалось загрузить игровые изображения.')));
     }
     create(): void {
-      if (!this.textures.exists(BODY_ATLAS) || (artPilot && (!worldAssetsReady(this) || !actorArtReady(this) || directAssets.some(asset => !this.textures.exists(asset.key))))) { fail(new Error('Игровые изображения ещё не готовы.')); return; }
-      if (artPilot) { try { if (options.factoryMode) registerFactory(this); registerActorFrames(this); registerGrassFrames(this); registerDirectFrames(this); } catch (error) { fail(error); return; } }
+      if (!this.textures.exists(BODY_ATLAS) || (artPilot && (!worldAssetsReady(this) || !actorArtReady(this, requiredActorTextures) || requiredDirectAssets.some(asset => !this.textures.exists(asset.key))))) { fail(new Error('Игровые изображения ещё не готовы.')); return; }
+      if (artPilot) { try { factoryResidency?.register(this); registerActorFrames(this, requiredActorTextures); registerGrassFrames(this); if (!options.factoryMode) registerDirectFrames(this); } catch (error) { fail(error); return; } }
       if (!artPilot) for (const [i, held] of heldBowFrames.entries()) { const [x,y,w,h] = held.rect; this.textures.get('direct-held-bows').add(String(i),0,x,y,w,h); }
       this.scene.start('game-' + locationFor(options.getState()));
     }
@@ -127,7 +134,7 @@ export function createRenderer(host: HTMLElement, options: RendererOptions): Ren
         options.onFrame(time);
         const state = options.getState();
         if (locationFor(state) !== this.location) { this.scene.start('game-' + locationFor(state)); return; }
-        this.rebuild(state); this.drawActors(state, delta);
+        this.rebuild(state); this.drawActors(state, delta); factoryResidency?.retain(state.progress);
       } catch (error) { game.pause(); fail(error); }
     }
     move: MovementPort = (requests, walls, bounds, dt) => {
@@ -339,17 +346,19 @@ export function createRenderer(host: HTMLElement, options: RendererOptions): Ren
   const rendered=()=>{renderFrames++;};
   game=new Phaser.Game({type:Phaser.WEBGL,parent:host,width:Math.max(1,host.clientWidth),height:Math.max(1,host.clientHeight),backgroundColor:'#1a3832',scale:{mode:Phaser.Scale.RESIZE,autoCenter:Phaser.Scale.CENTER_BOTH},render:{antialias:true,roundPixels:false},fps:{target:60,limit:fpsLimit,smoothStep:false},input:{keyboard:false,mouse:false,touch:false},audio:{noAudio:true},physics:{default:'arcade',arcade:{gravity:{x:0,y:0},debug:false,customUpdate:true}},scene:[new BootScene(),new PlayScene('world'),new PlayScene('arena')],callbacks:{postBoot:(booted:Phaser.Game)=>{canvas=booted.canvas;canvas.setAttribute('aria-label','Карта мира и арена');canvas.addEventListener('pointerdown',pointer);canvas.addEventListener('webglcontextlost',lost);canvas.addEventListener('webglcontextrestored',restored);booted.events.on(Phaser.Core.Events.POST_RENDER,rendered);}}});
   return {
+    prepareAssets: async progress => { if (factoryResidency) await factoryResidency.prepare(progress); },
+    releasePreparedAssets: () => factoryResidency?.releasePrepared(),
     moveActors:(requests,walls,bounds,dt)=>{if(!active||destroyed||contextLost)throw new Error('Physics scene unavailable');return active.move(requests,walls,bounds,dt);},
     setFps(fps){fpsLimit=fps;game.loop.setFPSLimit(fps);},pause(){if(!destroyed){active?.clearFeedback();game.pause();}},resume(){if(!destroyed&&!contextLost&&!document.hidden)game.resume();},
-    destroy(){if(destroyed)return;destroyed=true;ready=false;canvas?.removeEventListener('pointerdown',pointer);canvas?.removeEventListener('webglcontextlost',lost);canvas?.removeEventListener('webglcontextrestored',restored);game.events.off(Phaser.Core.Events.POST_RENDER,rendered);game.destroy(true);},
+    destroy(){if(destroyed)return;factoryResidency?.destroy();destroyed=true;ready=false;canvas?.removeEventListener('pointerdown',pointer);canvas?.removeEventListener('webglcontextlost',lost);canvas?.removeEventListener('webglcontextrestored',restored);game.events.off(Phaser.Core.Events.POST_RENDER,rendered);game.destroy(true);},
     diagnostics(){
       const counts=active?.counts(),scenery=active?.artState();
       const loaded=artPilot&&!destroyed?WORLD_ASSETS.filter(asset=>game.textures.exists(asset.key)).map(asset=>asset.id):[];
       const missing=artPilot?WORLD_ASSETS.filter(asset=>!loaded.includes(asset.id)).map(asset=>asset.id):[];
-      const actorsLoaded=artPilot&&!destroyed?ACTOR_TEXTURE_ASSETS.filter(asset=>game.textures.exists(asset.key)).map(asset=>asset.id):[];
-      const actorsMissing=artPilot?ACTOR_TEXTURE_ASSETS.filter(asset=>!actorsLoaded.includes(asset.id)).map(asset=>asset.id):[];
+      const actorsLoaded=artPilot&&!destroyed?requiredActorTextures.filter(asset=>game.textures.exists(asset.key)).map(asset=>asset.id):[];
+      const actorsMissing=artPilot?requiredActorTextures.filter(asset=>!actorsLoaded.includes(asset.id)).map(asset=>asset.id):[];
       return{ready,contextLost,fpsLimit,activeScene:active?.scene.key??'boot',canvasCount:host.querySelectorAll('canvas').length,actorViews:counts?.actorViews??0,dynamicBodies:counts?.dynamicBodies??0,staticBodies:counts?.staticBodies??0,physicsSteps,renderFrames,textureCount:destroyed?0:Object.keys(game.textures.list).length,cameraZoom:counts?.cameraZoom??0,displayObjects:counts?.displayObjects??0,
-        art:{feedback:scenery?.feedback??null,projectiles:scenery?.projectiles??null,softShadowKeys:game.textures.getTextureKeys().filter(key=>key.startsWith('scenery-soft-')),atmosphereTextureCount:game.textures.getTextureKeys().filter(key=>key==='scene-atmosphere-soft').length,arenaSurfaceCount:game.textures.getTextureKeys().filter(key=>key==='arena-landscape-surface').length,atmosphere:scenery?.atmosphere??null,landscapeSurfaceCount:game.textures.getTextureKeys().filter(key=>key==='world-landscape-surface').length,mode:artPilot?'pilot':'baseline',ready:artPilot&&!destroyed&&missing.length===0&&actorsMissing.length===0,loaded,missing,bridge:scenery?.bridge??null,workshop:scenery?.workshop??null,arena:scenery?.arena??null,meadow:scenery?.meadow??null,terrain:scenery?.terrain??null,camera:scenery?.camera??{scrollX:0,scrollY:0,zoom:0},actors:{ready:artPilot&&!destroyed&&actorsMissing.length===0,loaded:actorsLoaded,missing:actorsMissing,views:scenery?.actors??[],observed:[...observedActors.values()],directLoaded:artPilot?directAssets.filter(asset=>game.textures.exists(asset.key)).map(asset=>asset.id):[],directMissing:artPilot?directAssets.filter(asset=>!game.textures.exists(asset.key)).map(asset=>asset.id):[]}}};
+        art:{residency:factoryResidency?.diagnostics()??null,feedback:scenery?.feedback??null,projectiles:scenery?.projectiles??null,softShadowKeys:game.textures.getTextureKeys().filter(key=>key.startsWith('scenery-soft-')),atmosphereTextureCount:game.textures.getTextureKeys().filter(key=>key==='scene-atmosphere-soft').length,arenaSurfaceCount:game.textures.getTextureKeys().filter(key=>key==='arena-landscape-surface').length,atmosphere:scenery?.atmosphere??null,landscapeSurfaceCount:game.textures.getTextureKeys().filter(key=>key==='world-landscape-surface').length,mode:artPilot?'pilot':'baseline',ready:artPilot&&!destroyed&&missing.length===0&&actorsMissing.length===0,loaded,missing,bridge:scenery?.bridge??null,workshop:scenery?.workshop??null,arena:scenery?.arena??null,meadow:scenery?.meadow??null,terrain:scenery?.terrain??null,camera:scenery?.camera??{scrollX:0,scrollY:0,zoom:0},actors:{ready:artPilot&&!destroyed&&actorsMissing.length===0,loaded:actorsLoaded,missing:actorsMissing,views:scenery?.actors??[],observed:[...observedActors.values()],directLoaded:artPilot?requiredDirectAssets.filter(asset=>game.textures.exists(asset.key)).map(asset=>asset.id):[],directMissing:artPilot?requiredDirectAssets.filter(asset=>!game.textures.exists(asset.key)).map(asset=>asset.id):[]}}};
     }
   };
 }

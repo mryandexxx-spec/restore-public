@@ -12,14 +12,14 @@ export interface WorldAsset {
   readonly usage?: 'atlas';
 }
 export const WORLD_ASSETS: readonly WorldAsset[] = [
-  { id: 'bridge-ready', key: 'world-bridge-ready', file: 'world/bridge-ready.png', anchorX: .5, anchorY: .485, width: 310 },
-  { id: 'bridge-ruined', key: 'world-bridge-ruined', file: 'world/bridge-ruined.png', anchorX: .5, anchorY: .485, width: 310 },
-  { id: 'forge-ready', key: 'world-forge-ready', file: 'world/forge-ready.png', anchorX: .5, anchorY: .82, width: 320 },
-  { id: 'forge-ruined', key: 'world-forge-ruined', file: 'world/forge-ruined.png', anchorX: .5, anchorY: .82, width: 320 },
-  { id: 'pine', key: 'world-pine', file: 'world/pine.png', anchorX: .5, anchorY: .92, width: 245 },
-  { id: 'rock', key: 'world-rock', file: 'world/rock.png', anchorX: .5, anchorY: .835, width: 95 },
-  { id: 'landscape-kit', key: 'world-landscape-kit', file: 'world/landscape-kit.png', anchorX: .5, anchorY: 1, width: 100, usage: 'atlas' },
-  { id: 'meadow-grass', key: GRASS_TEXTURE, file: 'world/meadow-grass.png', anchorX: .5, anchorY: 1, width: 64, usage: 'atlas' }
+  { id: 'bridge-ready', key: 'world-bridge-ready', file: 'world/bridge-ready.webp', anchorX: .5, anchorY: .485, width: 310 },
+  { id: 'bridge-ruined', key: 'world-bridge-ruined', file: 'world/bridge-ruined.webp', anchorX: .5, anchorY: .485, width: 310 },
+  { id: 'forge-ready', key: 'world-forge-ready', file: 'world/forge-ready.webp', anchorX: .5, anchorY: .82, width: 320 },
+  { id: 'forge-ruined', key: 'world-forge-ruined', file: 'world/forge-ruined.webp', anchorX: .5, anchorY: .82, width: 320 },
+  { id: 'pine', key: 'world-pine', file: 'world/pine.webp', anchorX: .5, anchorY: .92, width: 245 },
+  { id: 'rock', key: 'world-rock', file: 'world/rock.webp', anchorX: .5, anchorY: .835, width: 95 },
+  { id: 'landscape-kit', key: 'world-landscape-kit', file: 'world/landscape-kit.webp', anchorX: .5, anchorY: 1, width: 100, usage: 'atlas' },
+  { id: 'meadow-grass', key: GRASS_TEXTURE, file: 'world/meadow-grass.webp', anchorX: .5, anchorY: 1, width: 64, usage: 'atlas' }
 ];
 
 export function getWorldAsset(id: string): WorldAsset {

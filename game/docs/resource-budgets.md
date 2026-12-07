@@ -1,0 +1,63 @@
+# Resource budgets and optional character packs
+
+OPT1 separates install bytes, runtime image residency and review-transfer size.
+It uses the existing Phaser/Workbox pins and adds no dependencies. Gameplay rules
+and save schemas are unchanged.
+
+The 13 initial painted PNGs are delivered as lossless WebP. Exact decoded RGBA
+equality was checked against every original, including RGB under transparent
+pixels. Dimensions, crop rectangles, hand/foot registration and resolution stay
+fixed. `public/image-encoding.json` records both byte hashes and pixel hashes;
+original bytes remain in public Git history at `f54a0ed`.
+
+Factory catalogue metadata declares content-addressed image paths and dimensions.
+Only the selected squad's current costumes and equipped item layers load into
+Phaser. Default Factory residency is four images instead of eight. Old body/item
+images are removed after the actors switch textures; removing a reserve also
+releases its images. A changing selection temporarily pins the new images until
+the ordinary save transaction finishes. The manager does not preload the roster
+or keep all costumes just because they are owned. Factory also skips unused
+legacy player bodies and direct-clip images, retaining the shared enemy/equipment.
+
+Optional Factory images do not enter install precache. A same-origin CacheFirst
+route accepts only fingerprinted Factory WebP paths and HTTP 200 responses, with
+at most 64 cached entries and purge on browser quota error. Existing world,
+technical and direct-pilot assets remain in the small common precache. Their
+families must be reconsidered if they grow; this is not unlimited world streaming.
+Content-addressed URLs keep different versions distinct. An old open client can
+continue with cached images; an uncached image removed by a later deployment can
+fail, and then its attempted selection is refused. No substitute art is saved.
+
+Equipment, costume and squad operations first validate the existing domain action
+and prepare required images, then execute the existing revision-guarded durable
+transaction. A missing offline pack produces a recoverable notice and preserves
+the previous selection/revision. Cached choices and a prepared squad reopen
+offline. Browser eviction still requires reconnection; browser storage is not a
+guaranteed permanent download library. Native worker waiting/activation remains.
+
+| Resource | Current enforced budget |
+| --- | ---: |
+| Common install precache | 16,000,000 bytes |
+| Optional image file | 750,000 bytes |
+| Selected squad estimated RGBA | 48 MiB |
+| Optional disk cache | 64 entries |
+| Review working target | 20,000,000 bytes |
+| Review hard transfer cap | 25,000,000 bytes |
+
+Build-time `resource-budget.mjs` records the size inventory before checking the
+budgets, verifies image fingerprints and excludes optional catalogue files from
+install precache. Total optional catalogue bytes are reported, not capped by the
+size of a small current roster. Adding unused catalogue entries cannot increase
+the selected-squad plan. Estimated RGBA is width × height × 4, not a measured total
+GPU allocation or a promise of FPS, heat or startup improvements.
+
+`resource-smoke.mjs` checks a real cold installation, selected-only residency,
+absence of Factory images in actual precache, failed offline selection before
+commit, online body/item replacement, reserve eviction/re-addition, warm offline
+choices and portrait offline reload. Existing game/direct/factory journeys and
+PWA native waiting-update smoke remain. A synthetic catalogue expansion checks
+planning scope, not the performance or art quality of a thousand playable heroes.
+
+If the full review archive exceeds 25 MB, CI still fails. A separate, explicitly
+incomplete diagnostic archive preserves size/source/result receipts within a
+4 MB raw receipt budget; it cannot certify the absent full build/captures.

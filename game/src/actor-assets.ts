@@ -129,8 +129,8 @@ export function weaponAngle(pose: ActorPoseId, kind: 'blade' | 'staff'): number 
   return angles[pose];
 }
 
-export function preloadActorArt(scene: Phaser.Scene, baseUrl: string): void {
-  for (const asset of ACTOR_TEXTURE_ASSETS) scene.load.image(asset.key, baseUrl + asset.file);
+export function preloadActorArt(scene: Phaser.Scene, baseUrl: string, assets = ACTOR_TEXTURE_ASSETS): void {
+  for (const asset of assets) scene.load.image(asset.key, baseUrl + asset.file);
 }
 
 function addFrame(texture: Phaser.Textures.Texture, name: string, value: ArtFrame): void {
@@ -141,8 +141,10 @@ function addFrame(texture: Phaser.Textures.Texture, name: string, value: ArtFram
 }
 
 /** Phaser retains the original cell size while sampling only the measured crop. */
-export function registerActorFrames(scene: Phaser.Scene): void {
+export function registerActorFrames(scene: Phaser.Scene, assets = ACTOR_TEXTURE_ASSETS): void {
+  const keys = new Set(assets.map(asset => asset.key));
   for (const body of Object.values(BODY_ART)) {
+    if (!keys.has(body.texture)) continue;
     const texture = scene.textures.get(body.texture);
     for (const [pose, frame] of Object.entries(body.frames)) {
       addFrame(texture, pose, frame);
@@ -161,9 +163,9 @@ export function registerActorFrames(scene: Phaser.Scene): void {
       }
     }
   }
-  for (const weapon of Object.values(WEAPON_ART)) addFrame(scene.textures.get(weapon.texture), weapon.frame, weapon);
+  for (const weapon of Object.values(WEAPON_ART)) if (keys.has(weapon.texture)) addFrame(scene.textures.get(weapon.texture), weapon.frame, weapon);
 }
 
-export function actorArtReady(scene: Phaser.Scene): boolean {
-  return ACTOR_TEXTURE_ASSETS.every(asset => scene.textures.exists(asset.key));
+export function actorArtReady(scene: Phaser.Scene, assets = ACTOR_TEXTURE_ASSETS): boolean {
+  return assets.every(asset => scene.textures.exists(asset.key));
 }

@@ -1,5 +1,7 @@
 # Modular world art pilot
 
+Delivery encoding update (OPT1, 2026-12-07): original PNG pixel data is preserved exactly in lossless WebP. Original PNG files remain in Git history at f54a0ed; public/image-encoding.json records the pixel-equivalence receipt. Geometry, frame crops, anchors, appearance and resolution are unchanged. Historical PNG-byte references below describe the initial source files.
+
 Open the existing game with `?art=pilot` to try the modular world presentation. The ordinary route retains the foundation presentation. Both modes use the same gameplay, saved progress, encounters, rewards, equipment and controls. This is an opt-in visual preview, not a second game or a new save profile.
 
 ## Runtime contract

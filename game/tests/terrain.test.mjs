@@ -1,3 +1,4 @@
+import { imageInfo } from './image-info.mjs';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import test from 'node:test';
@@ -7,8 +8,8 @@ import {terrainMaterial,riverOutline,riverSection} from '../test-build/terrain-l
 import {LANDSCAPE_FRAMES} from '../test-build/landscape-assets.js';
 
 test('landscape atlas partitions independent native sprites without missing or shared pixels',()=>{
-  const png=readFileSync(new URL('../public/world/landscape-kit.png',import.meta.url));
-  const w=png.readUInt32BE(16),h=png.readUInt32BE(20);
+  const png=readFileSync(new URL('../public/world/landscape-kit.webp',import.meta.url));
+  const {width:w,height:h}=imageInfo(png);
   for(const [index,f] of LANDSCAPE_FRAMES.entries()) {
     assert.ok(f.x>=0&&f.y>=0&&f.x+f.width<=w&&f.y+f.height<=h);
     assert.ok(f.anchorX>=0&&f.anchorX<=1&&f.anchorY>=0&&f.anchorY<=1);

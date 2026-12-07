@@ -3,9 +3,9 @@
   "assets": [
     {
       "id": "bridge-ready",
-      "file": "world/bridge-ready.png",
-      "sha256": "1eb287bb7d2d95e72f88ba5ebe309126becee81997c2ed7e9908c1821f4a097a",
-      "bytes": 858557,
+      "file": "world/bridge-ready.webp",
+      "sha256": "e13e1b04176bee83bee1dc2b60c86963e1c5d0fd14e4c1ed347fee25a1d73b85",
+      "bytes": 568226,
       "width": 1254,
       "height": 1254,
       "source": {
@@ -14,14 +14,24 @@
         "date": "2026-12-06",
         "attempts": 1,
         "origin": "Original game production asset; no third-party source art",
-        "variantOf": null
+        "variantOf": null,
+        "originalBytes": false
+      },
+      "encoding": {
+        "format": "lossless-webp",
+        "exactRgba": true,
+        "rgbaSha256": "2d787b9ab1afc7bb4ead5d4f01d56b9055c9306313dbe5859b5f1814fc40c245",
+        "originalFile": "world/bridge-ready.png",
+        "originalSha256": "1eb287bb7d2d95e72f88ba5ebe309126becee81997c2ed7e9908c1821f4a097a",
+        "originalBytes": 858557,
+        "originalGitRef": "f54a0ed82eaa1f22e8c261a97999860bde9d696d"
       }
     },
     {
       "id": "bridge-ruined",
-      "file": "world/bridge-ruined.png",
-      "sha256": "ba9f808f44cb7d901d2f1a1482c49a5f2d374204a0961e1e465a5e6f2a816d18",
-      "bytes": 681701,
+      "file": "world/bridge-ruined.webp",
+      "sha256": "a5146347e5933be53d67a1e762c38964585283c83df5803164209aa7360c924e",
+      "bytes": 439662,
       "width": 1254,
       "height": 1254,
       "source": {
@@ -30,14 +40,24 @@
         "date": "2026-12-06",
         "attempts": 1,
         "origin": "Original game production asset; no third-party source art",
-        "variantOf": "bridge-ready"
+        "variantOf": "bridge-ready",
+        "originalBytes": false
+      },
+      "encoding": {
+        "format": "lossless-webp",
+        "exactRgba": true,
+        "rgbaSha256": "911f5667694f35e067f5a055196db04ffb4ae93246721a9927fc9a7c12169e44",
+        "originalFile": "world/bridge-ruined.png",
+        "originalSha256": "ba9f808f44cb7d901d2f1a1482c49a5f2d374204a0961e1e465a5e6f2a816d18",
+        "originalBytes": 681701,
+        "originalGitRef": "f54a0ed82eaa1f22e8c261a97999860bde9d696d"
       }
     },
     {
       "id": "forge-ready",
-      "file": "world/forge-ready.png",
-      "sha256": "67f501159e982cb325d73c1ddefda967b70b9175df08647f159b475ed7317128",
-      "bytes": 1443948,
+      "file": "world/forge-ready.webp",
+      "sha256": "9c5b078fa4b2d971b9611ea8c370e4085aa63062cd8e5ee565baa5a242e7cd10",
+      "bytes": 998220,
       "width": 1254,
       "height": 1254,
       "source": {
@@ -46,14 +66,24 @@
         "date": "2026-12-06",
         "attempts": 1,
         "origin": "Original game production asset; no third-party source art",
-        "variantOf": null
+        "variantOf": null,
+        "originalBytes": false
+      },
+      "encoding": {
+        "format": "lossless-webp",
+        "exactRgba": true,
+        "rgbaSha256": "2114b11da60dbae1c13f094d205c3535dd574be1c335f5a0f240a8925c008b57",
+        "originalFile": "world/forge-ready.png",
+        "originalSha256": "67f501159e982cb325d73c1ddefda967b70b9175df08647f159b475ed7317128",
+        "originalBytes": 1443948,
+        "originalGitRef": "f54a0ed82eaa1f22e8c261a97999860bde9d696d"
       }
     },
     {
       "id": "forge-ruined",
-      "file": "world/forge-ruined.png",
-      "sha256": "014e5561163707ea342a42459bf594884b2ab2d136260da1bd93336ffbcfdf44",
-      "bytes": 1616947,
+      "file": "world/forge-ruined.webp",
+      "sha256": "67a114ffeb5cfe2c9b6561a298478416612d42fa07417896f31c76914d81feea",
+      "bytes": 1044316,
       "width": 1254,
       "height": 1254,
       "source": {
@@ -62,14 +92,24 @@
         "date": "2026-12-06",
         "attempts": 1,
         "origin": "Original game production asset; no third-party source art",
-        "variantOf": "forge-ready"
+        "variantOf": "forge-ready",
+        "originalBytes": false
+      },
+      "encoding": {
+        "format": "lossless-webp",
+        "exactRgba": true,
+        "rgbaSha256": "163eba8d0237767ff6b2207c8a85ac23a0066d208984899cadd6dbd758031ec5",
+        "originalFile": "world/forge-ruined.png",
+        "originalSha256": "014e5561163707ea342a42459bf594884b2ab2d136260da1bd93336ffbcfdf44",
+        "originalBytes": 1616947,
+        "originalGitRef": "f54a0ed82eaa1f22e8c261a97999860bde9d696d"
       }
     },
     {
       "id": "pine",
-      "file": "world/pine.png",
-      "sha256": "a3c47ffb98264af539aee3d4fbc0fdd0abf359839ec360f88b0e62b19e4c49fa",
-      "bytes": 923311,
+      "file": "world/pine.webp",
+      "sha256": "1d33f9887775234be2490686c3898470435d3e5c08f29321ee284f46e5fe3ca3",
+      "bytes": 636200,
       "width": 1254,
       "height": 1254,
       "source": {
@@ -78,14 +118,24 @@
         "date": "2026-12-06",
         "attempts": 1,
         "origin": "Original game production asset; no third-party source art",
-        "variantOf": null
+        "variantOf": null,
+        "originalBytes": false
+      },
+      "encoding": {
+        "format": "lossless-webp",
+        "exactRgba": true,
+        "rgbaSha256": "5e584436435b63a614ab06719d1382707f1a77c07ed2728cc18df6884a942201",
+        "originalFile": "world/pine.png",
+        "originalSha256": "a3c47ffb98264af539aee3d4fbc0fdd0abf359839ec360f88b0e62b19e4c49fa",
+        "originalBytes": 923311,
+        "originalGitRef": "f54a0ed82eaa1f22e8c261a97999860bde9d696d"
       }
     },
     {
       "id": "rock",
-      "file": "world/rock.png",
-      "sha256": "a5d5605c02e554b6aa5c82f2944450c9cb907cdf6b416ee344c726c002ed09f8",
-      "bytes": 1242541,
+      "file": "world/rock.webp",
+      "sha256": "2a0b6b330613e9f4a9af52377acaf0c26b04bd9cec1f0de243473f492c446b15",
+      "bytes": 836760,
       "width": 1254,
       "height": 1254,
       "source": {
@@ -94,14 +144,24 @@
         "date": "2026-12-06",
         "attempts": 1,
         "origin": "Original game production asset; no third-party source art",
-        "variantOf": null
+        "variantOf": null,
+        "originalBytes": false
+      },
+      "encoding": {
+        "format": "lossless-webp",
+        "exactRgba": true,
+        "rgbaSha256": "23ced276eecb6e482a60c48895f8906ee92b1a57e21c98efdf10c76d9983bab3",
+        "originalFile": "world/rock.png",
+        "originalSha256": "a5d5605c02e554b6aa5c82f2944450c9cb907cdf6b416ee344c726c002ed09f8",
+        "originalBytes": 1242541,
+        "originalGitRef": "f54a0ed82eaa1f22e8c261a97999860bde9d696d"
       }
     },
     {
       "id": "meadow-grass",
-      "file": "world/meadow-grass.png",
-      "sha256": "b5a5ea37c239b5a7d5c39dad868ba364311ae8ce250b756d658a6268fc83ca9a",
-      "bytes": 1079601,
+      "file": "world/meadow-grass.webp",
+      "sha256": "fd77d61f2e6aac26e678de1f36ce38ac3c4ccfe2083bcc39211dada0ab2c97fc",
+      "bytes": 645420,
       "width": 1254,
       "height": 1254,
       "source": {
@@ -110,16 +170,26 @@
         "date": "2026-12-06",
         "attempts": 1,
         "origin": "Original six-variant grass atlas; no third-party source art",
-        "variantOf": null
+        "variantOf": null,
+        "originalBytes": false
       },
       "usage": "atlas",
-      "frameMetadata": "src/grass-assets.ts"
+      "frameMetadata": "src/grass-assets.ts",
+      "encoding": {
+        "format": "lossless-webp",
+        "exactRgba": true,
+        "rgbaSha256": "5e2a9a66043bbdc6cc82552b8ad498f8cda2083b48815a16948f5d96d3a04616",
+        "originalFile": "world/meadow-grass.png",
+        "originalSha256": "b5a5ea37c239b5a7d5c39dad868ba364311ae8ce250b756d658a6268fc83ca9a",
+        "originalBytes": 1079601,
+        "originalGitRef": "f54a0ed82eaa1f22e8c261a97999860bde9d696d"
+      }
     },
     {
       "id": "landscape-kit",
-      "file": "world/landscape-kit.png",
-      "sha256": "a21f593b3330d62ce78da8c2f6bf0dd01b1de1adc66027d3d1a15c50e5149fa7",
-      "bytes": 1133861,
+      "file": "world/landscape-kit.webp",
+      "sha256": "768000ddb9690b35d20e9c112d0f8fa8a4774c548d4fa8e4d96a088cc1499953",
+      "bytes": 788408,
       "width": 1254,
       "height": 1254,
       "source": {
@@ -128,10 +198,20 @@
         "date": "2026-12-06",
         "attempts": 1,
         "origin": "Original six-frame landscape materials and undergrowth atlas; no third-party source art",
-        "variantOf": null
+        "variantOf": null,
+        "originalBytes": false
       },
       "usage": "atlas",
-      "frameMetadata": "src/landscape-assets.ts"
+      "frameMetadata": "src/landscape-assets.ts",
+      "encoding": {
+        "format": "lossless-webp",
+        "exactRgba": true,
+        "rgbaSha256": "1ca69d208c720b500d26bc31fefa10c66d107543f2ca4509895983084fc54db9",
+        "originalFile": "world/landscape-kit.png",
+        "originalSha256": "a21f593b3330d62ce78da8c2f6bf0dd01b1de1adc66027d3d1a15c50e5149fa7",
+        "originalBytes": 1133861,
+        "originalGitRef": "f54a0ed82eaa1f22e8c261a97999860bde9d696d"
+      }
     }
   ]
 }

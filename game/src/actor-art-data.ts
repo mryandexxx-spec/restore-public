@@ -4,7 +4,7 @@ export const actorFiles = [
   {
     "id": "guardian",
     "key": "actor-guardian",
-    "file": "actors/guardian.png",
+    "file": "actors/guardian.webp",
     "width": 1254,
     "height": 1254,
     "usage": "sprite"
@@ -12,7 +12,7 @@ export const actorFiles = [
   {
     "id": "guardian-variant",
     "key": "actor-guardian-variant",
-    "file": "actors/guardian-variant.png",
+    "file": "actors/guardian-variant.webp",
     "width": 1254,
     "height": 1254,
     "usage": "sprite"
@@ -20,7 +20,7 @@ export const actorFiles = [
   {
     "id": "shadow-guardian",
     "key": "actor-shadow-guardian",
-    "file": "actors/shadow-guardian.png",
+    "file": "actors/shadow-guardian.webp",
     "width": 1254,
     "height": 1254,
     "usage": "sprite"
@@ -28,7 +28,7 @@ export const actorFiles = [
   {
     "id": "equipment",
     "key": "actor-equipment",
-    "file": "actors/equipment.png",
+    "file": "actors/equipment.webp",
     "width": 1254,
     "height": 1254,
     "usage": "sprite"
@@ -36,7 +36,7 @@ export const actorFiles = [
   {
     "id": "guardian-portrait",
     "key": "actor-guardian-portrait",
-    "file": "actors/guardian-portrait.png",
+    "file": "actors/guardian-portrait.webp",
     "width": 1254,
     "height": 1254,
     "usage": "portrait"

@@ -7,14 +7,12 @@ import { factoryItems, factoryOutfit, isFactoryHero } from './factory-content.js
 import { factoryFrames } from './factory-frames.js';
 import { ActorGroundShadow } from './scenery-light.js';
 
-export function preloadFactory(scene: Phaser.Scene, base: string): void {
-  for (const key of Object.keys(factoryFrames)) scene.load.image(key, base + 'actors/' + key + '.webp');
-}
-export function registerFactory(scene: Phaser.Scene): void {
-  for (const [key, clips] of Object.entries(factoryFrames)) {
+export function registerFactory(scene: Phaser.Scene, keys: string[]): void {
+  for (const key of keys) {
+    const clips = factoryFrames[key];
     if (!scene.textures.exists(key)) throw new Error('Не удалось загрузить ' + key);
     const atlas = scene.textures.get(key);
-    for (const [clip, frames] of Object.entries(clips)) frames.forEach(([x, y, w, h], i) => atlas.add(clip + i, 0, x, y, w, h));
+    for (const [clip, frames] of Object.entries(clips)) frames.forEach(([x, y, w, h], i) => { if (!atlas.has(clip + i)) atlas.add(clip + i, 0, x, y, w, h); });
   }
 }
 function drawLayer(sprite: Phaser.GameObjects.Image, key: string, clip: string, i: number): void {

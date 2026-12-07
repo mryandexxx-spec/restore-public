@@ -28,8 +28,22 @@ assert.ok(files > 0 && files <= 500, 'unexpected artifact file count: ' + files)
 execFileSync('tar', ['-I', 'xz -T2 -9e', '-cf', 'review.tar.xz', ...['dist', 'evidence'].filter(existsSync)]);
 const packed = lstatSync('review.tar.xz').size;
 console.log(JSON.stringify({rawPayloadBytes:bytes,packedPayloadBytes:packed,files,largest:inventory.sort((a,b)=>b.bytes-a.bytes).slice(0,20)}));
-assert.ok(packed + 4096 <= 25000000, 'packed artifact payload exceeds 25 MB: ' + packed);
 writeFileSync('evidence/artifact-size.json', JSON.stringify({
   rawPayloadBytes: bytes, packedPayloadBytes: packed, filesBeforeThisReport: files, maximumBytes: 25000000,
+  workingTargetBytes: 20000000, withinWorkingTarget: packed + 4096 <= 20000000,
   archive: 'review.tar.xz', contents: ['dist/', 'evidence/'], encoding: 'lossless xz/tar',
+  largest: inventory.slice(0,20),
 }, null, 2) + '\n');
+if (packed + 4096 > 20000000) console.warn('Review package exceeds the 20 MB working budget; inspect the recorded inventory.');
+if (packed + 4096 > 25000000) {
+  // Keep the failure verdict; this fallback is explicitly incomplete evidence.
+  let receiptBytes = 0;
+  const receipts = inventory.filter(item => item.path.startsWith('evidence/') && /\.(json|log)$/.test(item.path))
+    .sort((a,b) => a.bytes-b.bytes).filter(item => { if (receiptBytes + item.bytes > 4000000) return false; receiptBytes += item.bytes; return true; });
+  writeFileSync('evidence/overflow-diagnostics.json', JSON.stringify({schema:1,incomplete:true,
+    fullReviewFailed:true,fullReviewPackedBytes:packed,maximumBytes:25000000,
+    includedReceipts:receipts.map(item=>item.path),omitted:'Exact dist, visual captures and any receipts beyond the 4 MB raw diagnostic budget.'},null,2)+'\n');
+  execFileSync('tar', ['-I', 'xz -T2 -6', '-cf', 'diagnostics.tar.xz', 'evidence/overflow-diagnostics.json', 'evidence/artifact-size.json', ...receipts.map(item => item.path).filter(path => path !== 'evidence/artifact-size.json')]);
+  assert.ok(lstatSync('diagnostics.tar.xz').size <= 25000000, 'diagnostic transfer also exceeds 25 MB');
+}
+assert.ok(packed + 4096 <= 25000000, 'packed artifact payload exceeds 25 MB: ' + packed);
