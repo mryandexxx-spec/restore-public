@@ -31,6 +31,7 @@ export class DirectActor {
     this.root = scene.add.container(0, 0, [this.shadow.root, this.puppet]);
   }
   update(actor: Actor, state: GameState, _player: boolean): void {
+    this.puppet.setRotation(0); // Sample the authored frame before this render's local accent.
     const weapon = getWeapon(state), costume = state.progress.costumes?.[state.activeHeroId] ?? 'forest';
     this.motion = advanceLocomotion(this.motion, actor, state.time, actor.pose === 'walk');
     const action = actor.action, ranged = !!action && (actor.pose === 'attack' || actor.pose === 'skill');

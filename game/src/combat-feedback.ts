@@ -37,7 +37,10 @@ export function drawWarnings(g: Phaser.GameObjects.Graphics, s: GameState): void
       const a = -Math.PI * .75 + i / 32 * TAU, b = a + TAU / 32 * .75;
       if ((i + 1) / 32 > progress) continue;
       const at = project(Math.cos(a) * radius, Math.sin(a) * radius), end = project(Math.cos(b) * radius, Math.sin(b) * radius);
-      g.lineStyle(4, 0xffe6aa, .98).lineBetween(p.x + at.x, p.y + at.y, p.x + end.x, p.y + end.y);
+      const inner = Math.max(0, radius - 5), ai = project(Math.cos(a) * inner, Math.sin(a) * inner), bi = project(Math.cos(b) * inner, Math.sin(b) * inner);
+      g.fillStyle(0xffe6aa, .98)
+        .fillTriangle(p.x + at.x, p.y + at.y, p.x + end.x, p.y + end.y, p.x + bi.x, p.y + bi.y)
+        .fillTriangle(p.x + at.x, p.y + at.y, p.x + bi.x, p.y + bi.y, p.x + ai.x, p.y + ai.y);
     }
     g.lineStyle(2, 0xffd9a1, .6).lineBetween(p.x - 4, p.y, p.x + 4, p.y).lineBetween(p.x, p.y - 2, p.x, p.y + 2);
     // Three tiny inward teeth retain the circle's boundary, including near impact.

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { mkdirSync, writeFileSync, readFileSync } from 'node:fs';
 import { webkit } from 'playwright';
+import { assertActorAttachment } from './actor-render-check.mjs';
 import { beginMotionVideo, finishMotionVideo } from './video-evidence.mjs';
 const out = 'evidence/feedback'; mkdirSync(out,{recursive:true});
 const port = 4182, base = `http://127.0.0.1:${port}/restore-public/game/tests/feedback-review.html`;
@@ -14,6 +15,7 @@ try {
   for(let i=0;i<60;i++){try{const r=await fetch(base);if(r.ok)break;}catch{}await new Promise(r=>setTimeout(r,100));}
   for(const [family,action,side,portrait,extra] of [
     ['blade','auto','right',false,''],['blade','ability1','left',true,''],['blade','ultimate','right',false,'&fatal'],
+    ['direct','idle','right',false,'&incoming'],
     ['ice','auto','right',true,''],['fire','auto','left',false,''],['bow','dodge','right',true,'&incoming'],
   ]) for(const mode of ['before','after']) {
     const context=await browser.newContext({viewport:portrait?{width:430,height:932}:{width:956,height:540},isMobile:true,hasTouch:true,
@@ -39,7 +41,8 @@ try {
     if(mode==='after')assert.ok(rendered.active.length>0,`${family} missed first render`);
     else assert.equal(rendered.active.length,0);
     const name=`${family}-${action}-${mode}`;
-    await page.screenshot({path:`${out}/${name}.jpg`,type:'jpeg',quality:50});
+    if(family!=='direct')await page.screenshot({path:`${out}/${name}.jpg`,type:'jpeg',quality:50});
+    if(family==='direct')for(let i=0;i<3;i++){const follow=await frame(page);assertActorAttachment(follow.renderer.art.actors.views.find(v=>v.actorId==='player'));}
     if(mode==='after'&&family==='fire'){
       await page.evaluate(()=>window.cf2Review.pause());await page.clock.runFor(60);await page.evaluate(()=>window.cf2Review.resume());await page.clock.runFor(50);
       assert.equal((await snapshot(page)).renderer.art.feedback.active.length,0,'Pause replayed a contact');

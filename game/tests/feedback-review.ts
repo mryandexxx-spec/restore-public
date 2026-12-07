@@ -3,7 +3,7 @@ import { createRenderer } from '../src/renderer.js';
 import { createState, command, step, DEFAULT_CONTENT, type Input } from '../src/core.js';
 import { factoryContent } from '../src/factory-content.js';
 import { initialSave, toProgressView, applyAction } from '../src/progression.js';
-const q = new URLSearchParams(location.search), family = q.get('family') ?? 'blade', factory = family !== 'blade';
+const q = new URLSearchParams(location.search), family = q.get('family') ?? 'blade', factory = family !== 'blade' && family !== 'direct';
 const c = factory ? factoryContent(structuredClone(DEFAULT_CONTENT)) : structuredClone(DEFAULT_CONTENT);
 c.enemies[0].speed = .00001; c.enemies[0].maxHp = q.has('fatal') ? 1 : 10000;
 let save = initialSave(c);
@@ -27,7 +27,7 @@ function next(input?: Input) {
   }
   step(s,input); for (const h of Object.values(s.heroCombat)) h.cooldowns.auto = 999;
 }
-const renderer = createRenderer(document.querySelector('#scene')!, { factoryMode:factory, getState:()=>s, fps:q.get('fps')==='30'?30:60,
+const renderer = createRenderer(document.querySelector('#scene')!, { factoryMode:factory, directClips:family==='direct', getState:()=>s, fps:q.get('fps')==='30'?30:60,
   onFrame(time){ if (!playing) { accumulator=time;return; } const count=Math.min(8,Math.floor((time-accumulator)/(1000/60)));for(let i=0;i<count;i++)next();accumulator+=count*(1000/60); },
   onReady(){ready=true;},onError(e){error=e.message;},onContextLost(){error='context lost';},onContextRestored(){},onTarget(){} });
 Object.assign(window, {cf2Review:{
