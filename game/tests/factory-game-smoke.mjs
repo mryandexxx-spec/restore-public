@@ -1,3 +1,4 @@
+import { waitForControlledBoot } from './controlled-boot.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { webkit } from 'playwright';
@@ -23,12 +24,7 @@ async function until(label, predicate, timeout = 15000) {
   throw Error(label + ': ' + JSON.stringify({ phase: s?.phase, player: s?.player, art: s?.ready && view(s), errors }));
 }
 async function world() {
-  // A new installation navigates once when its active worker takes control.
-  // Playwright's page wait follows that navigation before reading game state.
-  await page.waitForFunction(() => {
-    const s = window.restoreGame?.snapshot();
-    return s?.ready || s?.error;
-  }, undefined, { timeout: 65000 });
+  await waitForControlledBoot(page, 65000);
   return until('world', s => s.phase === 'world' && !s.saving && !s.paused);
 }
 const click = id => page.locator('#' + id).click();
