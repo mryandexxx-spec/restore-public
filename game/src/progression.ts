@@ -1,4 +1,4 @@
-import { DEFAULT_CONTENT, canApproachEncounter, canStand, getDefinition, getWorldZone, validId, validateContent, type Content, type ProgressView, type Vec2 } from './content.js';
+import { DEFAULT_CONTENT, COMBAT_KIT, canApproachEncounter, canStand, getDefinition, getWorldZone, validId, validateContent, type Content, type Costume, type ProgressView, type Vec2 } from './content.js';
 
 /** Durable game rules. No browser, renderer, payment SDK or storage dependency. */
 export const SAVE_SCHEMA = 2;
@@ -22,6 +22,7 @@ export interface SaveSnapshot {
   heroes: Record<string, OwnedHero>; items: Record<string, OwnedItem>; equipment: Record<string, string>;
   restoredIds: string[]; rewardedIds: string[]; balances: Record<string, number>; reservations: Record<string, Reservation>;
   session: EncounterSession | null; counters: CollectionCounters; expedition: null;
+  costumes?: Record<string, Costume>;
 }
 export interface LedgerConfig {
   id: string; version: number;
@@ -37,6 +38,8 @@ export const DEMO_LEDGER: LedgerConfig = {
   mockOffers: [{ id: 'demo-supplies', resourceId: 'supplies', amount: 4 }]
 };
 export type SaveAction =
+  | { type: 'receive-combat-kit' }
+  | { type: 'costume'; heroId: string; costume: Costume }
   | { type: 'checkpoint'; checkpoint: Checkpoint }
   | { type: 'begin-encounter'; sessionId: string; encounterId: string; checkpoint: Checkpoint }
   | { type: 'finish-encounter'; sessionId: string; outcome: 'victory' | 'defeat' | 'retreat' | 'interrupted' }
@@ -133,6 +136,10 @@ export function validateSave(value: unknown, content: Content = DEFAULT_CONTENT,
   const restored = value.restoredIds, rewarded = value.rewardedIds;
   if (restored.some(id => !content.encounters.some(e => e.restorationId === id && rewarded.includes(e.rewardId))) || rewarded.some(id => !content.encounters.some(e => e.rewardId === id && restored.includes(e.restorationId)))) fail('corrupt', 'Restoration and first-clear reward ownership disagree');
   const save = value as unknown as SaveSnapshot;
+  if (value.costumes !== undefined) {
+    if (!record(value.costumes)) fail('corrupt', 'Malformed costumes');
+    for (const [heroId, costume] of Object.entries(value.costumes)) if (!own(save.heroes, heroId) || !getDefinition(content.heroes, heroId).costumes?.includes(costume as Costume)) fail('corrupt', 'Unavailable costume');
+  }
   validateEquipment(save, content); validateCheckpoint(value.checkpoint, content, save); validateSettings(value.settings); readySquad(save);
   if (!record(value.balances) || !record(value.reservations)) fail('corrupt', 'Ledger is missing');
   for (const [id, amount] of Object.entries(value.balances)) {
@@ -206,7 +213,7 @@ export function migrateSave(value: unknown, content: Content = DEFAULT_CONTENT, 
   validateSave(migrated, content, config); return { save: migrated, migrated: true };
 }
 export function toProgressView(save: SaveSnapshot): ProgressView {
-  return structuredClone({ regionId: save.checkpoint.regionId, point: save.checkpoint.point, squad: save.checkpoint.squadIds, activeHeroId: save.checkpoint.activeHeroId, heroes: save.heroes, items: save.items, equipment: save.equipment, restoredIds: save.restoredIds, rewardedIds: save.rewardedIds });
+  return structuredClone({ regionId: save.checkpoint.regionId, point: save.checkpoint.point, squad: save.checkpoint.squadIds, activeHeroId: save.checkpoint.activeHeroId, heroes: save.heroes, items: save.items, equipment: save.equipment, restoredIds: save.restoredIds, rewardedIds: save.rewardedIds, ...(save.costumes ? { costumes: save.costumes } : {}) });
 }
 export function elapsedSince(savedAt: number, now = Date.now(), maximumMs = 86_400_000): { rawMs: number; elapsedMs: number; reason: 'normal' | 'clock-backward' | 'clamped' } {
   timestamp(savedAt); timestamp(now); timestamp(maximumMs);
@@ -240,6 +247,22 @@ export function applyAction(current: SaveSnapshot, action: SaveAction, content: 
   save.contentVersion = content.configVersion; save.configVersion = config.version;
   let outcome: string;
   switch (action.type) {
+    case 'receive-combat-kit': {
+      idle(save);
+      let added = 0;
+      for (const definitionId of COMBAT_KIT) {
+        getDefinition(content.weapons, definitionId);
+        const itemId = 'probe-' + definitionId, previous = save.items[itemId];
+        if (previous && previous.definitionId !== definitionId) fail('conflict', 'Combat kit instance ID is already occupied');
+        if (!previous) { save.items[itemId] = { definitionId, level: 1 }; added++; }
+      }
+      outcome = added ? 'combat-kit-received' : 'combat-kit-already-owned'; break;
+    }
+    case 'costume': {
+      idle(save); checkId(action.heroId);
+      if (!own(save.heroes, action.heroId) || !getDefinition(content.heroes, action.heroId).costumes?.includes(action.costume)) fail('equipment', 'Costume is unavailable for this hero');
+      (save.costumes ??= {})[action.heroId] = action.costume; outcome = 'costume'; break;
+    }
     case 'checkpoint':
       idle(save); validateCheckpoint(action.checkpoint, content, save);
       save.checkpoint = copyCheckpoint(action.checkpoint); outcome = 'checkpoint'; break;

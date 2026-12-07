@@ -1,5 +1,5 @@
 import './style.css';
-import { DEFAULT_CONTENT, getDefinition } from './content.js';
+import { DEFAULT_CONTENT, COMBAT_KIT, getDefinition } from './content.js';
 import { createState, applyProgress, command, getCheckpoint, getView, step, type GameState } from './core.js';
 import { DEMO_LEDGER, ProgressionError, canonical, getUpgradeQuote, toProgressView, type CommitResult, type Operation, type SaveAction, type SaveSnapshot } from './progression.js';
 import { openPersistence, type GameStore } from './persistence.js';
@@ -228,12 +228,18 @@ function updateSquad(): void {
 }
 function renderRoster(): void {
   if (!save || !state) return;
-  const signature = canonical([save.equipment, save.items, save.checkpoint.squadIds, save.checkpoint.activeHeroId, saving]);
+  const signature = canonical([save.equipment, save.items, save.costumes ?? {}, save.checkpoint.squadIds, save.checkpoint.activeHeroId, saving]);
   if (signature === rosterSignature) return; rosterSignature = signature; element('roster').replaceChildren();
+  if (COMBAT_KIT.some(id => !save!.items['probe-' + id])) {
+    const kit = document.createElement('button'); kit.id = 'receive-combat-kit'; kit.className = 'secondary'; kit.textContent = 'Взять луки и огненный посох'; kit.disabled = saving;
+    kit.addEventListener('click', () => { if (canAct()) perform({ type: 'receive-combat-kit' }, result => { applyCommitted(result); notice('Набор оружия получен бесплатно. Выберите его для Стража или Следопыта.'); }); });
+    element('roster').append(kit);
+  }
   for (const hero of DEFAULT_CONTENT.heroes.filter(hero => !!save!.heroes[hero.id])) {
     const card = document.createElement('div'); card.className = 'roster-card'; card.dataset.hero = hero.id;
     const heading = document.createElement('h3'); heading.textContent = hero.name;
-    const description = document.createElement('p'); description.textContent = hero.passive.name + ' · ' + (hero.weaponKinds.includes('staff') ? 'Посох' : 'Клинок') + (hero.weaponKinds.length > 1 ? ' / клинок' : '') + ' · уровень ' + save.heroes[hero.id]!.level;
+    const names = { blade: 'клинок', staff: 'посох', bow: 'лук' };
+    const description = document.createElement('p'); description.textContent = hero.passive.name + ' · ' + hero.weaponKinds.map(kind => names[kind]).join(' / ') + ' · уровень ' + save.heroes[hero.id]!.level;
     const select = document.createElement('select'); select.id = 'equipment-' + hero.id; select.setAttribute('aria-label', 'Оружие: ' + hero.name); select.disabled = saving;
     for (const [itemId, item] of Object.entries(save.items)) {
       const weapon = getDefinition(DEFAULT_CONTENT.weapons, item.definitionId); if (!hero.weaponKinds.includes(weapon.kind)) continue;
@@ -243,6 +249,9 @@ function renderRoster(): void {
       option.disabled = !!owner && owner !== hero.id; option.selected = save.equipment[hero.id] === itemId; select.append(option);
     }
     select.addEventListener('change', () => { if (!canAct()) return; perform({ type: 'equip', heroId: hero.id, itemId: select.value }, result => { applyCommitted(result); notice('Оружие сохранено.'); }); });
+    const costume = document.createElement('select'); costume.id = 'costume-' + hero.id; costume.setAttribute('aria-label', 'Костюм: ' + hero.name); costume.disabled = saving;
+    for (const look of hero.costumes ?? []) { const option = document.createElement('option'); option.value = look; option.textContent = look === 'forest' ? 'Лесной костюм' : 'Алый костюм'; option.selected = (save.costumes?.[hero.id] ?? 'forest') === look; costume.append(option); }
+    costume.addEventListener('change', () => { if (canAct()) perform({ type: 'costume', heroId: hero.id, costume: costume.value as 'forest' | 'scarlet' }); });
     const actions = document.createElement('div'); actions.className = 'button-row';
     const choose = document.createElement('button'); choose.className = 'secondary'; choose.textContent = save.checkpoint.activeHeroId === hero.id ? 'Активный герой' : 'Выбрать героя';
     choose.disabled = saving || !save.checkpoint.squadIds.includes(hero.id); choose.addEventListener('click', () => swap(hero.id)); actions.append(choose);
@@ -262,6 +271,9 @@ function renderRoster(): void {
       const copy = document.createElement('div'); copy.className = 'roster-identity-copy'; copy.append(heading, description);
       identity.append(portrait, copy); card.append(identity, select, actions);
     } else card.append(heading, description, select, actions);
+    if (hero.costumes?.length) card.append(costume);
+    const equipped = getDefinition(DEFAULT_CONTENT.weapons, save.items[save.equipment[hero.id]!]!.definitionId);
+    if (equipped.kind !== 'blade') { const hint = document.createElement('p'); hint.textContent = 'Автоатака: 1 снаряд · первая способность: 2 · ульта: ' + (equipped.appearance === 'composite' ? 'серия из 3' : 'веер из 3') + ' · дальность ' + equipped.range; card.append(hint); }
     element('roster').append(card);
   }
 }
@@ -383,6 +395,7 @@ Object.defineProperty(window, 'restoreGame', { configurable: false, value: Objec
   ready, buildId: __PWA_BUILD_ID__, buildInfo: __BUILD_INFO__, phase: state?.phase ?? 'loading', paused: paused(), saving, error,
   player: state?.player ?? null, enemies: state?.enemies ?? [], progress: save, view: state ? getView(state) : null,
   heroCombat: state?.heroCombat ?? {}, heroHp: state?.heroHp ?? {}, result: state?.result ?? null,
+  projectiles: state?.projectiles ?? [], pendingAttacks: state?.pendingHits ?? [], events: state?.events ?? [],
   renderer: renderer?.diagnostics() ?? null, controls: controls.diagnostics(), storage: store?.diagnostics() ?? null,
   clock: { steps: clock.totalSteps, droppedMs: clock.totalDroppedMs }, lastCommit
 }) }) });

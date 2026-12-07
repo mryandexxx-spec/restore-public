@@ -47,7 +47,7 @@ test('data validation rejects duplicate IDs, broken references and unsupported d
   assert.throws(() => validateContent(duplicate), /unique/);
   const broken = structuredClone(DEFAULT_CONTENT); broken.encounters[0].arenaId = 'missing';
   assert.throws(() => validateContent(broken), /Unknown content/);
-  const invalid = structuredClone(DEFAULT_CONTENT); invalid.heroes[0].weaponKinds = ['bow'];
+  const invalid = structuredClone(DEFAULT_CONTENT); invalid.heroes[0].weaponKinds = ['laser'];
   assert.throws(() => validateContent(invalid), /Invalid hero/);
   const gate = structuredClone(DEFAULT_CONTENT); gate.regions[0].gates[0].restorationId = 'old-forge';
   assert.throws(() => validateContent(gate), /gate restoration/);
@@ -202,7 +202,10 @@ test('aim preview and cancel spend nothing; directional release changes the actu
   assert.equal(s.enemies[0].hp, s.enemies[0].maxHp);
   const hit = fixture({ weapon: 'staff' }); near(hit, 160);
   command(hit, { type: 'aim', skill: 'ability1', direction: { x: 1, y: 0 } });
-  step(hit, { ...idle, ability1: true }); ticks(hit, 9);
+  hit.heroCombat.vanguard.cooldowns.auto = 999;
+  step(hit, { ...idle, ability1: true }); ticks(hit, 15);
+  assert.ok(hit.projectiles.length > 0); assert.equal(hit.enemies[0].hp, hit.enemies[0].maxHp);
+  ticks(hit, 25);
   assert.ok(hit.enemies[0].hp < hit.enemies[0].maxHp); assert.equal(hit.aim, null);
 });
 

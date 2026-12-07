@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { ACTOR_TEXTURE_ASSETS, BODY_ART, WEAPON_ART, WALK_ART } from '../test-build/actor-assets.js';
+import { directAssets, directClips, directFrame } from '../test-build/direct-art.js';
 
 const assetIds = ACTOR_TEXTURE_ASSETS.map(asset => asset.id).sort();
 const finitePoint = (value, label) => assert.ok(value && Number.isFinite(value.x) && Number.isFinite(value.y), 'Invalid rendered ' + label);
@@ -7,6 +8,26 @@ const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 
 /** Values come from the actual Phaser image transforms, not requested placement. */
 export function assertActorAttachment(view) {
+  if (view.direct) {
+    const clip = directClips[view.direct.clip]; assert.ok(clip, 'Unknown direct clip');
+    assert.equal(view.bodyTexture, clip.texture); assert.equal(view.bodyFrame, String(view.direct.frame));
+    assert.ok(clip.frames[view.direct.frame]); assert.equal(view.direct.bodyHeight, clip.bodyHeight);
+    assert.ok(Math.abs(view.direct.scale * clip.bodyHeight - 116) < 1e-8);
+    assert.ok(view.direct.clip.startsWith(view.direct.costume + '-'), 'Costume changed during an action');
+    finitePoint(view.worldFoot, 'direct foot'); finitePoint(view.rootPoint, 'direct root');
+    const footError = distance(view.worldFoot, view.rootPoint); assert.ok(footError < .025, 'Direct frame foot detached');
+    let gripError = 0;
+    if (view.direct.bakedWeapon) {
+      assert.equal(view.weaponVisible, false, 'Baked held object has a second independent object over it');
+      const action = view.direct.action; assert.ok(action);
+      assert.equal(view.direct.frame, directFrame(view.direct.time, action.windup, action.cycle));
+    } else if (view.weaponVisible) {
+      finitePoint(view.worldHand, 'direct hand'); finitePoint(view.worldGrip, 'direct grip');
+      gripError = distance(view.worldHand, view.worldGrip); assert.ok(gripError < .025, 'Carried object detached from hand');
+      assert.ok(view.order.hand > view.order.weapon && view.order.weapon > view.order.body);
+    }
+    assert.equal(view.gait, null); return { footError, gripError };
+  }
   const body = BODY_ART[view.bodyId];
   assert.ok(body, 'Unknown rendered body: ' + view.bodyId);
   assert.equal(view.bodyTexture, body.texture);
@@ -78,6 +99,7 @@ export function assertActorArt(value) {
   const art = value.renderer?.art?.actors;
   assert.ok(art, 'Read-only actor art diagnostics missing');
   assert.equal(art.ready, true); assert.deepEqual([...art.loaded].sort(), assetIds); assert.deepEqual(art.missing, []);
+  assert.deepEqual([...art.directLoaded].sort(), directAssets.map(asset => asset.id).sort()); assert.deepEqual(art.directMissing, []);
   assert.ok(Array.isArray(art.views) && art.views.some(view => view.actorId === 'player'), 'Painted player is not rendered');
   for (const view of art.views) assertActorAttachment(view);
   assert.ok(Array.isArray(art.observed), 'Rendered pose evidence missing');
