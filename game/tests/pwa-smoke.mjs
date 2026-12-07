@@ -470,7 +470,7 @@ try {
     await page.waitForFunction(async()=>{const r=await navigator.serviceWorker.getRegistration();return !r.installing&&!r.waiting;},undefined,{timeout:15000});
     assert.equal((await workers(keeper)).activeId,source.sourceSha);assert.equal((await snapshot()).buildId,source.sourceSha);assert.deepEqual(durable((await journal(keeper)).save),profile);
     await settings(target=>click('#fps60',target),s=>s.progress.settings.fps===60,second);profile=durable(await ready(second));
-    assert.equal((await journal()).control.activeBuildId,source.sourceSha);evidence.failedInstall={injectedInstallFailures,oldShellUsable:true,nextOrdinaryWrite:true};failCandidate=false;
+    assert.equal((await journal()).control.activeBuildId,source.sourceSha);evidence.failedInstall={injectedInstallFailures,oldShellUsable:true,nextOrdinaryWrite:true};
   });
 
   await stage('busy game window vetoes activation and generic SKIP_WAITING stays blocked',async()=>{
@@ -483,7 +483,7 @@ try {
     try{await second.mouse.move(x+box.width*.3,y+box.width*.15);await waitState('scout approach',s=>s.view.canScout,second);}
     finally{await second.mouse.up();}
     await click('#explore',second);await waitState('scout',s=>s.phase==='scout'&&!s.saving,second);await click('#enter',second);await waitState('real battle',s=>s.phase==='arena'&&!s.saving,second);
-    release='b';await second.evaluate(async()=>{await(await navigator.serviceWorker.getRegistration()).update();});
+    failCandidate=false;release='b';await second.evaluate(async()=>{await(await navigator.serviceWorker.getRegistration()).update();});
     const waiting=await waitWorkers('candidate waits during real battle',v=>v.activeId===source.sourceSha&&v.waitingId===candidateId,keeper);
     await keeper.evaluate(async scope=>{(await navigator.serviceWorker.getRegistration(scope)).waiting.postMessage({type:'SKIP_WAITING'});},basePath);
     await delay(700);assert.equal((await workers(keeper)).activeId,source.sourceSha);
@@ -530,7 +530,7 @@ try {
     requests: evidence.failedRequests.filter(expectedOfflineWorkerFailure),
     console: evidence.consoleErrors.filter(expectedOfflineWorkerFailure),
   };
-  const expectedFailure = value => value.url?.endsWith('/restore-public/uncached-probe.txt') || expectedOfflineWorkerFailure(value) || (value.stage===failedInstallStage&&injectedInstallFailures>0&&((value.url||'').includes(basePath+'build-info.json')||/bad-precaching-response/.test(value.text||'')));
+  const expectedFailure = value => value.url?.endsWith('/restore-public/uncached-probe.txt') || expectedOfflineWorkerFailure(value) || ([failedInstallStage,'busy game window vetoes activation and generic SKIP_WAITING stays blocked'].includes(value.stage)&&injectedInstallFailures>0&&((value.url||'').includes(basePath+'build-info.json')||/bad-precaching-response/.test(value.text||'')));
   const unexpectedRequests = evidence.failedRequests.filter(value => !expectedFailure(value));
   const unexpectedConsole = evidence.consoleErrors.filter(value => !expectedFailure(value));
   assert.deepEqual(evidence.pageErrors, [], 'Browser runtime errors');
