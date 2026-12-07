@@ -28,12 +28,12 @@ export function createCharacter(textures) {
   function region(name,image,parent,w,h,x=0,y=0,rotation=0) {
     return slot(name,parent,makeAttachment(name,image,transform(x,y,rotation),w,h));
   }
-  function mesh(name,image,parent,bind) {
-    const rows=28, cols=8, weights=[], uvs=[], triangles=[];
+  function mesh(name,image,parent,bind,textureV=v=>v,rows=28,cols=8) {
+    const weights=[], uvs=[], triangles=[];
     for (let row=0; row<=rows; row++) for (let col=0; col<=cols; col++) {
       const u=col/cols, v=row/rows;
       weights.push(bind(u,v).filter(point => point.weight>0));
-      uvs.push(u,v);
+      uvs.push(u,textureV(v));
       if (row<rows && col<cols) {
         const a=row*(cols+1)+col;
         triangles.push(a,a+1,a+cols+1,a+1,a+cols+2,a+cols+1);
@@ -80,14 +80,25 @@ export function createCharacter(textures) {
     // includes the bend painted into each sleeve, not just its fabric thickness.
     const centers=near?[[0,.24],[.14,.28],[.48,.57],[.76,.75],[1,.74]]:
       [[0,.76],[.14,.67],[.52,.38],[.78,.37],[1,.49]];
-    mesh('arm_'+side,'arm_'+side,upper,(u,v)=>{
-      const s=at([[0,-15],[.16,4],[.53,58],[.92,112],[1,120]],v);
-      const cross=(u-at(centers,v))*(near?58:55);
-      const lower=clamp((s-50)/16);
-      const cap=.78*(1-clamp((s+10)/21));
-      const [cx,cy]=rest.world[chest].inverse().apply(rest.world[upper].apply([s,cross]));
-      return [vertex(chest,cx,cy,cap),vertex(upper,s,cross,1-lower-cap),vertex(fore,s-58,cross,lower)];
-    });
+    const fabric='arm_'+side;
+    const lengthStops=[[0,-15],[.16,4],[.53,58],[.92,112],[1,120]];
+    // Rounded overlapping ends rotate independently. A single shared row at a
+    // folded elbow would collapse when its two bone transforms face each other.
+    for(const lower of [false,true]) {
+      const first=lower?.445:0, last=lower?1:.615;
+      const mapV=t=>first+(last-first)*t;
+      mesh(lower?'cuff_'+side:fabric,fabric,lower?fore:upper,(u,t)=>{
+        const v=mapV(t), s=at(lengthStops,v);
+        const overlap=lower?Math.max(0,58-s):Math.max(0,s-58);
+        const radius=lower?58-at(lengthStops,first):at(lengthStops,last)-58;
+        const round=Math.sqrt(Math.max(0,1-(overlap/radius)**2));
+        const cross=(u-at(centers,v))*(near?58:55)*round;
+        if(lower) return [vertex(fore,s-58,cross,1)];
+        const cap=.78*(1-clamp((s+10)/21));
+        const [cx,cy]=rest.world[chest].inverse().apply(rest.world[upper].apply([s,cross]));
+        return [vertex(chest,cx,cy,cap),vertex(upper,s,cross,1-cap)];
+      },mapV,15,6);
+    }
   }
   function leg(side) {
     const near=side==='near', thigh=ids['thigh_'+side], shin=ids['shin_'+side], foot=ids['foot_'+side];
@@ -138,7 +149,7 @@ export function createCharacter(textures) {
     attachments.push(makeAttachment('grip_'+side,'grip_'+side,transform(7,0),24,17));
     if(side==='far') attachments.push(makeAttachment('hand_open','hand_open',transform(11,1,-17),32,24));
   }
-  const outfitSlots=[slots.torso,slots.arm_near,slots.arm_far].map(slot => {
+  const outfitSlots=[slots.torso,slots.arm_near,slots.arm_far,slots.cuff_near,slots.cuff_far].map(slot => {
     const attachment=structuredClone(doc.slots[slot].attachments[0]);
     attachment.image+='_ochre';
     return {slot,attachments:[attachment]};

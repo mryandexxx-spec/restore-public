@@ -24,3 +24,37 @@ test('at full draw the near elbow clears the shoulder and the extended hand aims
   assert.ok(pose.world[ids.mount_far].tx > pose.world[ids.upperarm_far].tx + 100);
   assert.ok(Math.abs(pose.world[ids.mount_far].ty - pose.world[ids.mount_near].ty) < 14);
 });
+
+// These are the two actions where the first master actually lost visible pieces.
+// At this export scale, ten opaque pixels distinguish a hand from edge noise.
+function largeIslands(png, rect) {
+  const {w,h,x,y}=rect;
+  const mask=new Uint8Array(w*h), queue=new Int32Array(w*h);
+  for(let row=0; row<h; row++) for(let col=0; col<w; col++)
+    mask[row*w+col]=png.rgba[4*((row+y)*png.width+x+col)+3]>=64;
+  let islands=0;
+  for(let start=0; start<mask.length; start++) {
+    if(!mask[start]) continue;
+    let tail=1; queue[0]=start; mask[start]=0;
+    for(let i=0; i<tail; i++) {
+      const px=queue[i]%w, py=Math.floor(queue[i]/w);
+      for(let ny=Math.max(0,py-1); ny<=Math.min(h-1,py+1); ny++)
+        for(let nx=Math.max(0,px-1); nx<=Math.min(w-1,px+1); nx++) {
+          const index=ny*w+nx;
+          if(mask[index]) {mask[index]=0; queue[tail++]=index;}
+        }
+    }
+    if(tail>=10) islands++;
+  }
+  return islands;
+}
+test('walk and cast keep the rendered figure connected throughout both outfits',()=>{
+  for(const outfit of ['teal','ochre']) for(const clip of ['walk','cast']) {
+    const doc=compileOutfit(character.doc,outfit);
+    const {output}=exportClip(doc,textures,clip,character.ids);
+    const png=output.files.find(file=>file.png).png;
+    const {frames}=JSON.parse(output.files.find(file=>file.path.endsWith('.json')).text);
+    for(const [name,{frame}] of Object.entries(frames))
+      assert.equal(largeIslands(png,frame),1,outfit+' '+name);
+  }
+});
