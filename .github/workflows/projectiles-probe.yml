@@ -1,0 +1,59 @@
+name: Projectile probe
+on:
+  push:
+    branches: [research/07-direct-clips]
+    paths:
+      - 'experiments/direct-clips/projectiles/**'
+      - '.github/workflows/projectiles-probe.yml'
+permissions:
+  contents: read
+concurrency:
+  group: projectiles-probe-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  probe:
+    if: github.repository == 'mryandexxx-spec/restore-public'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    env:
+      npm_config_ignore_scripts: 'true'
+      npm_config_audit: 'false'
+      npm_config_fund: 'false'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24.23.0'
+      - name: Check projectile simulation only
+        shell: bash
+        run: |
+          mkdir -p experiments/direct-clips/projectiles/evidence
+          node --test experiments/direct-clips/projectiles/core.test.mjs | tee experiments/direct-clips/projectiles/evidence/native.log
+          node experiments/direct-clips/projectiles/build.mjs
+      - name: Install existing pinned browser tooling
+        working-directory: game
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Install pinned WebKit
+        working-directory: game
+        run: npm exec -- playwright install --with-deps webkit
+      - name: Exercise standalone mobile probe and record
+        run: node experiments/direct-clips/projectiles/verify.cjs
+      - name: Verify source remains clean
+        run: git diff --exit-code
+      - name: Bound review evidence
+        id: limit
+        if: always()
+        run: |
+          node -e "const fs=require('fs'),p='experiments/direct-clips/projectiles/';let n=0;function walk(d){if(!fs.existsSync(d))return;for(const e of fs.readdirSync(d,{withFileTypes:true})){const f=d+'/'+e.name;if(e.isDirectory())walk(f);else n+=fs.statSync(f).size;}}walk(p+'evidence');if(fs.existsSync(p+'RESTORE-07-projectiles.html'))n+=fs.statSync(p+'RESTORE-07-projectiles.html').size;console.log(n);if(n>25000000)process.exit(1);"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always() && steps.limit.outcome == 'success'
+        with:
+          name: projectiles-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            experiments/direct-clips/projectiles/RESTORE-07-projectiles.html
+            experiments/direct-clips/projectiles/evidence/
+          retention-days: 7
+          if-no-files-found: error
