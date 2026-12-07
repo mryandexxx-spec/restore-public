@@ -18,10 +18,10 @@ export interface HeroDef {
   passive: { name: string; kind: 'guard' | 'haste' | 'power'; amount: number };
   skills: { ability1: SkillDef; ability2: SkillDef; ultimate: SkillDef };
 }
-export interface WeaponDef { id: string; name: string; color: number; kind: WeaponKind; damage: number; range: number; cooldown: number; windup: number; projectile?: ProjectileSpec; emitter?: Vec2; gestureDuration?: number; appearance?: 'plain' | 'composite' }
+export interface WeaponDef { id: string; name: string; color: number; kind: WeaponKind; damage: number; range: number; cooldown: number; windup: number; projectile?: ProjectileSpec; emitter?: Vec2; gestureDuration?: number; skillRangeMultiplier?: number; appearance?: 'plain' | 'composite' }
 export interface EnemyDef {
   id: string; name: string; kind: 'boss' | 'mob'; color: number; maxHp: number; damage: number; speed: number;
-  radius: number; attackRange: number; telegraphSeconds: number; telegraphRadius: number; cooldown: number;
+  attackVisual?: 'blade' | 'pulse'; radius: number; attackRange: number; telegraphSeconds: number; telegraphRadius: number; cooldown: number;
 }
 export interface ArenaDef { id: string; name: string; zone: ZoneDef }
 export interface EnemySpawn extends Vec2 { id: string; enemyId: string }
@@ -86,14 +86,14 @@ export const DEFAULT_CONTENT: Content = {
   ],
   weapons: [
     { id: 'blade', name: 'Клинок', kind: 'blade', color: 0xe7dcaa, damage: 15, range: 105, cooldown: 0.65, windup: 0.18 },
-    { id: 'staff', name: 'Ледяной посох', kind: 'staff', color: 0x8ddcec, damage: 10, range: 235, cooldown: 0.95, windup: 0.25, projectile: { visual: 'ice', speed: 330, radius: 5 } },
-    { id: 'fire-staff', name: 'Огненный посох', kind: 'staff', color: 0xffaa65, damage: 10, range: 215, cooldown: 0.95, windup: 0.25, projectile: { visual: 'fire', speed: 270, radius: 7 } },
-    { id: 'bow', name: 'Лесной лук', kind: 'bow', color: 0xe3c398, damage: 12, range: 270, cooldown: 0.8, windup: 0.3, appearance: 'plain', projectile: { visual: 'arrow', speed: 430, radius: 3 } },
-    { id: 'composite-bow', name: 'Составной лук', kind: 'bow', color: 0xe5d6b3, damage: 12, range: 305, cooldown: 0.85, windup: 0.32, appearance: 'composite', projectile: { visual: 'arrow', speed: 465, radius: 3 } }
+    { id: 'staff', name: 'Ледяной посох', kind: 'staff', skillRangeMultiplier: 1.5, color: 0x8ddcec, damage: 10, range: 360, cooldown: 0.95, windup: 0.25, projectile: { visual: 'ice', speed: 330, radius: 5 } },
+    { id: 'fire-staff', name: 'Огненный посох', kind: 'staff', skillRangeMultiplier: 1.5, color: 0xffaa65, damage: 10, range: 340, cooldown: 0.95, windup: 0.25, projectile: { visual: 'fire', speed: 270, radius: 7 } },
+    { id: 'bow', name: 'Лесной лук', kind: 'bow', skillRangeMultiplier: 1.5, color: 0xe3c398, damage: 12, range: 420, cooldown: 0.8, windup: 0.3, appearance: 'plain', projectile: { visual: 'arrow', speed: 430, radius: 3 } },
+    { id: 'composite-bow', name: 'Составной лук', kind: 'bow', skillRangeMultiplier: 1.5, color: 0xe5d6b3, damage: 12, range: 460, cooldown: 0.85, windup: 0.32, appearance: 'composite', projectile: { visual: 'arrow', speed: 465, radius: 3 } }
   ],
   enemies: [
-    { id: 'sentinel', name: 'Теневой страж', kind: 'boss', color: 0xba6c83, maxHp: 165, damage: 21, speed: 76, radius: 25, attackRange: 245, telegraphSeconds: 0.85, telegraphRadius: 82, cooldown: 1.15 },
-    { id: 'forge-keeper', name: 'Страж мастерской', kind: 'boss', color: 0xc49b61, maxHp: 205, damage: 23, speed: 70, radius: 27, attackRange: 255, telegraphSeconds: 0.9, telegraphRadius: 88, cooldown: 1.2 }
+    { id: 'sentinel', name: 'Теневой страж', attackVisual: 'blade', kind: 'boss', color: 0xba6c83, maxHp: 165, damage: 21, speed: 76, radius: 25, attackRange: 245, telegraphSeconds: 0.85, telegraphRadius: 82, cooldown: 1.15 },
+    { id: 'forge-keeper', name: 'Страж мастерской', attackVisual: 'blade', kind: 'boss', color: 0xc49b61, maxHp: 205, damage: 23, speed: 70, radius: 27, attackRange: 255, telegraphSeconds: 0.9, telegraphRadius: 88, cooldown: 1.2 }
   ],
   arenas: [
     { id: 'bridge-arena', name: 'Подступы к переправе', zone: { bounds: { x: 40, y: 40, width: 1040, height: 680 }, spawn: { x: 250, y: 380 }, walls: [{ x: 500, y: 160, width: 70, height: 130 }] } },
@@ -177,6 +177,7 @@ export function validateContent(c: Content): void {
     if (hero.skills.ability1.cooldown <= 0 || hero.skills.ability2.cooldown <= 0) throw new Error('Active skills require cooldown');
   }
   for (const weapon of c.weapons) {
+    if (weapon.skillRangeMultiplier !== undefined && !positive(weapon.skillRangeMultiplier)) throw new Error('Invalid skill range multiplier');
     if (!['blade', 'staff', 'bow'].includes(weapon.kind) || ![weapon.damage, weapon.range, weapon.cooldown, weapon.windup].every(positive) || weapon.windup > weapon.cooldown) throw new Error('Invalid weapon');
     if (weapon.gestureDuration !== undefined && (!positive(weapon.gestureDuration) || weapon.gestureDuration <= weapon.windup)) throw new Error('Invalid gesture duration');
     if (weapon.emitter && ![weapon.emitter.x, weapon.emitter.y].every(finite)) throw new Error('Invalid weapon emitter');
@@ -184,6 +185,7 @@ export function validateContent(c: Content): void {
     if (weapon.kind === 'bow' && (!weapon.projectile || weapon.projectile.visual !== 'arrow' || !['plain', 'composite'].includes(weapon.appearance ?? ''))) throw new Error('Invalid bow');
   }
   for (const enemy of c.enemies) {
+    if (enemy.attackVisual && !['blade', 'pulse'].includes(enemy.attackVisual)) throw new Error('Invalid enemy attack visual');
     if (!['boss', 'mob'].includes(enemy.kind) || ![enemy.maxHp, enemy.damage, enemy.speed, enemy.radius, enemy.attackRange, enemy.telegraphSeconds, enemy.telegraphRadius, enemy.cooldown].every(positive) || enemy.maxHp < 1) throw new Error('Invalid enemy');
   }
   for (const arena of c.arenas) zone(arena.zone);

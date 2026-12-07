@@ -15,7 +15,11 @@ const golden=JSON.parse(readFileSync(new URL('./fixtures/projectile-parity.json'
 test('all 864 original per-tick gameplay traces survive new projectile presentation facts',()=>{
   assert.equal(golden.baseline,'8dff129be1a5922e7037fe3e40b3ee96bd019a5e');
   assert.equal(golden.count,cases().length);
-  const actual=cases().map(c=>runCase(api,c));
+  // Preserve the historical combat inputs for this old golden; the owner now
+  // explicitly changed ranged reach. New-range collision tests run below.
+  const legacy=structuredClone(api.DEFAULT_CONTENT), ranges={staff:235,'fire-staff':215,bow:270,'composite-bow':305};
+  for(const w of legacy.weapons) if(ranges[w.id]){w.range=ranges[w.id];delete w.skillRangeMultiplier;}
+  const actual=cases().map(c=>runCase({...api,DEFAULT_CONTENT:legacy},c));
   assert.equal(createHash('sha256').update(JSON.stringify(actual)).digest('hex'),golden.digest);
 });
 test('registered sockets, tangent and contact are continuous across both mirrored views and all distances',()=>{
@@ -56,4 +60,15 @@ test('original projectile texture has three bounded cells, no external inputs, a
   assert.match(svg,/width="288" height="48"/);assert.ok(Buffer.byteLength(svg)<6000);
   assert.doesNotMatch(svg,/<script|<image|href=|filter=/i);
   assert.match(readFileSync(new URL('../pwa.config.mjs',import.meta.url),'utf8'),/actors\/\*\.\{svg,json,png,webp\}/);
+});
+
+test('extended ranged reach hits beyond the old range and retains wall collision',()=>{
+  const old={staff:235,'fire-staff':215,bow:270,'composite-bow':305};
+  for(const weapon of Object.keys(old)) {
+    const def=api.DEFAULT_CONTENT.weapons.find(w=>w.id===weapon);
+    assert.ok(def.range>=old[weapon]*1.45);
+    const c={weapon,distance:'edge',direction:{x:1,y:0},side:0,pattern:'single',outcome:'hit'};
+    assert.ok(runCase(api,c).damage>0,weapon+' cannot hit at extended edge');
+    assert.equal(runCase(api,{...c,distance:'mid',outcome:'wall'}).damage,0);
+  }
 });

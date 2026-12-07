@@ -49,7 +49,7 @@ test('release follows windup, then only a real flight contact deals damage', () 
   ticks(s, 30); assert.equal(hp - s.enemies[0].hp, 12); assert.equal(s.projectiles.length, 0);
 });
 test('acquisition radius is weapon data and manual priority cannot shoot through walls', () => {
-  const short = fixture('bow', 310), long = fixture('composite-bow', 310); step(short, idle); step(long, idle);
+  const short = fixture('bow', 450), long = fixture('composite-bow', 450); step(short, idle); step(long, idle);
   assert.equal(short.pendingHits.length, 0); assert.equal(long.pendingHits.length, 1);
   const blocked = fixture(); blocked.content.arenas[0].zone.walls = [{ x: 690, y: 340, width: 2, height: 80 }];
   assert.equal(command(blocked, { type: 'target', id: blocked.enemies[0].id }), true); step(blocked, idle); assert.equal(blocked.targetId, null); assert.equal(blocked.pendingHits.length, 0);
