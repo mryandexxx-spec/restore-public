@@ -1,0 +1,67 @@
+{
+  "combinations": {
+    "ivan/prince/hunter": [
+      "idle",
+      "walk",
+      "hit",
+      "death",
+      "bow"
+    ],
+    "ivan/prince/birch": [
+      "idle",
+      "walk",
+      "hit",
+      "death",
+      "bow"
+    ],
+    "ivan/travel/hunter": [
+      "idle",
+      "walk",
+      "hit",
+      "death",
+      "bow"
+    ],
+    "ivan/travel/birch": [
+      "idle",
+      "walk",
+      "hit",
+      "death",
+      "bow"
+    ],
+    "yaga/forest/staff": [
+      "idle",
+      "walk",
+      "hit",
+      "death",
+      "cast"
+    ],
+    "yaga/forest/broom": [
+      "idle",
+      "walk",
+      "hit",
+      "death",
+      "cast"
+    ],
+    "yaga/winter/staff": [
+      "idle",
+      "walk",
+      "hit",
+      "death",
+      "cast"
+    ],
+    "yaga/winter/broom": [
+      "idle",
+      "walk",
+      "hit",
+      "death",
+      "cast"
+    ]
+  },
+  "clipConfigurations": 40,
+  "uniqueAtlases": 32,
+  "engine": "4.2.1",
+  "browser": "131.0.6778.85",
+  "switchBeforeAndAfterEvent": "pass",
+  "offline": true,
+  "errors": []
+}
