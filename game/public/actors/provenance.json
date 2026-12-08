@@ -100,31 +100,6 @@
         "originalBytes": 430760,
         "originalGitRef": "f54a0ed82eaa1f22e8c261a97999860bde9d696d"
       }
-    },
-    {
-      "id": "guardian-portrait",
-      "file": "actors/guardian-portrait.webp",
-      "bytes": 1242148,
-      "sha256": "0d069d5bb0ff43f998227cdf2fe86fa687111f782b2251fade6fa3679de4c309",
-      "width": 1254,
-      "height": 1254,
-      "role": "portrait",
-      "source": {
-        "type": "generated",
-        "tool": "native-imagegen",
-        "attempts": 1,
-        "originalBytes": false,
-        "thirdPartyPack": false
-      },
-      "encoding": {
-        "format": "lossless-webp",
-        "exactRgba": true,
-        "rgbaSha256": "82b8765de91502f65688f2f8bd523aedf2bc1c7dae091af709a8fbf1ba779e53",
-        "originalFile": "actors/guardian-portrait.png",
-        "originalSha256": "51c9fa28cb96c0844ee519f88882dcefe48b2d933228493439f886d6ddd9c5e5",
-        "originalBytes": 1911943,
-        "originalGitRef": "f54a0ed82eaa1f22e8c261a97999860bde9d696d"
-      }
     }
   ]
 }

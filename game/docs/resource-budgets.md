@@ -4,10 +4,10 @@ OPT1 separates install bytes, runtime image residency and review-transfer size.
 It uses the existing Phaser/Workbox pins and adds no dependencies. Gameplay rules
 and save schemas are unchanged.
 
-The 13 initial painted PNGs are delivered as lossless WebP. Exact decoded RGBA
+The 13 initial painted PNGs have exact lossless WebP masters. Exact decoded RGBA
 equality was checked against every original, including RGB under transparent
 pixels. Dimensions, crop rectangles, hand/foot registration and resolution stay
-fixed. `public/image-encoding.json` records both byte hashes and pixel hashes;
+fixed. `art-masters/image-encoding.json` records both byte hashes and pixel hashes;
 original bytes remain in public Git history at `f54a0ed`.
 
 Factory catalogue metadata declares content-addressed image paths and dimensions.
@@ -78,3 +78,20 @@ globally to mixed-squad weapons. The primary roster uses the authored Factory
 weapon names for Ivan/Yaga. No new image catalogue entries or runtime
 dependencies are introduced. The mixed-roster WebKit journey is part of the
 existing Factory smoke, including actual combat swaps and offline reopening.
+
+
+## Scenery and review delivery
+
+Six full-image props use precomputed display-sized WebP derivatives. The original
+1254 px masters and the retired pre-R5 portrait live outside the Vite public tree.
+The two atlases retain native frame coordinates and pixels. A prop keeps its
+normalized anchor and projected size. Rebuild only when a master or its required
+display size changes using the offline Pillow script `scripts/scenery-delivery.py`.
+Commit the resulting image and provenance together. Game builds consume these
+files directly. The build reports world texture RGBA and checks the per-image
+8 MiB limit. Region area must grow through bounded sections and shared scenery,
+with section transition and eviction checks before shipping new layouts.
+
+The complete review archive uses fast lossless xz and retries dense packing if
+the result approaches the working target. The same file inventory, source
+receipts, videos, capture dimensions and hard transfer guard apply.

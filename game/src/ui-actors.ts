@@ -8,10 +8,11 @@ import type { SaveSnapshot } from './progression.js';
 
 type Rect = readonly [number, number, number, number];
 interface Layer { file: string; rect: Rect; x: number; y: number; scale: number; angle: number }
+const previewFiles = new Map([...ACTOR_TEXTURE_ASSETS, ...directAssets, ...factoryCatalog].map(a => [a.key, a.file]));
 const sourceFile = (key: string) => {
-  const asset = [...ACTOR_TEXTURE_ASSETS, ...directAssets, ...factoryCatalog].find(a => a.key === key);
+  const asset = previewFiles.get(key);
   if (!asset) throw new Error('Unknown preview source: ' + key);
-  return asset.file;
+  return asset;
 };
 
 // Reuse the game's source crops, foot/hand anchors, outfit map and equipped item.
@@ -116,12 +117,13 @@ export class ActorPreviews {
       canvas.width=240;canvas.height=280;
       const ctx=canvas.getContext('2d')!;
       const animate=node.dataset.animate==='true'&&isFactoryHero(hero)&&!matchMedia('(prefers-reduced-motion: reduce)').matches;
-      const all = animate ? Array.from({length:30},(_,tick)=>layers(save,content,hero,tick)).flat() : first;
-      const [x,y,right,bottom]=bounds(all), scale=Math.min(208/(right-x),248/(bottom-y));
+      // Authored idle previews use the same 30-tick cycle as the original bounds pass.
+      const frames = animate ? Array.from({length: 30}, (_, tick) => layers(save, content, hero, tick)) : [first];
+      const [x,y,right,bottom]=bounds(frames.flat()), scale=Math.min(208/(right-x),248/(bottom-y));
       const paint=(tick:number)=>{
         ctx.clearRect(0,0,240,280);ctx.save();
         ctx.translate(120-(x+right)/2*scale,264-bottom*scale);ctx.scale(scale,scale);
-        for(const l of layers(save,content,hero,tick)) {
+        for(const l of frames[tick % frames.length]!) {
           ctx.save();ctx.translate(l.x,l.y);ctx.rotate(l.angle);
           ctx.drawImage(images.get(l.file)!,...l.rect,0,0,l.rect[2]*l.scale,l.rect[3]*l.scale);ctx.restore();
         }

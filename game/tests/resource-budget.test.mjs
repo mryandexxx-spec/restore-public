@@ -14,11 +14,11 @@ import { pwaOptions } from '../pwa.config.mjs';
 import { imageInfo } from './image-info.mjs';
 
 test('lossless delivery matches the pixel-equivalence receipt, original provenance and measured savings', () => {
-  const receipt = JSON.parse(readFileSync('public/image-encoding.json'));
+  const receipt = JSON.parse(readFileSync('art-masters/image-encoding.json'));
   assert.equal(receipt.allDecodedRgbaIdentical, true);
   let encoded = 0, original = 0;
   for (const item of receipt.assets) {
-    const bytes = readFileSync('public/' + item.file), info = imageInfo(bytes, item.file);
+    const bytes = readFileSync((item.masterOnly ? 'art-masters/' : 'public/') + item.file), info = imageInfo(bytes, item.file);
     assert.equal(createHash('sha256').update(bytes).digest('hex'), item.sha256);
     assert.deepEqual([info.width, info.height], [item.width, item.height]);
     assert.match(item.rgbaSha256, /^[a-f0-9]{64}$/); assert.equal(item.exactRgba, true);
