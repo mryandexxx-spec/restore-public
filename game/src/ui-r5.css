@@ -13,3 +13,6 @@ html,body,#app{height:100%;height:100dvh;overscroll-behavior:none}body{-webkit-t
 @media (orientation:landscape){.joystick{width:126px;height:126px}.thumb{left:41px;top:41px}}
 @media (orientation:portrait){.joystick{width:112px;height:112px}.thumb{left:34px;top:34px}}
 @media (orientation:landscape) and (max-height:500px){.joystick{width:100px;height:100px}.thumb{left:29px;top:29px}}
+/* An update status never consumes combat input or covers the battle actions. */
+.update-note{pointer-events:none}
+#app[data-phase=arena] .update-note{top:calc(env(safe-area-inset-top) + 145px);left:max(16px,env(safe-area-inset-left));right:auto;width:min(330px,calc(100% - 32px));padding:8px 10px;font-size:11px}
