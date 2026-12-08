@@ -1,3 +1,4 @@
+import { openHero, chooseEquipment, chooseCostume, openParty, receiveKit } from './ui-actions.mjs';
 import {assertReleaseLabel} from './release-check.mjs';
 import {webkit} from 'playwright';
 import assert from 'node:assert/strict';
@@ -13,7 +14,7 @@ async function moveTo(target){const box=await page.locator('#joystick').bounding
 const view=s=>s.renderer.art.actors.views.find(a=>a.actorId==='player');
 try{
  await page.goto(base);await waitForControlledBoot(page,65000);const initial=await until('ordinary world',s=>s.phase==='world');assert.equal(initial.buildId,sha);report.version=await assertReleaseLabel(page,source);assert.equal(Object.keys(initial.progress.heroes).length,5);
- await page.locator('#collection-open').click();
+ await openParty(page);
  for(const id of ['vanguard','ranger']){await page.locator(`[data-hero="${id}"]`).getByRole('button',{name:'В отряде ✓',exact:true}).click();await until('removed '+id,s=>!s.progress.checkpoint.squadIds.includes(id));}
  for(const id of ['ivan','yaga']){await page.locator(`[data-hero="${id}"]`).getByRole('button',{name:'Взять в отряд',exact:true}).click();await until('added '+id,s=>s.progress.checkpoint.squadIds.includes(id));}
  await page.locator('#collection-close').click();await page.locator('#hero-ivan').click();let s=await until('factory renderer in mixed party',s=>view(s)?.factory?.hero==='ivan');

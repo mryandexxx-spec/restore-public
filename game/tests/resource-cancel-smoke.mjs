@@ -1,3 +1,4 @@
+import { openHero, chooseEquipment, chooseCostume, openParty, receiveKit } from './ui-actions.mjs';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { readFileSync, existsSync, statSync, writeFileSync } from 'node:fs';
@@ -48,7 +49,7 @@ const member = () => page.locator('.roster-card[data-hero="yaga"] button.quiet')
 try {
   await page.goto('http://127.0.0.1:4196/restore-public/game/?combat=factory');
   await until(() => window.restoreGame?.snapshot().ready && !window.restoreGame.snapshot().saving);
-  await page.locator('#collection-open').click(); await member().click();
+  await openParty(page); await member().click();
   const before = await until(() => !window.restoreGame.snapshot().saving &&
     window.restoreGame.snapshot().renderer.art.residency.resident.length === 2);
   await page.evaluate(async () => {

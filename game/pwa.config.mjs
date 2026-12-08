@@ -20,7 +20,7 @@ export const pwaOptions = {
     maximumFileSizeToCacheInBytes: 2 * 1024 * 1024,
     globPatterns: [
       'index.html', 'assets/*.{js,css}', 'actors/*.{svg,json,png,webp}',
-      'world/*.webp',
+      'world/*.webp', 'ui/*.{svg,png,webp,json}',
       'icons/icon-192.png', 'icons/icon-512.png', 'manifest.webmanifest',
       'build-info.json', 'THIRD_PARTY_NOTICES.txt',
     ],

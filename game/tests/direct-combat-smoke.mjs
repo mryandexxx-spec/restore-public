@@ -1,3 +1,4 @@
+import { openHero, chooseEquipment, chooseCostume, openParty, receiveKit } from './ui-actions.mjs';
 import {assertReleaseLabel} from './release-check.mjs';
 import { waitForControlledBoot } from './controlled-boot.mjs';
 import assert from 'node:assert/strict';
@@ -53,9 +54,9 @@ async function picture(name) {
 }
 async function loadout(weapon, costume) {
   await click('#collection-open');
-  await page.locator('#equipment-vanguard').selectOption(weapon === 'staff' ? 'spare-staff' : 'probe-' + weapon);
+  await chooseEquipment(page, 'vanguard', weapon === 'staff' ? 'spare-staff' : 'probe-' + weapon);
   await wait('equipment ACK', v => !v.saving && v.progress.equipment.vanguard === (weapon === 'staff' ? 'spare-staff' : 'probe-' + weapon));
-  await page.locator('#costume-vanguard').selectOption(costume);
+  await chooseCostume(page, 'vanguard', costume);
   await wait('costume ACK', v => !v.saving && v.progress.costumes?.vanguard === costume);
   await click('#collection-close'); await settled();
 }
@@ -73,7 +74,7 @@ async function retreat() {
 try {
   await page.goto(url.href, { waitUntil: 'domcontentloaded' });
   await waitForControlledBoot(page, 30000); await settled();await assertReleaseLabel(page,source);
-  await click('#collection-open'); await click('#receive-combat-kit');
+  await receiveKit(page);
   await wait('explicit durable kit', v=>!v.saving && v.progress.items['probe-bow'] && v.progress.items['probe-composite-bow'] && v.progress.items['probe-fire-staff']);
   await click('#collection-close'); await settled();
   await moveTo({x:400,y:380}); await settled();

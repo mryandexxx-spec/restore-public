@@ -1,3 +1,4 @@
+import { openHero, chooseEquipment, chooseCostume, openParty, receiveKit } from './ui-actions.mjs';
 import {assertReleaseLabel} from './release-check.mjs';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -582,16 +583,16 @@ async function run() {
     const blade = await exerciseWeaponFacing('blade'), bladeView = paintedPlayer(blade);
     await screenshot('actor-blade');
     await click('#collection-open');
-    const portrait = page.locator('#roster .roster-portrait');
+    const portrait = page.locator('#roster [data-hero="vanguard"] .roster-portrait');
     await portrait.waitFor({ state: 'visible', timeout: 5000 });
     await portrait.evaluate(image => image.decode());
     const portraitInfo = await portrait.evaluate(image => ({ source: image.currentSrc, width: image.naturalWidth, height: image.naturalHeight, complete: image.complete }));
     assert.ok(portraitInfo.complete && portraitInfo.width > 0 && portraitInfo.height > 0, 'Actual roster portrait failed to decode');
-    assert.equal(new URL(portraitInfo.source).pathname, baseURL.pathname + 'actors/guardian-portrait.webp');
-    await visibleBounds(['#roster .roster-portrait']);
+    assert.match(new URL(portraitInfo.source).pathname, /\/ui\/portrait-vanguard-[a-f0-9]{12}\.webp$/);
+    await visibleBounds(['#roster [data-hero="vanguard"] .roster-portrait']);
     evidence.observations.portrait = portraitInfo;
     await screenshot('collection-portrait');
-    await page.locator('#equipment-vanguard').selectOption('spare-staff');
+    await chooseEquipment(page, 'vanguard', 'spare-staff');
     const equipped = await waitState('owned staff committed', value => !value.saving && value.progress.equipment.vanguard === 'spare-staff' && value.player.weaponId === 'staff');
     assert.equal(equipped.progress.equipment.ranger, 'starter-ranger');
     await click('#collection-close'); const staff = await settledWorld(), staffView = paintedPlayer(staff);
@@ -709,7 +710,7 @@ async function run() {
   });
 
   await stage('real workshop replay preserves both first-clear entitlements without another grant', async () => {
-    await click('#collection-open'); await page.locator('#equipment-vanguard').selectOption('spare-blade');
+    await click('#collection-open'); await chooseEquipment(page, 'vanguard', 'spare-blade');
     await waitState('owned blade equipped for real replay', value => !value.saving && value.progress.equipment.vanguard === 'spare-blade' && value.player.weaponId === 'blade');
     await click('#collection-close'); await worldReady();
     await page.locator('#workshop-open').waitFor({ state: 'visible' }); await page.locator('#explore').waitFor({ state: 'visible' });
@@ -719,7 +720,7 @@ async function run() {
     assert.deepEqual(replay.value.progress.rewardedIds, before.progress.rewardedIds); assert.deepEqual(replay.value.progress.restoredIds, before.progress.restoredIds);
     assert.equal(replay.value.lastCommit.outcome, 'already-claimed'); await returnFromResult(entry);
     evidence.observations.replay = { actions: replay.actions, firstClear: replay.value.result.firstClear, balance: replay.value.progress.balances.supplies, outcome: replay.value.lastCommit.outcome };
-    await click('#collection-open'); await page.locator('#equipment-vanguard').selectOption('spare-staff');
+    await click('#collection-open'); await chooseEquipment(page, 'vanguard', 'spare-staff');
     await waitState('original staff restored after blade replay', value => !value.saving && value.progress.equipment.vanguard === 'spare-staff' && value.player.weaponId === 'staff');
     await click('#collection-close'); await worldReady();
   });

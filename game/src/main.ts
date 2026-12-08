@@ -1,6 +1,9 @@
 import './style.css';
-import { factoryContent, unifiedContent, factoryWeapon, factoryOutfit, isFactoryHero } from './factory-content.js';
-import { DEFAULT_CONTENT, COMBAT_KIT, getDefinition } from './content.js';
+import './ui-r5.css';
+import { CollectionUI, installUIFactory, icon, portrait, skillIcons, skillLabels, artURL, syncDialogFocus } from './ui-factory.js';
+installUIFactory();
+import { factoryContent, unifiedContent } from './factory-content.js';
+import { DEFAULT_CONTENT, getDefinition } from './content.js';
 import { createState, applyProgress, command, getCheckpoint, getView, step, type GameState } from './core.js';
 import { DEMO_LEDGER, ProgressionError, applyAction, canonical, getUpgradeQuote, toProgressView, type CommitResult, type Operation, type SaveAction, type SaveSnapshot } from './progression.js';
 import { openPersistence, type GameStore } from './persistence.js';
@@ -29,7 +32,7 @@ text('release-label', 'v' + __BUILD_INFO__.appVersion + ' · ' + buildShort);
 text('build-label', 'Версия ' + __BUILD_INFO__.appVersion + ' · сборка ' + buildShort);
 element('release-label').title = 'Версия ' + __BUILD_INFO__.appVersion + ' · сборка ' + __BUILD_INFO__.sourceSha;
 const id = () => 'op-' + crypto.randomUUID();
-let showPilotPortrait = new URLSearchParams(window.location.search).get('art') === 'pilot';
+
 const clock = new FixedClock(), sound = new SoundPort(new URLSearchParams(location.search).get('sensory') === 'before'), combatCues = new CombatCues();
 type Modal = 'collection' | 'workshop' | 'settings' | null;
 type Pending = { operation: Operation; after(result: CommitResult): void; purchase: boolean };
@@ -41,7 +44,12 @@ let queuedHeroId: string | null = null;
 let queuedScoutAction: 'scout' | 'decline' | null = null;
 let queuedEncounterId: string | null = null;
 let lastCommit: { id: string; outcome: string; duplicate: boolean } | null = null;
-let lastUI = 0, rosterSignature = '', upgradeSignature = '', squadSignature = '';
+let lastUI = 0, upgradeSignature = '', squadSignature = '';
+let modalCaller: HTMLElement | null = null;
+const collectionUI = new CollectionUI(element('collection-body'), element('collection-footer'), element('collection-title'), {
+  act(action) { if (state && getView(state).canEquip && canAct()) perform(action); },
+  active: swap, close: () => openModal(null), changed: updateUI
+});
 let noticeTimer: ReturnType<typeof setTimeout> | null = null;
 let committedCue: string | null = null;
 let resultRevealAt = 0, updateHold = false;
@@ -65,8 +73,10 @@ function syncAudio(): void {
 }
 function openModal(next: Modal): void {
   if (!ready || saving || error) return;
+  if (next && !modal) modalCaller = document.activeElement as HTMLElement;
   modal = next; resetInputs(); syncAudio(); if (!paused() && save?.settings.sound) void sound.setEnabled(true);
-  rosterSignature = upgradeSignature = ''; updateUI();
+  upgradeSignature = ''; updateUI();
+  if (!next) modalCaller?.focus({preventScroll:true});
 }
 function errorText(cause: unknown): { code: string; message: string; detail: string } {
   if (cause instanceof PlatformError) return { code: cause.code, message: cause.message, detail: cause.message };
@@ -116,7 +126,7 @@ async function executePending(): Promise<void> {
       const projected = applyAction(save, current.operation.action, gameContent).save;
       try { await renderer!.prepareAssets(toProgressView(projected)); }
       catch {
-        pending = null; rosterSignature = '';
+        pending = null;
         notice('Не удалось загрузить этот образ. Подключитесь к интернету и попробуйте снова. Прежний выбор сохранён.');
         return;
       }
@@ -244,6 +254,7 @@ async function reconcile(): Promise<void> {
   finally { saving = false; resetInputs(); syncAudio(); updateUI(); }
 }
 
+function heroNameLabel(heroId:string,hp:number,max:number):string {return getDefinition(gameContent.heroes,heroId).name+' · '+Math.ceil(hp)+' из '+max+(hp<=0?' · павший':'');}
 function updateSquad(): void {
   if (!state || !save) return;
   const signature = state.progress.squad.join('|');
@@ -252,15 +263,18 @@ function updateSquad(): void {
     for (const heroId of state.progress.squad) {
       const hero = getDefinition(gameContent.heroes, heroId), b = document.createElement('button');
       b.className = 'hero-button'; b.id = 'hero-' + heroId; b.dataset.hero = heroId;
-      const name = document.createElement('span'); name.className = 'hero-name'; name.textContent = hero.name;
+      const name = document.createElement('span'); name.className = 'hero-name'; name.textContent = hero.id==='ivan'?'Иван':hero.id==='yaga'?'Яга':hero.name;
       const hp = document.createElement('span'); hp.className = 'hero-hp';
       const bar = document.createElement('span'); bar.className = 'hero-health';
-      b.append(name, hp, bar); b.addEventListener('click', () => swap(heroId)); element('squad').append(b);
+      const face = document.createElement('span'); face.className='portrait'; face.innerHTML=portrait(hero.id,hero.name);
+      b.append(face, name, hp, bar); b.addEventListener('click', () => swap(heroId)); element('squad').append(b);
     }
   }
   for (const heroId of state.progress.squad) {
     const b = button('hero-' + heroId), hp = state.heroHp[heroId] ?? 0;
     const max = Math.round(getDefinition(gameContent.heroes, heroId).maxHp * (1 + 0.08 * (save.heroes[heroId]!.level - 1)));
+    b.classList.toggle('wounded', hp>0&&hp<max*.35);
+    b.setAttribute('aria-label', heroNameLabel(heroId, hp, max));
     b.classList.toggle('active', state.activeHeroId === heroId); b.classList.toggle('dead', hp <= 0);
     b.setAttribute('aria-pressed', String(state.activeHeroId === heroId));
     b.disabled = !(canAct() || canQueueHero()) || state.phase === 'result' || !!modal || userPaused || (state.phase === 'arena' && (hp <= 0 || state.swapCooldown > 0));
@@ -269,55 +283,7 @@ function updateSquad(): void {
   }
 }
 function renderRoster(): void {
-  if (!save || !state) return;
-  const signature = canonical([save.equipment, save.items, save.costumes ?? {}, save.checkpoint.squadIds, save.checkpoint.activeHeroId, saving]);
-  if (signature === rosterSignature) return; rosterSignature = signature; element('roster').replaceChildren();
-  if (!factoryMode && COMBAT_KIT.some(id => !save!.items['probe-' + id])) {
-    const kit = document.createElement('button'); kit.id = 'receive-combat-kit'; kit.className = 'secondary'; kit.textContent = 'Взять луки и огненный посох'; kit.disabled = saving;
-    kit.addEventListener('click', () => { if (canAct()) perform({ type: 'receive-combat-kit' }, result => { applyCommitted(result); notice('Набор оружия получен бесплатно. Выберите его для Стража или Следопыта.'); }); });
-    element('roster').append(kit);
-  }
-  for (const hero of gameContent.heroes.filter(hero => !!save!.heroes[hero.id])) {
-    const card = document.createElement('div'); card.className = 'roster-card'; card.dataset.hero = hero.id;
-    const heading = document.createElement('h3'); heading.textContent = hero.name;
-    const names = { blade: 'клинок', staff: 'посох', bow: 'лук' };
-    const description = document.createElement('p'); description.textContent = hero.passive.name + ' · ' + hero.weaponKinds.map(kind => names[kind]).join(' / ') + ' · уровень ' + save.heroes[hero.id]!.level;
-    const select = document.createElement('select'); select.id = 'equipment-' + hero.id; select.setAttribute('aria-label', 'Оружие: ' + hero.name); select.disabled = saving;
-    for (const [itemId, item] of Object.entries(save.items)) {
-      const definition = getDefinition(gameContent.weapons, item.definitionId), weapon = isFactoryHero(hero.id) ? factoryWeapon(definition) : definition; if (!hero.weaponKinds.includes(weapon.kind)) continue;
-      const owner = Object.entries(save.equipment).find(([, equipped]) => equipped === itemId)?.[0];
-      const option = document.createElement('option'); option.value = itemId;
-      option.textContent = weapon.name + ' · ур. ' + item.level + (owner && owner !== hero.id ? ' · ' + getDefinition(gameContent.heroes, owner).name : owner ? ' · выбран' : ' · свободен');
-      option.disabled = !!owner && owner !== hero.id; option.selected = save.equipment[hero.id] === itemId; select.append(option);
-    }
-    select.addEventListener('change', () => { if (!canAct()) return; perform({ type: 'equip', heroId: hero.id, itemId: select.value }, result => { applyCommitted(result); notice('Оружие сохранено.'); }); });
-    const costume = document.createElement('select'); costume.id = 'costume-' + hero.id; costume.setAttribute('aria-label', 'Костюм: ' + hero.name); costume.disabled = saving;
-    for (const look of hero.costumes ?? []) { const option = document.createElement('option'); option.value = look; option.textContent = isFactoryHero(hero.id) ? factoryOutfit(hero.id, look)[1] : look === 'forest' ? 'Лесной костюм' : 'Алый костюм'; option.selected = (save.costumes?.[hero.id] ?? 'forest') === look; costume.append(option); }
-    costume.addEventListener('change', () => { if (canAct()) perform({ type: 'costume', heroId: hero.id, costume: costume.value as 'forest' | 'scarlet' }); });
-    const actions = document.createElement('div'); actions.className = 'button-row';
-    const choose = document.createElement('button'); choose.className = 'secondary'; choose.textContent = save.checkpoint.activeHeroId === hero.id ? 'Активный герой' : 'Выбрать героя';
-    choose.disabled = saving || !save.checkpoint.squadIds.includes(hero.id); choose.addEventListener('click', () => swap(hero.id)); actions.append(choose);
-    const member = document.createElement('button'); member.className = 'quiet'; const selected = save.checkpoint.squadIds.includes(hero.id); member.textContent = selected ? 'В отряде ✓' : 'Взять в отряд';
-    member.disabled = saving || (selected && save.checkpoint.squadIds.length === 1) || (!selected && save.checkpoint.squadIds.length >= gameContent.combat.defaultSquadSize);
-    member.addEventListener('click', () => {
-      if (!save || !canAct()) return;
-      const squadIds = selected ? save.checkpoint.squadIds.filter(h => h !== hero.id) : [...save.checkpoint.squadIds, hero.id];
-      perform({ type: 'squad', squadIds, activeHeroId: squadIds.includes(save.checkpoint.activeHeroId) ? save.checkpoint.activeHeroId : squadIds[0]! });
-    }); actions.append(member);
-    if (showPilotPortrait && hero.id === 'vanguard') {
-      const identity = document.createElement('div'); identity.className = 'roster-identity';
-      const portrait = document.createElement('img'); portrait.className = 'roster-portrait';
-      portrait.src = import.meta.env.BASE_URL + 'actors/guardian-portrait.webp';
-      portrait.alt = 'Портрет героя «' + hero.name + '»'; portrait.width = 64; portrait.height = 64;
-      portrait.decoding = 'async'; portrait.draggable = false;
-      const copy = document.createElement('div'); copy.className = 'roster-identity-copy'; copy.append(heading, description);
-      identity.append(portrait, copy); card.append(identity, select, actions);
-    } else card.append(heading, description, select, actions);
-    if (hero.costumes?.length) card.append(costume);
-    const equipped = getDefinition(gameContent.weapons, save.items[save.equipment[hero.id]!]!.definitionId);
-    if (equipped.kind !== 'blade') { const hint = document.createElement('p'); hint.textContent = 'Автоатака: 1 снаряд · первая способность: 2 · ульта: ' + (equipped.appearance === 'composite' ? 'серия из 3' : 'веер из 3') + ' · дальность ' + equipped.range; card.append(hint); }
-    element('roster').append(card);
-  }
+  if (save && state) collectionUI.render({save,content:gameContent,busy:!canAct(),factoryMode});
 }
 function renderUpgrades(): void {
   if (!save || !state) return;
@@ -339,6 +305,7 @@ function renderUpgrades(): void {
 function updateUI(): void {
   if (!state || !save) return;
   const view = getView(state), combat = state.phase === 'arena', currentError = !!error;
+  element('app').dataset.phase=state.phase;
   text('region-name', getDefinition(gameContent.regions, state.regionId).name); text('supplies', String(save.balances.supplies ?? 0));
   const next = view.nextEncounter;
   text('objective', next ? next.name : 'Долина оживает');
@@ -350,9 +317,17 @@ function updateUI(): void {
   show('workshop-open', state.phase === 'world' && !!view.service); button('workshop-open').disabled = !canAct() || userPaused || !!modal;
   show('cancel-aim', !!view.aim); button('retreat').disabled = !canAct() || !!modal || userPaused;
   button('collection-open').disabled = !view.canEquip || !canAct() || userPaused;
+  button('party-open').disabled = button('collection-open').disabled;
   button('settings-open').disabled = !canAct();
   button('ability1').disabled = !view.canAbility1 || paused(); button('ability2').disabled = !view.canAbility2 || paused(); button('ultimate').disabled = !view.canUltimate || paused(); button('dodge').disabled = !combat || state.dodgeCharges <= 0 || paused();
-  button('ability1').querySelector('span')!.textContent = view.hero.skills.ability1.name; button('ability2').querySelector('span')!.textContent = view.hero.skills.ability2.name;
+  for (const [j,key] of (['ability1','ability2','ultimate'] as const).entries()) {
+    const control=button(key),name=skillIcons[view.hero.id]![j]!;
+    control.querySelector('use')!.setAttribute('href',artURL('symbols')+'#'+(['wave','ward','bulwark','charms','circlecharm','vortex','doublearrow'].includes(name)?'r5-':'')+name);
+    const progress=key==='ultimate'?view.ultimate/view.ultimateMax:1-view.cooldowns[key]/Math.max(.001,view.hero.skills[key].cooldown);
+    control.style.setProperty('--progress',Math.max(0,Math.min(1,progress))*100+'%');
+    control.querySelector('span')!.textContent=skillLabels[view.hero.id]?.[j]??view.hero.skills[key].name;
+    control.setAttribute('aria-label',view.hero.skills[key].name+(key==='ultimate'?' · заряд '+Math.floor(progress*100)+'%':view.cooldowns[key]>0?' · готовность через '+view.cooldowns[key].toFixed(1)+' с':' · готово'));
+  }
   button('ability1').querySelector('small')!.textContent = view.cooldowns.ability1 > 0 ? view.cooldowns.ability1.toFixed(1) : 'I';
   button('ability2').querySelector('small')!.textContent = view.cooldowns.ability2 > 0 ? view.cooldowns.ability2.toFixed(1) : 'II';
   button('ultimate').querySelector('small')!.textContent = Math.floor(view.ultimate / view.ultimateMax * 100) + '%';
@@ -361,7 +336,13 @@ function updateUI(): void {
   show('scout-panel', state.phase === 'scout' && !modal && !currentError && !userPaused);
   if (state.phase === 'scout' && view.encounter) {
     const encounter = view.encounter, reward = getDefinition(gameContent.rewards, encounter.rewardId);
-    text('scout-title', encounter.name); text('scout-enemies', 'Противники: ' + encounter.enemySpawns.map(e => getDefinition(gameContent.enemies, e.enemyId).name).join(', '));
+    (element('scout-portrait') as HTMLImageElement).alt=encounter.enemySpawns.map(e=>getDefinition(gameContent.enemies,e.enemyId).name).join(', ');
+    text('scout-title', encounter.name);
+    text('scout-consequence', getDefinition(gameContent.restorations,encounter.restorationId).description);
+    element('scout-place-icon').innerHTML=icon(getDefinition(gameContent.restorations,encounter.restorationId).kind==='workshop'?'crush':'miniBridge');
+    text('scout-status',save.restoredIds.includes(encounter.restorationId)?'Место восстановлено':'После победы · место оживёт');
+    const partyKey=save.checkpoint.squadIds.join('|');
+    if(element('scout-party').dataset.signature!==partyKey){element('scout-party').dataset.signature=partyKey;element('scout-party').innerHTML=save.checkpoint.squadIds.map(id=>'<div>'+portrait(id,getDefinition(gameContent.heroes,id).name)+'<span>'+getDefinition(gameContent.heroes,id).name+'</span></div>').join('');} text('scout-enemies', 'Противники: ' + encounter.enemySpawns.map(e => getDefinition(gameContent.enemies, e.enemyId).name).join(', '));
     text('scout-threat', encounter.threat); text('scout-objective', encounter.objective);
     text('scout-reward', save.rewardedIds.includes(encounter.rewardId) ? 'Повторный бой без награды первого освобождения.' : 'Первое освобождение: +' + (reward.resources.supplies ?? 0) + ' припасов и восстановление места.');
     button('enter').disabled = !(canAct()||canQueueScout()); button('decline').disabled = !(canAct()||canQueueScout()); button('scout-prepare').disabled = !canAct();
@@ -369,6 +350,8 @@ function updateUI(): void {
   show('result-panel', state.phase === 'result' && performance.now() >= resultRevealAt && !currentError && !modal && !userPaused);
   if (state.result) {
     const result = state.result, restored = getDefinition(gameContent.restorations, result.restorationId);
+    element('result-seal').innerHTML=icon(result.kind==='victory'?'miniBridge':'flag');
+    text('result-kicker',result.committed?'ЛЕТОПИСЬ · ПОДТВЕРЖДЕНО':'ЛЕТОПИСЬ · СОХРАНЕНИЕ');
     text('result-title', result.kind === 'victory' ? result.committed ? 'Место снова живёт' : 'Победа — сохраняем результат' : result.kind === 'retreat' ? 'Возвращение к дороге' : 'Отряд отступил');
     text('result-text', result.kind === 'victory' ? result.committed ? restored.description : 'Подтверждаем награду и восстановление на устройстве.' : 'Награда за этот бой не начислена. Прежние достижения остались с вами.');
     text('result-reward', result.committed ? result.kind === 'victory' ? result.firstClear ? 'Получено ' + getDefinition(gameContent.rewards, result.rewardId).resources.supplies + ' припасов. Восстановление сохранено.' : 'Первая награда уже получена. Сохранённое восстановление осталось с вами.' : 'Результат сохранён. Следующий обычный бой начнётся с полным здоровьем.' : 'Записываем результат на устройство…');
@@ -387,6 +370,7 @@ function updateUI(): void {
     button('direct-clips').disabled = saving || combat || state.phase === 'result';
     button('mock-grant').disabled = saving || combat || state.phase === 'result';
   }
+  syncDialogFocus();
 }
 
 button('explore').addEventListener('click', scout);
@@ -395,8 +379,9 @@ button('enter').addEventListener('click', startEncounter);
 button('return').addEventListener('click', returnToWorld);
 button('retreat').addEventListener('click', () => { if (canAct() && state && command(state, { type: 'retreat' })) { resetInputs(); finishEncounter(); updateUI(); } });
 button('cancel-aim').addEventListener('click', () => controls.cancelAim());
-button('collection-open').addEventListener('click', () => { if (state && getView(state).canEquip) openModal('collection'); });
-button('scout-prepare').addEventListener('click', () => openModal('collection'));
+button('collection-open').addEventListener('click', () => { if (state && getView(state).canEquip) { collectionUI.open('collection'); openModal('collection'); } });
+button('scout-prepare').addEventListener('click', () => { collectionUI.open('squad');openModal('collection'); });
+button('party-open').addEventListener('click', () => {if(state&&getView(state).canEquip){collectionUI.open('squad');openModal('collection');}});
 button('collection-close').addEventListener('click', () => openModal(null));
 button('workshop-open').addEventListener('click', () => { if (state && getView(state).canUpgrade) openModal('workshop'); });
 button('workshop-close').addEventListener('click', () => openModal(null));
@@ -425,6 +410,17 @@ button('resume').addEventListener('click', () => { if (error || saving || render
 button('retry').addEventListener('click', () => { void executePending(); });
 button('reconcile').addEventListener('click', () => { void reconcile(); });
 button('reload').addEventListener('click', () => location.reload());
+document.addEventListener('keydown', event => {
+  const dialog=Array.from(document.querySelectorAll<HTMLElement>('.cover')).filter(node=>!node.hidden&&!node.inert).at(-1);
+  if (!dialog) return;
+  if(event.key==='Tab') {
+    const nodes=Array.from(dialog.querySelectorAll<HTMLElement>('button:not(:disabled),select:not(:disabled),summary,[tabindex="0"]')).filter(node=>node.getClientRects().length);
+    if(!nodes.length)return;const first=nodes[0]!,last=nodes.at(-1)!;
+    if(event.shiftKey&&document.activeElement===first){event.preventDefault();last.focus();}
+    else if(!event.shiftKey&&document.activeElement===last){event.preventDefault();first.focus();}
+  }
+  if(event.key==='Escape'&&modal&&canAct()){event.preventDefault();openModal(null);}
+});
 window.addEventListener('keydown', event => { if (event.key.toLowerCase() === 'e' && !(event.target instanceof Element && event.target.closest('input,select,textarea'))) { event.preventDefault(); scout(); } });
 function unlockAudio(): void { if (save?.settings.sound && !paused()) { sound.resume(); void sound.setEnabled(true); } }
 document.addEventListener('pointerdown', unlockAudio, { capture: true, passive: true });
@@ -434,6 +430,8 @@ function suspend(): void {
 }
 document.addEventListener('visibilitychange', () => { if (document.hidden) { suspend(); renderer?.pause(); } else { renderer?.resume(); clock.reset(); updateUI(); } });
 window.addEventListener('blur', suspend);
+window.addEventListener('orientationchange', resetInputs);
+window.addEventListener('resize', resetInputs);
 window.addEventListener('pagehide', event => { suspend(); if (!event.persisted) { disposed = true; platform?.destroy(); controls.destroy(); sound.destroy(); renderer?.destroy(); store?.close(); } });
 window.addEventListener('pageshow', event => { if (event.persisted) location.reload(); });
 window.addEventListener('error', event => fail(event.error ?? new Error(event.message)));
@@ -483,7 +481,7 @@ async function boot(): Promise<void> {
     onVersionChange: () => fail(new ProgressionError('closed', 'Другая версия изменила хранилище.')) });
   await loadCurrent();
   commerce = createMockCommerce(store, 'demo');
-  showPilotPortrait ||= save!.settings.directClips === true;
+
   state = createState(gameContent, toProgressView(save!));
   renderer = createRenderer(element('game'), {
     getState: () => state!, isPaused: paused, factoryMode, unified: !factoryMode, fps: save!.settings.fps, directClips: save!.settings.directClips,
