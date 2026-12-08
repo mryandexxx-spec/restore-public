@@ -9,3 +9,6 @@ html,body,#app{height:100%;height:100dvh;overscroll-behavior:none}body{-webkit-t
 .secondary{color:#344830}.topbar{padding-left:25px}.world-menu{display:flex;justify-content:flex-end;gap:7px;margin-bottom:8px}.world-menu .collection-button{min-width:84px;font-size:14px;padding:12px 15px}.world-help small{font-size:10px}.squad-row{max-width:calc(100vw - 24px)}.hero-name{font-size:11px!important}.collection-button{background-size:100% 100%}
 
 .quiet{background:#e8d0a1;background-clip:content-box}.dodge{background-color:#36513b}.ability span{line-height:1.05;max-height:24px}
+/* Preserve the qualified analogue stick geometry and its thumb centre. */
+@media (orientation:landscape){.joystick{width:126px;height:126px}.thumb{left:41px;top:41px}}
+@media (orientation:portrait){.joystick{width:112px;height:112px}.thumb{left:34px;top:34px}}
