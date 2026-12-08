@@ -1,3 +1,4 @@
+import {assertReleaseLabel} from './release-check.mjs';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -383,6 +384,7 @@ try {
     assert.equal(navigations.length, 2, 'Expected one initial document and one application-owned control reload');
     assert.ok(navigations.every(navigation => navigation.url === pilotUrl), 'Startup navigated away from the pilot');
     assert.equal(initial.buildId, source.sourceSha);
+    evidence.visibleVersion = await assertReleaseLabel(page,source);
     const installed = await waitWorkers('matching active worker and controller', value => value.activeId === source.sourceSha && value.controllerId === source.sourceSha && value.activeState === 'activated');
     assert.equal(installed.scope, url);
     const changed = await settings(target => click('#fps30', target), value => value.progress.settings.fps === 30);
@@ -529,7 +531,7 @@ try {
     await settings(target=>click('#fps30',target),s=>s.progress.settings.fps===30);
     profile=durable(await ready());
     browserOffline=true;await context.setOffline(true);await page.reload();const offline=await ready(page,true);assert.equal(offline.buildId,secondId);assert.deepEqual(durable(offline),profile);await context.setOffline(false);browserOffline=false;
-    evidence.secondUpdate={automatic:true,profile,workers:await workers(),offlineAfterSecondUpdate:true};
+    evidence.secondUpdate={automatic:true,profile,workers:await workers(),offlineAfterSecondUpdate:true,visibleVersion:await assertReleaseLabel(page,source)};
     await page.screenshot({path:join(evidenceRoot,'pwa-after-update.jpg'),type:'jpeg',quality:70});
   });
 

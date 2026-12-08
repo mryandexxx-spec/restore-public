@@ -22,6 +22,12 @@ const element = <T extends HTMLElement = HTMLElement>(id: string): T => {
 const button = (id: string) => element<HTMLButtonElement>(id);
 const text = (id: string, value: string) => { const node = element(id); if (node.textContent !== value) node.textContent = value; };
 const show = (id: string, visible: boolean) => { element(id).hidden = !visible; };
+// Report this running bundle, including offline/error startup; a network release
+// may already be newer and must never relabel the old executing application.
+const buildShort = /^[a-f0-9]{40}$/.test(__BUILD_INFO__.sourceSha) ? __BUILD_INFO__.sourceSha.slice(0, 7) : 'dev';
+text('release-label', 'v' + __BUILD_INFO__.appVersion + ' · ' + buildShort);
+text('build-label', 'Версия ' + __BUILD_INFO__.appVersion + ' · сборка ' + buildShort);
+element('release-label').title = 'Версия ' + __BUILD_INFO__.appVersion + ' · сборка ' + __BUILD_INFO__.sourceSha;
 const id = () => 'op-' + crypto.randomUUID();
 let showPilotPortrait = new URLSearchParams(window.location.search).get('art') === 'pilot';
 const clock = new FixedClock(), sound = new SoundPort(new URLSearchParams(location.search).get('sensory') === 'before'), combatCues = new CombatCues();
@@ -372,7 +378,6 @@ function updateUI(): void {
     text('direct-clips', save.settings.directClips ? 'Персонажи: новые клипы ✓' : 'Персонажи: включить новые клипы');
     button('direct-clips').disabled = saving || combat || state.phase === 'result';
     button('mock-grant').disabled = saving || combat || state.phase === 'result';
-    text('build-label', 'Ранняя игровая версия · ' + __BUILD_INFO__.sourceSha.slice(0, 7));
   }
 }
 

@@ -29,3 +29,5 @@ The shared publisher is an actual integration dependency. Extending `lab-pages.y
 The existing Pages job builds the historical LAB with its original Node 22 vendor path, then qualification and game with the qualified Node version. It assembles `site/lab/`, `site/qualify/`, and `site/game/` as distinct directories, and writes the actual publication SHA to each `build-sha.txt`. The game worker scope is `/restore-public/game/`; it cannot replace the other applications' caches or saved state.
 
 The Pages job binds checkout, build metadata, artifact name and deployment to the same main SHA. Publication acceptance additionally checks main/tree, the successful Pages run and live build identity. CI browser execution is not physical iPhone acceptance, measured device performance, product approval, or commercial readiness.
+
+The running header and Settings expose the embedded appVersion and short source SHA; see [combat integration and release identity](combat-integration.md). A newer network manifest must never relabel an already executing older bundle.

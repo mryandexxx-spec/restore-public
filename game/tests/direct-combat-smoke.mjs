@@ -1,3 +1,4 @@
+import {assertReleaseLabel} from './release-check.mjs';
 import { waitForControlledBoot } from './controlled-boot.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
@@ -71,7 +72,7 @@ async function retreat() {
 }
 try {
   await page.goto(url.href, { waitUntil: 'domcontentloaded' });
-  await waitForControlledBoot(page, 30000); await settled();
+  await waitForControlledBoot(page, 30000); await settled();await assertReleaseLabel(page,source);
   await click('#collection-open'); await click('#receive-combat-kit');
   await wait('explicit durable kit', v=>!v.saving && v.progress.items['probe-bow'] && v.progress.items['probe-composite-bow'] && v.progress.items['probe-fire-staff']);
   await click('#collection-close'); await settled();

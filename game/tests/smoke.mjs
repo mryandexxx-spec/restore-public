@@ -1,3 +1,4 @@
+import {assertReleaseLabel} from './release-check.mjs';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -537,6 +538,7 @@ async function run() {
     await page.goto(baseURL.href, { waitUntil: 'domcontentloaded', timeout: 25000 });
     const value = await worldReady(30000); navigationUntil = 0;
     assert.deepEqual(value.buildInfo, expectedBuild); assert.equal(value.buildId, expectedBuild.pwaBuildId);
+    evidence.observations.releaseLandscape = await assertReleaseLabel(page, expectedBuild);
     assert.equal(value.renderer.actorViews, 1); assert.equal(value.renderer.staticBodies, DEFAULT_CONTENT.regions[0].zone.walls.length+1); assert.ok(value.renderer.physicsSteps > 0); assert.ok(value.renderer.renderFrames > 0);
     assert.deepEqual(value.progress.rewardedIds, []); assert.deepEqual(value.progress.restoredIds, []); assert.equal(value.progress.balances.supplies, 0);
     const platform = await page.evaluate(async () => ({ controller: navigator.serviceWorker.controller?.scriptURL ?? null, scopes: (await navigator.serviceWorker.getRegistrations()).map(registration => registration.scope) }));
@@ -696,6 +698,7 @@ async function run() {
   await stage('saved settings, equipment, upgrade and restoration survive a real reload', async () => {
     await click('#settings-open');
     await waitState('settings pause',value=>value.paused);await delay(100);
+    evidence.observations.releaseSettings = await assertReleaseLabel(page, expectedBuild, {settings:true});
     const still=await snapshot();
     await observe(250,value=>{
       assert.deepEqual(value.renderer.art.atmosphere,still.renderer.art.atmosphere,'Atmosphere advances while paused');
@@ -706,6 +709,7 @@ async function run() {
     await waitState('30 render preference committed', value => !value.saving && value.progress.settings.fps === 30 && value.renderer.fpsLimit === 30);
     await click('#settings-close'); const before = await worldReady();
     const loaded = await reloadWorld();
+    await assertReleaseLabel(page, expectedBuild);
     assert.deepEqual(loaded.buildInfo, expectedBuild); assert.equal(loaded.renderer.fpsLimit, 30); assert.equal(loaded.progress.settings.fps, 30);
     assert.deepEqual(loaded.progress.equipment, before.progress.equipment); assert.deepEqual(loaded.progress.items, before.progress.items);
     assert.deepEqual(loaded.progress.rewardedIds, before.progress.rewardedIds); assert.deepEqual(loaded.progress.restoredIds, before.progress.restoredIds);
@@ -727,6 +731,7 @@ async function run() {
 
   await stage('portrait battle controls and landscape world controls remain inside the viewport', async () => {
     await page.setViewportSize({ width: 440, height: 956 }); await delay(180); await worldReady();
+    evidence.observations.releasePortrait = await assertReleaseLabel(page, expectedBuild);
     const worldPortrait = await visibleBounds(['#joystick', '#collection-open', '#hero-vanguard', '#hero-ranger', '#hero-warden', '#explore', '#workshop-open', '#settings-open']);
     await scoutEncounter('workshop'); const entry = await enterEncounter('workshop');
     const combatPortrait = await visibleBounds(['#joystick', '#hero-vanguard', '#hero-ranger', '#hero-warden', '#ability1', '#ability2', '#ultimate', '#dodge', '#retreat']);
