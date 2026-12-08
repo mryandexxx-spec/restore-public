@@ -43,6 +43,7 @@ let pending: Pending | null = null, error: { code: string; message: string } | n
 let queuedHeroId: string | null = null;
 let queuedScoutAction: 'scout' | 'decline' | null = null;
 let queuedEncounterId: string | null = null;
+let queuedModalClose: Exclude<Modal,null> | null = null;
 let lastCommit: { id: string; outcome: string; duplicate: boolean } | null = null;
 let lastUI = 0, upgradeSignature = '', squadSignature = '';
 let modalCaller: HTMLElement | null = null;
@@ -71,8 +72,11 @@ function syncAudio(): void {
   if (!save?.settings.sound) { void sound.setEnabled(false); return; }
   if (paused()) sound.pause(); else sound.resume();
 }
+function canQueueModalClose(): boolean { return ready&&!updateHold&&!error&&!disposed&&saving&&pending?.operation.action.type==='checkpoint'&&!!modal&&!!state&&['world','scout'].includes(state.phase); }
 function openModal(next: Modal): void {
+  if(next===null&&canQueueModalClose()){queuedModalClose=modal;return;}
   if (!ready || saving || error) return;
+  queuedModalClose=null;
   if (next && !modal) modalCaller = document.activeElement as HTMLElement;
   modal = next; resetInputs(); syncAudio(); if (!paused() && save?.settings.sound) void sound.setEnabled(true);
   upgradeSignature = ''; updateUI();
@@ -98,6 +102,7 @@ function errorText(cause: unknown): { code: string; message: string; detail: str
   return { code, message: messages[code] ?? (cause instanceof Error ? cause.message : 'Не удалось выполнить действие.'), detail: cause instanceof Error ? cause.message : String(cause) };
 }
 function fail(cause: unknown): void {
+  queuedModalClose=null;
   const detail = errorText(cause); error = { code: detail.code, message: detail.message };
   resetInputs(); sound.pause(); show('loading', false);
   text('error-title', detail.code === 'storage' ? 'Сохранение не подтверждено' : 'Игра приостановлена');
@@ -150,6 +155,8 @@ async function executePending(): Promise<void> {
     saving = false; if (!background) clock.reset(); syncAudio(); updateUI();
     // Keep a tap made during a background checkpoint. Submit it only after the
     // current ACK, through the ordinary guarded transaction with its new revision.
+    const closingModal=queuedModalClose;queuedModalClose=null;
+    if(closingModal&&closingModal===modal&&!error&&!disposed)openModal(null);
     const heroId = queuedHeroId; queuedHeroId = null;
     if (heroId && !error && !disposed && state?.phase === 'world') swap(heroId);
     const scoutAction=queuedScoutAction;queuedScoutAction=null;
@@ -283,7 +290,7 @@ function updateSquad(): void {
   }
 }
 function renderRoster(): void {
-  if (save && state) collectionUI.render({save,content:gameContent,busy:!canAct(),factoryMode});
+  if (save && state) collectionUI.render({save,content:gameContent,busy:!canAct(),canClose:canAct()||canQueueModalClose(),factoryMode});
 }
 function renderUpgrades(): void {
   if (!save || !state) return;
@@ -359,7 +366,7 @@ function updateUI(): void {
   }
   show('collection-panel', modal === 'collection' && !currentError); show('workshop-panel', modal === 'workshop' && !currentError); show('settings-panel', modal === 'settings' && !currentError);
   show('pause-panel', userPaused && !modal && !currentError && ready); button('resume').disabled = saving || !!renderer?.diagnostics().contextLost;
-  for (const name of ['collection-close','workshop-close','settings-close']) button(name).disabled = saving;
+  for (const name of ['collection-close','workshop-close','settings-close']) button(name).disabled = saving&&!canQueueModalClose();
   if (modal === 'collection') renderRoster(); if (modal === 'workshop') renderUpgrades();
   if (modal === 'settings') {
     button('fps30').setAttribute('aria-pressed', String(save.settings.fps === 30)); button('fps60').setAttribute('aria-pressed', String(save.settings.fps === 60));

@@ -25,7 +25,7 @@ export function installUIFactory(): void {
 }
 const btn = (label: string, action: string, cls = 'secondary', disabled = false, extra = '') => `<button class="${cls}" data-ui="${action}" ${disabled?'disabled':''} ${extra}>${label}</button>`;
 export type CollectionScreen = 'collection'|'squad'|'hero'|'equipment';
-interface CollectionContext { save: SaveSnapshot; content: Content; busy: boolean; factoryMode: boolean }
+interface CollectionContext { save: SaveSnapshot; content: Content; busy: boolean; canClose: boolean; factoryMode: boolean }
 interface CollectionHost { act(action: SaveAction): void; active(hero: string): void; close(): void; changed(): void }
 export class CollectionUI {
   screen: CollectionScreen = 'collection';
@@ -53,12 +53,12 @@ export class CollectionUI {
     if(this.screen==='collection') {
       this.title.textContent='Герои сказания';
       this.body.innerHTML=`<p class="sectionlead">Коллекция · ${heroes.length} героев. Выберите героя, чтобы увидеть умения, облик и оружие.</p><div class="gallery" id="roster">${heroes.map(hero=>btn(portrait(hero.id,hero.name)+`<strong>${escapeUI(hero.name)}</strong><small>Ур. ${s.heroes[hero.id]!.level} · ${active===hero.id?'Ведущий':squad.includes(hero.id)?'В отряде':'В резерве'}</small>`,'detail:'+hero.id,'gallerycard roster-card'+(active===hero.id?' is-active':''),busy,`data-hero="${hero.id}" aria-label="Открыть героя ${escapeUI(hero.name)}"`)).join('')}</div>`;
-      footer(btn('В отряд','go:squad')+btn('Вернуться','close','primary',busy));
+      footer(btn('В отряд','go:squad')+btn('Вернуться','close','primary',!context.canClose));
     } else if(this.screen==='squad') {
       this.title.textContent='Походная дружина';
       this.slot=Math.min(this.slot,squad.length);
       this.body.innerHTML=`<div class="exp-split"><section><h3>Состав · ${squad.length}/${c.combat.defaultSquadSize}</h3><p class="sectionlead">Выберите место, затем героя. Один участник управляется в бою.</p><div class="slots">${Array.from({length:c.combat.defaultSquadSize},(_,j)=>{const id=squad[j],hero=id?getDefinition(c.heroes,id):null;return `<div class="slotbox">${btn(hero?portrait(id!,hero.name)+`<b>${escapeUI(hero.name)}</b><small>${id===active?'Ведущий':'В отряде'}</small>`:'<span class="empty-slot">+</span><b>Добавить</b>','slot:'+j,'slotpick'+(this.slot===j?' selected':''),busy||j>squad.length,`aria-pressed="${this.slot===j}"`)}${id?btn('Вести','active:'+id,'slot-action',busy||active===id)+btn('Убрать','remove:'+id,'slot-action',busy||squad.length===1):''}</div>`;}).join('')}</div><p class="tiny">Последнего участника нельзя убрать.</p></section><section><h3>Герои из коллекции</h3><div class="candidategrid">${heroes.map(hero=>`<div class="candidate roster-card" data-hero="${hero.id}">${btn(portrait(hero.id,hero.name)+`<b>${escapeUI(hero.name)}</b>`, 'assign:'+hero.id,'candidate-pick',busy||squad.includes(hero.id))}${btn(squad.includes(hero.id)?'В отряде ✓':'Взять в отряд','member:'+hero.id,'quiet',busy||(squad.includes(hero.id)?squad.length===1:squad.length>=c.combat.defaultSquadSize))}</div>`).join('')}</div></section></div>`;
-      footer(btn('Коллекция','go:collection')+btn('Готово','close','primary',busy));
+      footer(btn('Коллекция','go:collection')+btn('Готово','close','primary',!context.canClose));
     } else if(this.screen==='hero') {
       this.title.textContent=h.name;
       const look=s.costumes?.[h.id]??'forest',w=weapon(current),level=s.heroes[h.id]!.level;
@@ -74,8 +74,9 @@ export class CollectionUI {
     if(focus) Array.from(this.body.querySelectorAll<HTMLElement>('[data-ui]')).find(el=>el.dataset.ui===focus)?.focus({preventScroll:true});
   }
   private handle(action: string): void {
-    const ctx=this.context;if(!ctx||ctx.busy)return;const s=ctx.save,[verb,value]=action.split(':');
-    if(verb==='close'){this.host.close();return;}
+    const ctx=this.context;if(!ctx)return;const s=ctx.save,[verb,value]=action.split(':');
+    if(verb==='close'){if(ctx.canClose)this.host.close();return;}
+    if(ctx.busy)return;
     if(verb==='go'){this.go(value as CollectionScreen);return;}
     if(verb==='detail'){this.from=this.screen;this.hero=value!;this.go('hero');return;}
     if(verb==='slot'){this.slot=Number(value);this.signature='';this.host.changed();return;}

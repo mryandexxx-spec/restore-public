@@ -12,6 +12,8 @@ page.on('pageerror',e=>report.errors.push(e.message));
 await context.addInitScript(()=>{
   // Test-only browser storage fault: abort a genuine result write once. This
   // never seeds progress or manufactures a result/receipt/reward.
+  const interval=window.setInterval;
+  window.setInterval=function(callback,ms,...args){if(ms===10000)window.__ordinaryCheckpoint=callback;return interval(callback,ms,...args);};
   const put=IDBObjectStore.prototype.put;
   IDBObjectStore.prototype.put=function(value,...args){
     const request=put.call(this,value,...args);
@@ -54,6 +56,10 @@ try{
  await page.locator('[data-ui="member:ivan"]').click();await until('add ACK',s=>!s.saving&&s.progress.checkpoint.squadIds.includes('ivan'));
  await page.locator('[data-ui="active:ivan"]').click();await until('active ACK',s=>!s.saving&&s.player.heroId==='ivan');
  await page.locator('#collection-close').click();await move({x:400,y:380});await until('proximity',s=>s.view.canScout&&!s.saving);
+ await page.locator('#collection-open').click();
+ await page.evaluate(()=>document.getElementById('collection-close').addEventListener('pointerdown',()=>{window.__ordinaryCheckpoint();window.__closeCheckpointAtDown=restoreGame.snapshot().saving;},{once:true}));
+ await page.locator('#collection-close').click();await until('native close across checkpoint ACK',s=>!s.saving&&!s.paused);
+ assert.equal(await page.evaluate(()=>window.__closeCheckpointAtDown),true);assert.equal(await page.locator('#collection-panel').isHidden(),true);report.checks.push({name:'one native close tap during ordinary checkpoint ACK'});
  await page.locator('#explore').click();const scout=await until('scout',s=>s.phase==='scout');await both('scout');
  await page.locator('#scout-prepare').click();await page.locator('[data-ui="close"]').click();const returned=await snap();assert.equal(returned.phase,'scout');assert.equal(returned.view.encounter.id,scout.view.encounter.id);assert.deepEqual(returned.player,scout.player);
  await page.locator('#enter').click();await until('arena',s=>s.phase==='arena'&&!s.saving);await both('battle');
