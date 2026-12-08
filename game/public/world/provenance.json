@@ -4,10 +4,10 @@
     {
       "id": "bridge-ready",
       "file": "world/bridge-ready.webp",
-      "sha256": "e13e1b04176bee83bee1dc2b60c86963e1c5d0fd14e4c1ed347fee25a1d73b85",
-      "bytes": 568226,
-      "width": 1254,
-      "height": 1254,
+      "sha256": "01d2dc40a7d289fd5c7ff9cb5a4a953bc6e35fd38f0c12a1801a54351b73523c",
+      "bytes": 201610,
+      "width": 704,
+      "height": 704,
       "source": {
         "type": "generated",
         "tool": "native-imagegen",
@@ -19,21 +19,23 @@
       },
       "encoding": {
         "format": "lossless-webp",
-        "exactRgba": true,
-        "rgbaSha256": "2d787b9ab1afc7bb4ead5d4f01d56b9055c9306313dbe5859b5f1814fc40c245",
+        "exactRgba": false,
+        "rgbaSha256": "db1e7b56e7f88ee67b8510a490538fda8d563c1f2e0c1409cdebc0f91d208ab5",
         "originalFile": "world/bridge-ready.png",
         "originalSha256": "1eb287bb7d2d95e72f88ba5ebe309126becee81997c2ed7e9908c1821f4a097a",
         "originalBytes": 858557,
-        "originalGitRef": "f54a0ed82eaa1f22e8c261a97999860bde9d696d"
+        "originalGitRef": "f54a0ed82eaa1f22e8c261a97999860bde9d696d",
+        "masterSha256": "e13e1b04176bee83bee1dc2b60c86963e1c5d0fd14e4c1ed347fee25a1d73b85",
+        "resample": "premultiplied-alpha Lanczos; lossless WebP at delivery size"
       }
     },
     {
       "id": "bridge-ruined",
       "file": "world/bridge-ruined.webp",
-      "sha256": "a5146347e5933be53d67a1e762c38964585283c83df5803164209aa7360c924e",
-      "bytes": 439662,
-      "width": 1254,
-      "height": 1254,
+      "sha256": "c66a556fcbdc0e513161b4f60ce29e30c33052b04e9f8d829ddbd28aba8059e4",
+      "bytes": 153580,
+      "width": 704,
+      "height": 704,
       "source": {
         "type": "generated",
         "tool": "native-imagegen",
@@ -45,21 +47,23 @@
       },
       "encoding": {
         "format": "lossless-webp",
-        "exactRgba": true,
-        "rgbaSha256": "911f5667694f35e067f5a055196db04ffb4ae93246721a9927fc9a7c12169e44",
+        "exactRgba": false,
+        "rgbaSha256": "709be6c2f348514e581dbfd283ce627e11e589b1ad32b10f2ac404627f5d394f",
         "originalFile": "world/bridge-ruined.png",
         "originalSha256": "ba9f808f44cb7d901d2f1a1482c49a5f2d374204a0961e1e465a5e6f2a816d18",
         "originalBytes": 681701,
-        "originalGitRef": "f54a0ed82eaa1f22e8c261a97999860bde9d696d"
+        "originalGitRef": "f54a0ed82eaa1f22e8c261a97999860bde9d696d",
+        "masterSha256": "a5146347e5933be53d67a1e762c38964585283c83df5803164209aa7360c924e",
+        "resample": "premultiplied-alpha Lanczos; lossless WebP at delivery size"
       }
     },
     {
       "id": "forge-ready",
       "file": "world/forge-ready.webp",
-      "sha256": "9c5b078fa4b2d971b9611ea8c370e4085aa63062cd8e5ee565baa5a242e7cd10",
-      "bytes": 998220,
-      "width": 1254,
-      "height": 1254,
+      "sha256": "20a57b21975c734940b1e5e5b520d0cd61934cde48d87bddf07fcd547d1f094f",
+      "bytes": 407658,
+      "width": 768,
+      "height": 768,
       "source": {
         "type": "generated",
         "tool": "native-imagegen",
@@ -71,21 +75,23 @@
       },
       "encoding": {
         "format": "lossless-webp",
-        "exactRgba": true,
-        "rgbaSha256": "2114b11da60dbae1c13f094d205c3535dd574be1c335f5a0f240a8925c008b57",
+        "exactRgba": false,
+        "rgbaSha256": "172b40f55efca9646cf45aa314291764d59eab45f70e4bf8bedb905ac779e8f5",
         "originalFile": "world/forge-ready.png",
         "originalSha256": "67f501159e982cb325d73c1ddefda967b70b9175df08647f159b475ed7317128",
         "originalBytes": 1443948,
-        "originalGitRef": "f54a0ed82eaa1f22e8c261a97999860bde9d696d"
+        "originalGitRef": "f54a0ed82eaa1f22e8c261a97999860bde9d696d",
+        "masterSha256": "9c5b078fa4b2d971b9611ea8c370e4085aa63062cd8e5ee565baa5a242e7cd10",
+        "resample": "premultiplied-alpha Lanczos; lossless WebP at delivery size"
       }
     },
     {
       "id": "forge-ruined",
       "file": "world/forge-ruined.webp",
-      "sha256": "67a114ffeb5cfe2c9b6561a298478416612d42fa07417896f31c76914d81feea",
-      "bytes": 1044316,
-      "width": 1254,
-      "height": 1254,
+      "sha256": "b828791d90f62655924fce3fd68624a3eadf5cd77c3a3c2bf2cfbe5b1f106f98",
+      "bytes": 425096,
+      "width": 768,
+      "height": 768,
       "source": {
         "type": "generated",
         "tool": "native-imagegen",
@@ -97,21 +103,23 @@
       },
       "encoding": {
         "format": "lossless-webp",
-        "exactRgba": true,
-        "rgbaSha256": "163eba8d0237767ff6b2207c8a85ac23a0066d208984899cadd6dbd758031ec5",
+        "exactRgba": false,
+        "rgbaSha256": "db524823a8e6135f295b68a478ea59b52a272c68e8d417fed547fdba72ebda27",
         "originalFile": "world/forge-ruined.png",
         "originalSha256": "014e5561163707ea342a42459bf594884b2ab2d136260da1bd93336ffbcfdf44",
         "originalBytes": 1616947,
-        "originalGitRef": "f54a0ed82eaa1f22e8c261a97999860bde9d696d"
+        "originalGitRef": "f54a0ed82eaa1f22e8c261a97999860bde9d696d",
+        "masterSha256": "67a114ffeb5cfe2c9b6561a298478416612d42fa07417896f31c76914d81feea",
+        "resample": "premultiplied-alpha Lanczos; lossless WebP at delivery size"
       }
     },
     {
       "id": "pine",
       "file": "world/pine.webp",
-      "sha256": "1d33f9887775234be2490686c3898470435d3e5c08f29321ee284f46e5fe3ca3",
-      "bytes": 636200,
-      "width": 1254,
-      "height": 1254,
+      "sha256": "a6c93c850203116d312f734703c58fbc3f2d674eeb5a36cd088ac799af642002",
+      "bytes": 350324,
+      "width": 896,
+      "height": 896,
       "source": {
         "type": "generated",
         "tool": "native-imagegen",
@@ -123,21 +131,23 @@
       },
       "encoding": {
         "format": "lossless-webp",
-        "exactRgba": true,
-        "rgbaSha256": "5e584436435b63a614ab06719d1382707f1a77c07ed2728cc18df6884a942201",
+        "exactRgba": false,
+        "rgbaSha256": "81d8806d1b3f2bb787027e3d2335edad9e6eebf73109231b6b5b4ed24d37a2e9",
         "originalFile": "world/pine.png",
         "originalSha256": "a3c47ffb98264af539aee3d4fbc0fdd0abf359839ec360f88b0e62b19e4c49fa",
         "originalBytes": 923311,
-        "originalGitRef": "f54a0ed82eaa1f22e8c261a97999860bde9d696d"
+        "originalGitRef": "f54a0ed82eaa1f22e8c261a97999860bde9d696d",
+        "masterSha256": "1d33f9887775234be2490686c3898470435d3e5c08f29321ee284f46e5fe3ca3",
+        "resample": "premultiplied-alpha Lanczos; lossless WebP at delivery size"
       }
     },
     {
       "id": "rock",
       "file": "world/rock.webp",
-      "sha256": "2a0b6b330613e9f4a9af52377acaf0c26b04bd9cec1f0de243473f492c446b15",
-      "bytes": 836760,
-      "width": 1254,
-      "height": 1254,
+      "sha256": "b71d49c3969736ea3deb7297a1c7b5f25e362521bc94a9d900af1b33d4820947",
+      "bytes": 94400,
+      "width": 384,
+      "height": 384,
       "source": {
         "type": "generated",
         "tool": "native-imagegen",
@@ -149,12 +159,14 @@
       },
       "encoding": {
         "format": "lossless-webp",
-        "exactRgba": true,
-        "rgbaSha256": "23ced276eecb6e482a60c48895f8906ee92b1a57e21c98efdf10c76d9983bab3",
+        "exactRgba": false,
+        "rgbaSha256": "28bb0e4f38e960d6c5eb99d1f52df973d32c650690a2e71cbd54e224dc28ce33",
         "originalFile": "world/rock.png",
         "originalSha256": "a5d5605c02e554b6aa5c82f2944450c9cb907cdf6b416ee344c726c002ed09f8",
         "originalBytes": 1242541,
-        "originalGitRef": "f54a0ed82eaa1f22e8c261a97999860bde9d696d"
+        "originalGitRef": "f54a0ed82eaa1f22e8c261a97999860bde9d696d",
+        "masterSha256": "2a0b6b330613e9f4a9af52377acaf0c26b04bd9cec1f0de243473f492c446b15",
+        "resample": "premultiplied-alpha Lanczos; lossless WebP at delivery size"
       }
     },
     {

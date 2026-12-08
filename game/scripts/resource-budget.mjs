@@ -19,13 +19,20 @@ export function resourceInventory(root, onInventory = () => {}) {
   const precached = file => (pwaOptions.workbox.globPatterns.some(pattern => matchesGlob(file, pattern)) &&
     !pwaOptions.workbox.globIgnores.some(pattern => matchesGlob(file, pattern))) || file === 'build-info-sw.js';
   const sum = group => group.reduce((n, file) => n + file.bytes, 0);
+  const scenery = files.find(item => item.file === 'world/provenance.json');
+  const worldImages = scenery ? JSON.parse(readFileSync(join(root, scenery.file))).assets : [];
+  const worldRgbaBytes = worldImages.reduce((sum, item) => sum + item.width * item.height * 4, 0);
   const packs = files.filter(asset => optional(asset.file));
   const shellBytes = sum(files.filter(asset => precached(asset.file)));
-  const report = { schema: 1, totalDistBytes: sum(files), precacheBytes: shellBytes, optionalPackBytes: sum(packs), optionalPackCount: packs.length,
+  const report = { schema: 1, totalDistBytes: sum(files), precacheBytes: shellBytes, optionalPackBytes: sum(packs), optionalPackCount: packs.length, worldRgbaBytes,
     budgets: { precacheBytes: 16000000, optionalImageBytes: 750000, selectedSquadEstimatedRgbaBytes: 48 * 1024 * 1024, runtimeCacheEntries: 64 },
     largest: [...files].sort((a, b) => b.bytes - a.bytes).slice(0, 20) };
   // Diagnostics precede assertions, even when a budget is exceeded.
   onInventory(report);
+  assert.ok(!files.some(item => item.file.startsWith('art-masters/')), 'Authoring master entered the runtime');
+  for (const image of worldImages) {
+    assert.ok(image.width * image.height * 4 <= 8 * 1024 * 1024, 'World image exceeds decoded budget: ' + image.file);
+  }
   for (const pack of packs) {
     assert.ok(pack.bytes <= report.budgets.optionalImageBytes, 'Optional image exceeds budget: ' + pack.file);
     const hash = createHash('sha256').update(readFileSync(join(root, pack.file))).digest('hex');

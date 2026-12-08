@@ -32,24 +32,38 @@ export function buildWorldTerrain(scene:Phaser.Scene,plan:MeadowPlan,courtyard?:
   const ctx=texture.getContext(),coarse=document.createElement('canvas');
   coarse.width=Math.ceil(width/4);coarse.height=Math.ceil(height/4);
   const low=coarse.getContext('2d')!;
-  const weights:{earth:number;litter:number;moss:number;fade:number;water:boolean}[]=[];
+  const basePixels = low.createImageData(coarse.width, coarse.height);
+  const materials = ['moss', 'litter', 'earth'] as const;
+  const masks = materials.map(() => new Uint8ClampedArray(coarse.width * coarse.height));
   for(let y=0;y<coarse.height;y++)for(let x=0;x<coarse.width;x++) {
-    const at=inverse(left+(x+.5)*4,top+(y+.5)*4),m=terrainMaterial(plan,at,courtyard);weights.push(m);
+    const at=inverse(left+(x+.5)*4,top+(y+.5)*4),m=terrainMaterial(plan,at,courtyard);
     const n=terrainNoise(at.x,at.y,130),fine=terrainNoise(at.x,at.y,35);
     let c=mix([66,86,53],[88,105,66],n);
     c=mix(c,[84+fine*10,74+fine*8,49+fine*7],m.litter);
     c=mix(c,[141+fine*14,123+fine*12,89+fine*9],m.earth);
-    low.globalAlpha=m.fade;low.fillStyle=css(c);low.fillRect(x,y,1,1);
+    const i = y * coarse.width + x, offset = i * 4;
+    basePixels.data[offset] = Math.round(c[0]!);
+    basePixels.data[offset+1] = Math.round(c[1]!);
+    basePixels.data[offset+2] = Math.round(c[2]!);
+    basePixels.data[offset+3] = Math.round(255 * m.fade);
+    for (let layer = 0; layer < materials.length; layer++) {
+      masks[layer]![i] = m.water ? 0 : Math.round(m[materials[layer]!] * m.fade * 190);
+    }
   }
+  low.putImageData(basePixels, 0, 0);
   ctx.imageSmoothingEnabled=true;ctx.drawImage(coarse,0,0,width,height);
   const source=scene.textures.get(LANDSCAPE_TEXTURE).getSourceImage() as HTMLImageElement;
   // Reuse three authored materials through overlapping small footprints. A shared
   // continuous material mask prevents an array of isolated round "carpet tiles".
-  for(const [index,id] of (['moss','litter','earth'] as const).entries()) {
-    const frame=landscapeFrame(id),detail=document.createElement('canvas'),mask=document.createElement('canvas');
-    detail.width=width;detail.height=height;mask.width=coarse.width;mask.height=coarse.height;
-    const dc=detail.getContext('2d')!,mc=mask.getContext('2d')!,pixels=mc.createImageData(mask.width,mask.height);
-    weights.forEach((m,i)=>{const weight=m.water?0:m[id]*m.fade;pixels.data[i*4]=pixels.data[i*4+1]=pixels.data[i*4+2]=255;pixels.data[i*4+3]=Math.round(weight*190);});
+  const detail=document.createElement('canvas'), mask=document.createElement('canvas');
+  detail.width=width; detail.height=height; mask.width=coarse.width; mask.height=coarse.height;
+  const dc=detail.getContext('2d')!, mc=mask.getContext('2d')!, pixels=mc.createImageData(mask.width,mask.height);
+  pixels.data.fill(255);
+  for(const [index,id] of materials.entries()) {
+    const frame=landscapeFrame(id);
+    dc.globalCompositeOperation='source-over'; dc.clearRect(0,0,width,height);
+    const alpha=masks[index]!;
+    for(let i=0;i<alpha.length;i++) pixels.data[i*4+3]=alpha[i]!;
     mc.putImageData(pixels,0,0);
     for(let wy=b.y-220;wy<b.y+b.height+220;wy+=78)for(let wx=b.x-220;wx<b.x+b.width+220;wx+=90) {
       const n=terrainNoise(wx+index*211,wy,39),at=project(wx+(n-.5)*95,wy+(terrainNoise(wx,wy+319,43)-.5)*75);
@@ -60,6 +74,7 @@ export function buildWorldTerrain(scene:Phaser.Scene,plan:MeadowPlan,courtyard?:
     dc.globalAlpha=1;dc.globalCompositeOperation='destination-in';dc.drawImage(mask,0,0,width,height);
     ctx.drawImage(detail,0,0);
   }
+  detail.width=mask.width=coarse.width=0;
   const rivers=plan.water.map(r=>riverOutline(r));
   const path=(points:readonly Vec2[])=>{
     ctx.beginPath();points.forEach((point,i)=>{const p=project(point.x,point.y);if(i)ctx.lineTo(p.x-left,p.y-top);else ctx.moveTo(p.x-left,p.y-top);});ctx.closePath();

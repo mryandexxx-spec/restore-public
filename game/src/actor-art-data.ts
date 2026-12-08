@@ -32,14 +32,6 @@ export const actorFiles = [
     "width": 1254,
     "height": 1254,
     "usage": "sprite"
-  },
-  {
-    "id": "guardian-portrait",
-    "key": "actor-guardian-portrait",
-    "file": "actors/guardian-portrait.webp",
-    "width": 1254,
-    "height": 1254,
-    "usage": "portrait"
   }
 ] as const;
 

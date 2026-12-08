@@ -26,7 +26,8 @@
       "width": 1254,
       "height": 1254,
       "rgbaSha256": "82b8765de91502f65688f2f8bd523aedf2bc1c7dae091af709a8fbf1ba779e53",
-      "exactRgba": true
+      "exactRgba": true,
+      "masterOnly": true
     },
     {
       "sourceFile": "actors/guardian-variant.png",
@@ -78,7 +79,8 @@
       "width": 1254,
       "height": 1254,
       "rgbaSha256": "2d787b9ab1afc7bb4ead5d4f01d56b9055c9306313dbe5859b5f1814fc40c245",
-      "exactRgba": true
+      "exactRgba": true,
+      "masterOnly": true
     },
     {
       "sourceFile": "world/bridge-ruined.png",
@@ -91,7 +93,8 @@
       "width": 1254,
       "height": 1254,
       "rgbaSha256": "911f5667694f35e067f5a055196db04ffb4ae93246721a9927fc9a7c12169e44",
-      "exactRgba": true
+      "exactRgba": true,
+      "masterOnly": true
     },
     {
       "sourceFile": "world/forge-ready.png",
@@ -104,7 +107,8 @@
       "width": 1254,
       "height": 1254,
       "rgbaSha256": "2114b11da60dbae1c13f094d205c3535dd574be1c335f5a0f240a8925c008b57",
-      "exactRgba": true
+      "exactRgba": true,
+      "masterOnly": true
     },
     {
       "sourceFile": "world/forge-ruined.png",
@@ -117,7 +121,8 @@
       "width": 1254,
       "height": 1254,
       "rgbaSha256": "163eba8d0237767ff6b2207c8a85ac23a0066d208984899cadd6dbd758031ec5",
-      "exactRgba": true
+      "exactRgba": true,
+      "masterOnly": true
     },
     {
       "sourceFile": "world/landscape-kit.png",
@@ -156,7 +161,8 @@
       "width": 1254,
       "height": 1254,
       "rgbaSha256": "5e584436435b63a614ab06719d1382707f1a77c07ed2728cc18df6884a942201",
-      "exactRgba": true
+      "exactRgba": true,
+      "masterOnly": true
     },
     {
       "sourceFile": "world/rock.png",
@@ -169,7 +175,8 @@
       "width": 1254,
       "height": 1254,
       "rgbaSha256": "23ced276eecb6e482a60c48895f8906ee92b1a57e21c98efdf10c76d9983bab3",
-      "exactRgba": true
+      "exactRgba": true,
+      "masterOnly": true
     }
   ],
   "originalBytes": 15747168,

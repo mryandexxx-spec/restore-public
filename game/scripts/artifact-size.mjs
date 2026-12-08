@@ -24,14 +24,24 @@ assert.ok(files > 0 && files <= 500, 'unexpected artifact file count: ' + files)
 // applying the transfer cap. Repeated diagnostic JSON compresses substantially.
 // Every capture, frame, report and exact dist file is retained. The two background
 // walk videos use documented review encoding; native provenance is in the report.
-// The 64 MiB dictionary also matches repeated bundles across the full payload.
-execFileSync('tar', ['-I', 'xz -T2 -9e', '-cf', 'review.tar.xz', ...['dist', 'evidence'].filter(existsSync)]);
-const packed = lstatSync('review.tar.xz').size;
+// Prefer fast lossless packing. Retry dense compression near the working
+// target so a faster preset can never cause a release-budget failure.
+const roots = ['dist','evidence'].filter(existsSync);
+function pack(preset) {
+  execFileSync('tar', ['-I', 'xz -T2 -' + preset, '-cf', 'review.tar.xz', ...roots]);
+  return lstatSync('review.tar.xz').size;
+}
+let preset = '1';
+let packed = pack(preset);
+if (packed + 4096 > 20000000) {
+  preset = '9e';
+  packed = pack(preset);
+}
 console.log(JSON.stringify({rawPayloadBytes:bytes,packedPayloadBytes:packed,files,largest:inventory.sort((a,b)=>b.bytes-a.bytes).slice(0,20)}));
 writeFileSync('evidence/artifact-size.json', JSON.stringify({
   rawPayloadBytes: bytes, packedPayloadBytes: packed, filesBeforeThisReport: files, maximumBytes: 25000000,
   workingTargetBytes: 20000000, withinWorkingTarget: packed + 4096 <= 20000000,
-  archive: 'review.tar.xz', contents: ['dist/', 'evidence/'], encoding: 'lossless xz/tar',
+  archive: 'review.tar.xz', preset, contents: ['dist/', 'evidence/'], encoding: 'lossless xz/tar',
   largest: inventory.slice(0,20),
 }, null, 2) + '\n');
 if (packed + 4096 > 20000000) console.warn('Review package exceeds the 20 MB working budget; inspect the recorded inventory.');
