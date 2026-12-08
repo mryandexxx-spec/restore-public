@@ -176,6 +176,13 @@ async function captureRestoration(place, variant, match = null) {
       assert.ok(Math.abs(art.camera.zoom - match[orientation].camera.zoom) < 0.00001, 'Before/after zoom differs');
     }
     const layout = await visibleBounds(['#joystick', '#collection-open', '#hero-vanguard', '#hero-ranger', '#hero-warden', '#explore', '#settings-open']);
+    if(place==='workshop'&&variant==='restored') {
+      const actions=await visibleBounds(['#explore','#workshop-open']);
+      for(const control of actions.controls)assert.ok(control.width>=200&&control.height>=56,'Restored workshop squeezed a world action: '+JSON.stringify(control));
+      const [scout,workshop]=actions.controls;assert.ok(scout.y+scout.height<=workshop.y+.5||workshop.y+workshop.height<=scout.y+.5,'World actions overlap');
+      const hits=await page.evaluate(()=>['explore','workshop-open'].every(id=>{const el=document.getElementById(id),r=el.getBoundingClientRect();return el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));}));assert.equal(hits,true,'World action target covered');
+      evidence.observations.worldActionTargets??={};evidence.observations.worldActionTargets[orientation]=actions;
+    }
     const rootScroll = await page.evaluate(() => ({
       width: innerWidth, height: innerHeight, scrollX, scrollY,
       scrollWidth: document.documentElement.scrollWidth, scrollHeight: document.documentElement.scrollHeight,
