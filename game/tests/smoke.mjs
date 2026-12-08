@@ -205,11 +205,11 @@ async function visibleBounds(selectors) {
   }
   return result;
 }
-async function beginStick(dx, dy) {
+async function beginStick(dx, dy, strength = 1) {
   assert.equal(heldMouse, false, 'Previous joystick hold was not released');
   const box = await page.locator('#joystick').boundingBox(); assert.ok(box && box.width > 0);
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2); await page.mouse.down(); heldMouse = true;
-  await steer(box, dx, dy); return box;
+  await steer(box, dx, dy, strength); return box;
 }
 async function steer(box, dx, dy, strength = 1) {
   const sx = 0.72 * (dx - dy), sy = 0.36 * (dx + dy), length = Math.hypot(sx, sy);
@@ -245,7 +245,8 @@ async function exerciseWeaponFacing(weaponId) {
     // latency and could leave the 220-unit fixture despite unchanged speed.
     // Return through the production joystick; retain every original assertion,
     // observation interval and deadline, with no state seeding or teleport.
-    await goTo(start); const returned = await settledWorld();
+    await goTo(start,24); await settledWorld();
+    await goTo(start,3,10000,.1); const returned = await settledWorld();
     assert.ok(distance(returned.player,start)<=7,'Facing proof did not return to its real anchor');
     (evidence.observations.facingRoutes ??= []).push({weaponId,direction,start,returned:point(returned.player),steps:returned.clock.steps});
   }
@@ -380,10 +381,10 @@ async function checkQueuedHeroSelection() {
   assert.deepEqual(after.progress.balances,activation.before.balances);assert.deepEqual(after.progress.equipment,activation.before.equipment);
   evidence.observations.queuedHeroSelection={...activation,after:{revision:after.progress.revision,hero:after.player.heroId,lastCommit:after.lastCommit},method:'synthetic DOM activations; real handlers and durable transactions; native single-click switches checked separately'};
 }
-async function goTo(target, tolerance = 7, timeout = 10000) {
+async function goTo(target, tolerance = 7, timeout = 10000, strength = 1) {
   const end = Math.min(deadline, Date.now() + timeout); let value = await snapshot(); assert.ok(value);
   if (distance(value.player, target) <= tolerance) return value;
-  const box = await beginStick(target.x - value.player.x, target.y - value.player.y);
+  const box = await beginStick(target.x - value.player.x, target.y - value.player.y, strength);
   try {
     do {
       value = await snapshot(); assert.ok(value);
@@ -392,7 +393,7 @@ async function goTo(target, tolerance = 7, timeout = 10000) {
       const remaining = distance(value.player, target);
       if (remaining <= tolerance) return value;
       assert.equal(value.controls.pointerActive, true, 'A background operation lost the held joystick');
-      await steer(box, target.x - value.player.x, target.y - value.player.y, Math.min(1, remaining / 28));
+      await steer(box, target.x - value.player.x, target.y - value.player.y, Math.min(strength, remaining / 28));
       await delay(65);
     } while (Date.now() < end);
     throw new Error('Real joystick did not reach ' + JSON.stringify(target));
