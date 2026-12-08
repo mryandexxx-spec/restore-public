@@ -530,8 +530,20 @@ try {
     assert.deepEqual(durable(loaded),profile);assert.equal((await journal()).control.activeBuildId,secondId);
     await settings(target=>click('#fps30',target),s=>s.progress.settings.fps===30);
     profile=durable(await ready());
-    browserOffline=true;await context.setOffline(true);await page.reload();const offline=await ready(page,true);assert.equal(offline.buildId,secondId);assert.deepEqual(durable(offline),profile);await context.setOffline(false);browserOffline=false;
-    evidence.secondUpdate={automatic:true,profile,workers:await workers(),offlineAfterSecondUpdate:true,visibleVersion:await assertReleaseLabel(page,source)};
+    browserOffline=true;await context.setOffline(true);
+    const offlineStarted=Date.now();let offline;
+    // The browser load event also waits for presentation resources. Keep the
+    // same 5s document-navigation bound, then prove actual controlled game
+    // readiness (all world art, exact build and save) within one 25s total bound.
+    // This is stricter than a 5s load plus a separate 25s readiness allowance.
+    await bounded((async()=>{
+      await page.reload({waitUntil:'domcontentloaded',timeout:5000});
+      offline=await ready(page,true);assert.equal(offline.buildId,secondId);assert.deepEqual(durable(offline),profile);
+      assert.equal((await workers()).controllerId,secondId,'Offline reopen used the wrong controlling worker');
+    })(),25000,'Controlled offline game ready after second update');
+    const offlineReadyMs=Date.now()-offlineStarted;
+    await context.setOffline(false);browserOffline=false;
+    evidence.secondUpdate={automatic:true,profile,workers:await workers(),offlineAfterSecondUpdate:true,offlineReadyMs,offlineReadyMaximumMs:25000,visibleVersion:await assertReleaseLabel(page,source)};
     await page.screenshot({path:join(evidenceRoot,'pwa-after-update.jpg'),type:'jpeg',quality:70});
   });
 
