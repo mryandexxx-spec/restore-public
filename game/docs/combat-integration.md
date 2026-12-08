@@ -63,6 +63,17 @@ and landscape, plus reload, selected profile and offline/update journeys.
 `build-info.json`, worker proof and strict storage fencing retain their existing
 roles; a visible label cannot authorize a worker or storage write.
 
+## Entry while a checkpoint commits
+
+A native Enter click in an open scout remains available while an ordinary
+checkpoint commits. The host retains only that encounter ID, waits for the ACK,
+and then uses the existing begin-encounter transaction at the new revision.
+Decline, pause, failure, scene/encounter change or disposal discards the intent.
+Other pending writes still disable entry; updates cannot prepare while entry
+is queued. No session or reward exists before the ordinary transaction commits.
+The mobile journey forces a competing checkpoint at native pointer-down and
+checks one click, two receipts (checkpoint then entry), and cancellation controls.
+
 ## Acceptance limits
 
 Exact source/base/tree CI, artifact, guarded merge and live Pages identity are

@@ -39,6 +39,7 @@ let ready = false, disposed = false, saving = false, userPaused = false, modal: 
 let pending: Pending | null = null, error: { code: string; message: string } | null = null;
 let queuedHeroId: string | null = null;
 let queuedScoutAction: 'scout' | 'decline' | null = null;
+let queuedEncounterId: string | null = null;
 let lastCommit: { id: string; outcome: string; duplicate: boolean } | null = null;
 let lastUI = 0, rosterSignature = '', upgradeSignature = '', squadSignature = '';
 let noticeTimer: ReturnType<typeof setTimeout> | null = null;
@@ -132,6 +133,7 @@ async function executePending(): Promise<void> {
     // The operation ID and payload survive a retry; a committed-but-unseen result is replay-safe.
     queuedHeroId = null;
     queuedScoutAction = null;
+    queuedEncounterId = null;
     fail(cause);
   } finally {
     renderer?.releasePreparedAssets();
@@ -142,6 +144,10 @@ async function executePending(): Promise<void> {
     if (heroId && !error && !disposed && state?.phase === 'world') swap(heroId);
     const scoutAction=queuedScoutAction;queuedScoutAction=null;
     if(scoutAction&&!error&&!disposed)navigateScout(scoutAction);
+    const encounterId=queuedEncounterId;queuedEncounterId=null;
+    // Only the same still-open scout can consume a deliberately queued click.
+    // begin-encounter uses the new ACKed revision; no reservation/save bypass.
+    if(encounterId&&!error&&!disposed&&!userPaused&&!modal&&!document.hidden&&state?.phase==='scout'&&state.encounterId===encounterId)startEncounter();
   }
 }
 function perform(action: SaveAction, after: (result: CommitResult) => void = applyCommitted, purchase = false): void {
@@ -155,6 +161,7 @@ function saveWorld(): void {
   perform({ type: 'checkpoint', checkpoint: getCheckpoint(state) });
 }
 function startEncounter(): void {
+  if (state?.phase === 'scout' && state.encounterId && !userPaused && !modal && !document.hidden && canQueueScout()) { queuedEncounterId = state.encounterId; return; }
   if (!canAct() || !state || state.phase !== 'scout' || !state.encounterId) return;
   const sessionId = 'battle-' + crypto.randomUUID(), encounterId = state.encounterId;
   perform({ type: 'begin-encounter', sessionId, encounterId, checkpoint: getCheckpoint(state) }, result => {
@@ -181,6 +188,7 @@ function returnToWorld(): void {
   modal = null; resetInputs(); saveWorld(); updateUI();
 }
 function navigateScout(action:'scout'|'decline'):void {
+  queuedEncounterId=null;
   if(!state||userPaused||modal||document.hidden)return;
   // A checkpoint may begin between native pointer-down and click. Keep this
   // non-durable navigation intent until its ACK; never enter a battle or grant
@@ -356,7 +364,7 @@ function updateUI(): void {
     text('scout-title', encounter.name); text('scout-enemies', 'Противники: ' + encounter.enemySpawns.map(e => getDefinition(gameContent.enemies, e.enemyId).name).join(', '));
     text('scout-threat', encounter.threat); text('scout-objective', encounter.objective);
     text('scout-reward', save.rewardedIds.includes(encounter.rewardId) ? 'Повторный бой без награды первого освобождения.' : 'Первое освобождение: +' + (reward.resources.supplies ?? 0) + ' припасов и восстановление места.');
-    button('enter').disabled = !canAct(); button('decline').disabled = !(canAct()||canQueueScout()); button('scout-prepare').disabled = !canAct();
+    button('enter').disabled = !(canAct()||canQueueScout()); button('decline').disabled = !(canAct()||canQueueScout()); button('scout-prepare').disabled = !canAct();
   }
   show('result-panel', state.phase === 'result' && performance.now() >= resultRevealAt && !currentError && !modal && !userPaused);
   if (state.result) {
@@ -422,7 +430,7 @@ function unlockAudio(): void { if (save?.settings.sound && !paused()) { sound.re
 document.addEventListener('pointerdown', unlockAudio, { capture: true, passive: true });
 document.addEventListener('keydown', unlockAudio, { capture: true });
 function suspend(): void {
-  if (!ready || disposed) return; userPaused = true; resetInputs(); sound.pause(); saveWorld(); updateUI();
+  if (!ready || disposed) return; queuedEncounterId=null;userPaused = true; resetInputs(); sound.pause(); saveWorld(); updateUI();
 }
 document.addEventListener('visibilitychange', () => { if (document.hidden) { suspend(); renderer?.pause(); } else { renderer?.resume(); clock.reset(); updateUI(); } });
 window.addEventListener('blur', suspend);
@@ -456,9 +464,9 @@ async function boot(): Promise<void> {
     };
     text('loading-message', messages[phase]);
   }, {
-    canPrepare(){return ready&&!updateHold&&!disposed&&!error&&!saving&&!pending&&!queuedHeroId&&!queuedScoutAction&&!!state&&['world','scout'].includes(state.phase);},
+    canPrepare(){return ready&&!updateHold&&!disposed&&!error&&!saving&&!pending&&!queuedHeroId&&!queuedScoutAction&&!queuedEncounterId&&!!state&&['world','scout'].includes(state.phase);},
     async prepare() {
-      if(!ready||updateHold||disposed||error||saving||pending||queuedHeroId||queuedScoutAction||!state||!['world','scout'].includes(state.phase))return false;
+      if(!ready||updateHold||disposed||error||saving||pending||queuedHeroId||queuedScoutAction||queuedEncounterId||!state||!['world','scout'].includes(state.phase))return false;
       // Start the ordinary durable checkpoint before holding any further input.
       // An existing commit, battle or failed write vetoes this attempt.
       saveWorld();updateHold=true;resetInputs();sound.pause();updateUI();

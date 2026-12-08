@@ -422,6 +422,22 @@ async function checkCheckpointNavigation() {
     for(const key of ['balances','rewardedIds','restoredIds','items','equipment'])assert.deepEqual(after.progress[key],before.progress[key]);
     probes.push({target,phase,beforeRevision:before.progress.revision,afterRevision:after.progress.revision,...probe});
   }
+  for(const cancel of ['decline','pause']){
+    await scoutEncounter('crossing');
+    const probe=await page.evaluate(cancel=>{
+      const before=window.restoreGame.snapshot();
+      document.getElementById('hero-'+before.player.heroId).click();
+      document.getElementById('enter').click();
+      const during=window.restoreGame.snapshot();
+      if(cancel==='decline')document.getElementById('decline').click();else window.dispatchEvent(new Event('blur'));
+      return{revision:before.progress.revision,saving:during.saving,phase:during.phase,session:during.progress.session};
+    },cancel);
+    assert.equal(probe.saving,true);assert.equal(probe.phase,'scout');assert.equal(probe.session,null);
+    const settled=await waitState('queued entry cancelled by '+cancel,v=>!v.saving&&v.phase===(cancel==='decline'?'world':'scout'));
+    assert.equal(settled.progress.revision,probe.revision+1);assert.equal(settled.progress.session,null);assert.equal(settled.lastCommit.outcome,'checkpoint');
+    if(cancel==='pause'){await click('#resume');await click('#decline');await worldReady();}
+    probes.push({cancel,queuedEntryCancelled:true,...probe,afterRevision:settled.progress.revision});
+  }
   evidence.observations.checkpointNavigation={method:'single native clicks plus labelled synthetic competing checkpoint through real production handler',probes};
 }
 async function enterEncounter(encounterId) {
@@ -617,7 +633,20 @@ async function run() {
 
   let crossingEntry, workshopEntry;
   await stage('voluntary entry, cancelled directional aim, per-hero skills and shared dodge input', async () => {
-    await scoutEncounter('crossing'); crossingEntry = await enterEncounter('crossing');
+    await scoutEncounter('crossing');
+    // Force the diagnosed timer race at native pointer-down via the existing
+    // hero/checkpoint handler. The single native Enter click must survive ACK.
+    await page.evaluate(()=>document.getElementById('enter').addEventListener('pointerdown',()=>{
+      const before=window.restoreGame.snapshot();
+      document.getElementById('hero-'+before.player.heroId).click();
+      const during=window.restoreGame.snapshot();
+      window.entryCheckpointProbe={revision:before.progress.revision,saving:during.saving,enabled:!document.getElementById('enter').disabled,session:during.progress.session};
+    },{once:true,capture:true}));
+    crossingEntry = await enterEncounter('crossing');
+    const entryProbe=await page.evaluate(()=>window.entryCheckpointProbe),entered=await snapshot();
+    assert.equal(entryProbe.saving,true);assert.equal(entryProbe.enabled,true);assert.equal(entryProbe.session,null);
+    assert.equal(entered.progress.revision,entryProbe.revision+2);assert.equal(entered.lastCommit.outcome,'encounter-entered');
+    assert.ok(entered.progress.session);evidence.observations.queuedEntry={...entryProbe,committedRevision:entered.progress.revision,method:'one native Enter click plus labelled competing checkpoint via real production handler'};
     const before = await snapshot(), box = await page.locator('#ability1').boundingBox(); assert.ok(box);
     const origin = { x: box.x + box.width / 2, y: box.y + box.height / 2 }, moved = { x: origin.x - 42, y: origin.y - 20 };
     await syntheticTouch('#ability1', 'pointerdown', 71, origin); await syntheticTouch('#ability1', 'pointermove', 71, moved);
