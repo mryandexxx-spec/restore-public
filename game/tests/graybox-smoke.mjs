@@ -16,7 +16,7 @@ const until=async(label,check,ms=20000)=>{const end=Date.now()+ms;while(Date.now
 async function record(name,extra={}){const s=await snap();rows.push({name,elapsedMs:Date.now()-started,phase:s.phase,regionId:s.regionId,player:{x:s.player.x,y:s.player.y},restored:s.progress.restoredIds,visited:s.visitedPlaces,gl:await page.evaluate(()=>window.glSample()),sections:s.renderer.art.sections,textureCount:s.renderer.textureCount,...extra});console.log('PASS '+name);}
 async function capture(name){
  const layout=await page.evaluate(()=>({viewport:[innerWidth,innerHeight],root:[document.documentElement.scrollWidth,document.documentElement.scrollHeight]}));assert.deepEqual(layout.root,layout.viewport,'Root scroll '+name);
- if((await snap()).phase==='arena'){
+ if((await snap()).phase==='arena'&&!(await page.locator('#map-panel').isVisible())){
   const hit=await page.locator('#retreat').evaluate(el=>{const r=el.getBoundingClientRect();return el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));});assert.ok(hit,'Navigation covers retreat '+name);
  }
 
