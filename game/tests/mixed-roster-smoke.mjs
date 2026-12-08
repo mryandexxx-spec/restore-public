@@ -18,7 +18,10 @@ try{
  for(const id of ['ivan','yaga']){await page.locator(`[data-hero="${id}"]`).getByRole('button',{name:'Взять в отряд',exact:true}).click();await until('added '+id,s=>s.progress.checkpoint.squadIds.includes(id));}
  await page.locator('#collection-close').click();await page.locator('#hero-ivan').click();let s=await until('factory renderer in mixed party',s=>view(s)?.factory?.hero==='ivan');
  assert.deepEqual(s.progress.checkpoint.squadIds,['warden','ivan','yaga']);assert.equal(s.renderer.art.residency.resident.length,4);report.checks.push('mixed party, selected-only four Factory layers, per-actor renderer');
- await moveTo({x:400,y:380});await until('scout approach',s=>s.view.canScout);await page.locator('#explore').click();await until('scout',s=>s.phase==='scout');await page.locator('#enter').click();await until('arena',s=>s.phase==='arena');await moveTo({x:485,y:380});
+ await moveTo({x:400,y:380});await until('scout approach',s=>s.view.canScout);await page.locator('#explore').click();await until('scout',s=>s.phase==='scout');await page.locator('#enter').click();await until('arena',s=>s.phase==='arena');
+ // Observe from the real arena spawn before advancing into close contact. The
+ // enemy naturally approaches ranged reach, leaving an observable full flight;
+ // walking first could consume every early arrow while this test awaited travel.
  s=await until('Ivan arrow in real mixed battle',s=>s.projectiles.some(p=>p.heroId==='ivan'));assert.equal(view(s).factory.hero,'ivan');
  await page.locator('#hero-yaga').click();s=await until('Yaga mixed swap',s=>s.player.heroId==='yaga'&&view(s)?.factory?.hero==='yaga');assert.equal(view(s).factory.hero,'yaga');assert.ok(s.view.weapon.emitter);await until('Yaga cast',s=>s.projectiles.some(p=>p.heroId==='yaga'));
 
