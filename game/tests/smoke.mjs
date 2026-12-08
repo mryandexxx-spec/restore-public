@@ -1,5 +1,6 @@
 import { openHero, chooseEquipment, chooseCostume, openParty, receiveKit } from './ui-actions.mjs';
 import {assertReleaseLabel} from './release-check.mjs';
+import {cancelledPreview} from './preview-requests.mjs';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -43,7 +44,7 @@ const evidence = {
     offlineAndUpdates: 'Real service-worker control is required here; separate platform smoke owns offline launch and waiting-update behavior.'
   },
   checks: [], observations: {}, screenshots: [], navigations: [],
-  network: { requests: [], remoteRequests: [], badResponses: [], failedRequests: [], expectedNavigationAborts: [] },
+  network: { requests: [], remoteRequests: [], badResponses: [], failedRequests: [], expectedNavigationAborts: [], expectedPreviewAborts: [] },
   consoleErrors: [], pageErrors: [], unexpectedNavigations: []
 };
 let browser, context, page, lastSnapshot = null, currentStage = 'initialization';
@@ -175,6 +176,13 @@ async function captureRestoration(place, variant, match = null) {
       assert.ok(Math.abs(art.camera.zoom - match[orientation].camera.zoom) < 0.00001, 'Before/after zoom differs');
     }
     const layout = await visibleBounds(['#joystick', '#collection-open', '#hero-vanguard', '#hero-ranger', '#hero-warden', '#explore', '#settings-open']);
+    if(place==='workshop'&&variant==='restored') {
+      const actions=await visibleBounds(['#explore','#workshop-open']);
+      for(const control of actions.controls)assert.ok(control.width>=200&&control.height>=56,'Restored workshop squeezed a world action: '+JSON.stringify(control));
+      const [scout,workshop]=actions.controls;assert.ok(scout.y+scout.height<=workshop.y+.5||workshop.y+workshop.height<=scout.y+.5,'World actions overlap');
+      const hits=await page.evaluate(()=>['explore','workshop-open'].every(id=>{const el=document.getElementById(id),r=el.getBoundingClientRect();return el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));}));assert.equal(hits,true,'World action target covered');
+      evidence.observations.worldActionTargets??={};evidence.observations.worldActionTargets[orientation]=actions;
+    }
     const rootScroll = await page.evaluate(() => ({
       width: innerWidth, height: innerHeight, scrollX, scrollY,
       scrollWidth: document.documentElement.scrollWidth, scrollHeight: document.documentElement.scrollHeight,
@@ -548,7 +556,8 @@ async function run() {
   page.on('requestfailed', request => {
     if (closing) return;
     const failure = { url: request.url(), error: request.failure()?.errorText || 'unknown' };
-    if (Date.now() <= navigationUntil && request.isNavigationRequest() && request.url() === navigationURL && /abort|cancel/i.test(failure.error)) evidence.network.expectedNavigationAborts.push(failure);
+    if (cancelledPreview(request)) evidence.network.expectedPreviewAborts.push(failure);
+    else if (Date.now() <= navigationUntil && request.isNavigationRequest() && request.url() === navigationURL && /abort|cancel/i.test(failure.error)) evidence.network.expectedNavigationAborts.push(failure);
     else if (evidence.network.failedRequests.length < 32) evidence.network.failedRequests.push(failure);
   });
   await context.route('**/*', async route => {
@@ -592,15 +601,14 @@ async function run() {
     const blade = await exerciseWeaponFacing('blade'), bladeView = paintedPlayer(blade);
     await screenshot('actor-blade');
     await click('#collection-open');
-    const portrait = page.locator('#roster [data-hero="vanguard"] .roster-portrait');
-    await portrait.waitFor({ state: 'visible', timeout: 5000 });
-    await portrait.evaluate(image => image.decode());
-    const portraitInfo = await portrait.evaluate(image => ({ source: image.currentSrc, width: image.naturalWidth, height: image.naturalHeight, complete: image.complete }));
-    assert.ok(portraitInfo.complete && portraitInfo.width > 0 && portraitInfo.height > 0, 'Actual roster portrait failed to decode');
-    assert.match(new URL(portraitInfo.source).pathname, /\/ui\/portrait-vanguard-[a-f0-9]{12}\.webp$/);
-    await visibleBounds(['#roster [data-hero="vanguard"] .roster-portrait']);
-    evidence.observations.portrait = portraitInfo;
-    await screenshot('collection-portrait');
+    const preview = page.locator('#roster [data-hero="vanguard"] .actor-preview');
+    await page.waitForFunction(()=>document.querySelector('#roster [data-hero="vanguard"] .actor-preview')?.dataset.ready==='true');
+    const previewInfo = await preview.evaluate(node => {const canvas=node.querySelector('canvas'),pixels=canvas.getContext('2d').getImageData(0,0,canvas.width,canvas.height).data;return {hero:node.dataset.actorPreview,item:node.dataset.item,width:canvas.width,height:canvas.height,painted:pixels.some((value,i)=>i%4===3&&value>0)};});
+    assert.ok(previewInfo.painted&&previewInfo.width>0&&previewInfo.height>0,'Actual roster model failed to draw');
+    assert.equal(previewInfo.hero,'vanguard');assert.equal(previewInfo.item,blade.progress.equipment.vanguard);
+    await visibleBounds(['#roster [data-hero="vanguard"] .actor-preview']);
+    evidence.observations.rosterModel = previewInfo;
+    await screenshot('collection-model');
     await chooseEquipment(page, 'vanguard', 'spare-staff');
     const equipped = await waitState('owned staff committed', value => !value.saving && value.progress.equipment.vanguard === 'spare-staff' && value.player.weaponId === 'staff');
     assert.equal(equipped.progress.equipment.ranger, 'starter-ranger');

@@ -30,6 +30,24 @@ portrait expresses identity; the selected costume is shown by the live actor in
 the world and battle. These are existing original artwork derivatives, not a
 new external asset dependency. No fonts or new packages are bundled.
 
+Collection, squad and hero views show full-body game figures, rather than the
+identity portraits used by the compact HUD and scout summary. `ui-actors.ts`
+reads the same frame crops, foot/hand anchors, outfit mapping and equipped item
+as the actor renderers. Only the visible cards decode sources, one job at a time;
+small static canvases retain their pixels and close temporary bitmaps. The hero
+detail animates the authored Factory idle (respects reduced motion); original
+figures retain their real idle pose. Scroll-out, rerender, close and background
+visibility abort pending work and release bitmaps/timers. Preview failure leaves
+an explicit unavailable state, never a substituted portrait or save change.
+Previews do not add Phaser textures or change selected-squad residency.
+
+World/battle hero switches are compact 50px controls; HP remains visible as a
+bar and available in each button's accessible label. The world launchers keep
+44px targets, scouting has a broad 56px-high button, and the optional objective
+defaults to a small disclosure. Its local UI preference does not touch gameplay
+saves. Portrait and landscape share these controls and retain the qualified
+joystick geometry and all combat actions.
+
 ## Lifecycle and checks
 
 Held joystick/aim inputs are cleared on resize/orientation change through the

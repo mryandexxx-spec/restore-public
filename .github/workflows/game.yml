@@ -66,7 +66,11 @@ jobs:
         run: npm run build
       - name: Install pinned mobile WebKit and Chromium headless shell
         id: browser
-        run: npm exec -- playwright install --with-deps --only-shell webkit chromium
+        run: |
+          # Keep the signed Ubuntu packages, avoiding the runner's stalled EC2 mirror.
+          test -f /etc/apt/apt-mirrors.txt
+          printf '%s\n' 'https://archive.ubuntu.com/ubuntu/' | sudo tee /etc/apt/apt-mirrors.txt > /dev/null
+          npm exec -- playwright install --with-deps --only-shell webkit chromium
       - name: Exercise the mobile game journey
         id: smoke
         shell: bash
