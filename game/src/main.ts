@@ -317,7 +317,7 @@ function updateUI(): void {
   const next = view.nextEncounter;
   text('objective', next ? next.name : 'Долина оживает');
   text('objective-hint', next ? (view.canScout && view.encounter?.id === next.id ? 'Разведайте угрозу и решите, готовы ли войти.' : next.objective) : 'Используйте мастерскую и попробуйте другой стиль боя.');
-  element('objective').parentElement!.hidden = combat || state.phase === 'result'; show('battle-top', combat); text('battle-name', view.encounter?.name ?? '');
+  show('journey', !combat && state.phase !== 'result'); show('battle-top', combat); text('battle-name', view.encounter?.name ?? '');
   show('combat-actions', combat); show('world-help', !combat); show('explore', state.phase === 'world' && (view.canScout || !view.service));
   button('explore').disabled = !view.canScout || !(canAct()||canQueueScout()) || userPaused || !!modal;
   text('explore', view.canScout ? 'Разведать' + (state.progress.rewardedIds.includes(view.encounter!.rewardId) ? ' · повтор' : '') : 'Подойдите к цели');
@@ -368,7 +368,8 @@ function updateUI(): void {
   show('collection-panel', modal === 'collection' && !currentError); show('workshop-panel', modal === 'workshop' && !currentError); show('settings-panel', modal === 'settings' && !currentError);
   show('pause-panel', userPaused && !modal && !currentError && ready); button('resume').disabled = saving || !!renderer?.diagnostics().contextLost;
   for (const name of ['collection-close','workshop-close','settings-close']) button(name).disabled = saving&&!canQueueModalClose();
-  if (modal === 'collection') renderRoster(); if (modal === 'workshop') renderUpgrades();
+  collectionUI.setVisible(modal === 'collection' && !currentError && !document.hidden);
+  if (modal === 'collection' && !document.hidden && !currentError) renderRoster(); if (modal === 'workshop') renderUpgrades();
   if (modal === 'settings') {
     button('fps30').setAttribute('aria-pressed', String(save.settings.fps === 30)); button('fps60').setAttribute('aria-pressed', String(save.settings.fps === 60));
     text('sound', save.settings.sound ? 'Звук включён' : 'Звук выключен'); button('sound').setAttribute('aria-pressed', String(save.settings.sound));
