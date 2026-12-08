@@ -240,6 +240,14 @@ async function exerciseWeaponFacing(weaponId) {
         assert.equal(value.phase, 'world'); assert.ok(distance(value.player, start) < 220, 'Short actor proof left the safe starting area');
       });
     } finally { await endStick(); }
+    // Each directional proof has the same real starting point. Accumulating
+    // two 400ms wall-clock strokes also accumulated native input/observation
+    // latency and could leave the 220-unit fixture despite unchanged speed.
+    // Return through the production joystick; retain every original assertion,
+    // observation interval and deadline, with no state seeding or teleport.
+    await goTo(start); const returned = await settledWorld();
+    assert.ok(distance(returned.player,start)<=7,'Facing proof did not return to its real anchor');
+    (evidence.observations.facingRoutes ??= []).push({weaponId,direction,start,returned:point(returned.player),steps:returned.clock.steps});
   }
   return settledWorld();
 }
