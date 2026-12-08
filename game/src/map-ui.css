@@ -15,3 +15,6 @@
 
 .route-compass::before{content:"";display:inline-block;border-top:5px solid transparent;border-bottom:5px solid transparent;border-left:8px solid currentColor;margin-right:8px;transform:rotate(var(--bearing,0rad))}
 @media (orientation:portrait){.route-compass{left:auto;right:16px;transform:none;max-width:calc(100vw - 150px);top:108px;max-height:68px;overflow:hidden}}
+/* Navigation must leave the native retreat action available in both layouts. */
+#app[data-phase=arena] .route-compass{top:calc(env(safe-area-inset-top) + 156px)}
+@media (orientation:landscape){#app[data-phase=arena] .route-compass{top:calc(env(safe-area-inset-top) + 125px)}}
