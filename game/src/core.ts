@@ -36,7 +36,7 @@ export interface GameState {
   phase: 'world' | 'scout' | 'arena' | 'result'; tick: number; time: number; content: Content; progress: ProgressView; regionId: string;
   player: Actor; enemies: Enemy[]; effects: Effect[]; events: GameEvent[]; eventSerial: number; effectSerial: number;
   activeHeroId: string; selectedWeaponId: string; heroHp: Record<string, number>; heroCombat: Record<string, HeroCombatState>;
-  visitedPlaces: string[]; encounterId: string | null; returnPoint: Vec2 | null; result: Result | null;
+  visitedPlaces?: string[]; encounterId: string | null; returnPoint: Vec2 | null; result: Result | null;
   targetId: string | null; aim: Aim | null; pendingHits: PendingHit[]; projectiles: Projectile[]; projectileSerial: number; attackSerial: number;
   dodgeCharges: number; dodgeRechargeRemaining: number; dodgeRemaining: number; dodgeDirection: Vec2; invulnerableFor: number; swapCooldown: number;
   message: string; movementCalls: number; movementMode: 'reference' | 'adapter';
@@ -110,7 +110,7 @@ export function createState(content: Content, progress: ProgressView): GameState
     phase: 'world', tick: 0, time: 0, content: c, progress: p, regionId: p.regionId,
     player: { id: 'player', ...p.point, radius: 18, hp: maxHp, maxHp, facing: { x: 1, y: 0 }, pose: 'idle', poseTime: 0, poseRemaining: 0, heroId: hero.id, weaponId: weapon.id },
     enemies: [], effects: [], events: [], eventSerial: 0, effectSerial: 0,
-    activeHeroId: hero.id, selectedWeaponId: weapon.id, heroHp, heroCombat, visitedPlaces: [], encounterId: null, returnPoint: null, result: null,
+    activeHeroId: hero.id, selectedWeaponId: weapon.id, heroHp, heroCombat, encounterId: null, returnPoint: null, result: null,
     targetId: null, aim: null, pendingHits: [], projectiles: [], projectileSerial: 0, attackSerial: 0, dodgeCharges: c.combat.dodgeCharges, dodgeRechargeRemaining: 0,
     dodgeRemaining: 0, dodgeDirection: { x: 1, y: 0 }, invulnerableFor: 0, swapCooldown: 0,
     message: 'Подойдите к переправе или исследуйте дорогу к мастерской.', movementCalls: 0, movementMode: 'reference'
@@ -127,7 +127,7 @@ export function getZone(s: GameState): ZoneDef {
   const encounter = getEncounter(s);
   if ((s.phase === 'arena' || s.phase === 'result') && encounter) {
     const zone=getDefinition(s.content.arenas,encounter.arenaId).zone,map=getMap(encounter.arenaId);
-    return map?{...zone,walls:[...zone.walls,...sessionGates(map,s.visitedPlaces)]}:zone;
+    return map?{...zone,walls:[...zone.walls,...sessionGates(map,s.visitedPlaces??[])]}:zone;
   }
   return getWorldZone(s.content,s.regionId,s.progress.restoredIds);
 }
@@ -237,14 +237,15 @@ export function command(s: GameState, action: Command): boolean {
       const def = getDefinition(s.content.enemies, spawn.enemyId);
       return { id: 'enemy:' + encounter.id + ':' + spawn.id, definitionId: def.id, x: spawn.x, y: spawn.y, radius: def.radius, hp: def.maxHp, maxHp: def.maxHp, facing: { x: -1, y: 0 }, pose: 'idle' as const, poseTime: 0, poseRemaining: 0, kind: def.kind, color: def.color, damage: def.damage, attackCooldown: 1, telegraph: null };
     });
-    s.phase = 'arena'; s.result = null; s.effects = []; s.visitedPlaces = [];
+    s.phase = 'arena'; s.result = null; s.effects = [];
+    if(getMap(encounter.arenaId))s.visitedPlaces=[];else delete s.visitedPlaces;
     s.message = 'Автоатака в пределах дальности. Двигайтесь, используйте навыки и уклонение.';
     event(s, 'enter', 'player', encounter.id); return true;
   }
   if (action.type === 'retreat') { if (s.phase !== 'arena') return false; finish(s, 'retreat'); return true; }
   if (action.type === 'return') {
     if (s.phase !== 'result' || !s.returnPoint || !s.result?.committed) return false;
-    s.player.x = s.returnPoint.x; s.player.y = s.returnPoint.y; s.phase = 'world'; s.visitedPlaces = []; s.enemies = []; s.effects = []; s.result = null; s.encounterId = null; s.returnPoint = null;
+    s.player.x = s.returnPoint.x; s.player.y = s.returnPoint.y; s.phase = 'world'; delete s.visitedPlaces; s.enemies = []; s.effects = []; s.result = null; s.encounterId = null; s.returnPoint = null;
     resetCombat(s); pose(s.player, 'idle', 0); s.message = 'Вы вернулись к месту входа.'; event(s, 'return'); return true;
   }
   if (action.type === 'swap') {
@@ -493,9 +494,9 @@ export function step(s: GameState, input: Input, dt: number = FIXED_DT, movement
   s.dodgeRemaining = Math.max(0, s.dodgeRemaining - dt);
   if (s.phase !== 'arena') return;
   const map=getMap(getEncounter(s)?.arenaId);
-  if(map)for(const place of map.places)if(distance(s.player,place)<170&&!s.visitedPlaces.includes(place.id)) {
-    s.visitedPlaces.push(place.id);s.message=place.name+' · '+place.hint;
-  }
+  if(map){const visited=s.visitedPlaces??(s.visitedPlaces=[]);for(const place of map.places)if(distance(s.player,place)<170&&!visited.includes(place.id)) {
+    visited.push(place.id);s.message=place.name+' · '+place.hint;
+  }}
   if (s.targetId) {
     const target = s.enemies.find(e => e.id === s.targetId);
     const selectionRange = Math.max(getWeapon(s).range, getSkillRange(s, 'ability1'), getSkillRange(s, 'ultimate'));

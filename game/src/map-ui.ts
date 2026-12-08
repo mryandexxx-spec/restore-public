@@ -11,7 +11,7 @@ export class MapUI {
  }
  private route(state:GameState,map:PlayableMap){
   const place=map.places.find(p=>p.id===this.target)??map.places.find(p=>p.encounterId&&state.content.encounters.some(e=>e.id===p.encounterId&&!state.progress.restoredIds.includes(e.restorationId)))??map.places.at(-1)!;
-  const signature=[map.id,place.id,Math.floor(state.player.x/80),Math.floor(state.player.y/80),state.progress.restoredIds.join(),state.visitedPlaces.join()].join('|');
+  const signature=[map.id,place.id,Math.floor(state.player.x/80),Math.floor(state.player.y/80),state.progress.restoredIds.join(),(state.visitedPlaces??[]).join()].join('|');
   if(signature!==this.routeSignature){this.routeSignature=signature;this.path=navigationPath(map,getZone(state).walls,state.player,place);}
   return place;
  }
@@ -23,7 +23,7 @@ export class MapUI {
   if(!visible)return;
   this.hint.textContent=map===WORLD_MAP?'Мир: S1 → S3/S4 в любом порядке → путь к логову. S2, S5 необязательны. Выберите ориентир для указателя.':'Приключение: три пути к восточному источнику. Тайник и руины необязательны. Засовы избы и поляны открывают сокращения только в этой попытке.';
   const signature=[this.routeSignature,Math.round(state.player.x/25),Math.round(state.player.y/25)].join(':');if(signature===this.signature)return;this.signature=signature;
-  const lines=map.paths.map(path=>{const open=(!path.requires||state.progress.restoredIds.includes(path.requires))&&(!path.openAt||state.visitedPlaces.includes(path.openAt));return '<polyline points="'+pathPoints(map,path).map(p=>p.x+','+p.y).join(' ')+'" fill="none" stroke="'+(open?'#aab884':'#a66f5b')+'" stroke-width="55"'+(open?'':' stroke-dasharray="65 45"')+'/>';}).join('');
+  const lines=map.paths.map(path=>{const open=(!path.requires||state.progress.restoredIds.includes(path.requires))&&(!path.openAt||(state.visitedPlaces??[]).includes(path.openAt));return '<polyline points="'+pathPoints(map,path).map(p=>p.x+','+p.y).join(' ')+'" fill="none" stroke="'+(open?'#aab884':'#a66f5b')+'" stroke-width="55"'+(open?'':' stroke-dasharray="65 45"')+'/>';}).join('');
   const nodes=map.places.map((p,i)=>'<circle cx="'+p.x+'" cy="'+p.y+'" r="110" fill="'+(this.target===p.id?'#d9b768':p.optional?'#737f68':'#536b4b')+'"/><text x="'+p.x+'" y="'+(p.y+40)+'" text-anchor="middle" fill="#fff1cd" font-size="120">'+(i+1)+'</text>').join('');
   const route='<polyline points="'+[state.player,...this.path].map(p=>p.x+','+p.y).join(' ')+'" fill="none" stroke="#e9d49a" stroke-width="20"/>';
   this.canvas.innerHTML='<svg role="img" aria-label="Схема маршрутов и положение героя" viewBox="0 0 '+map.bounds.width+' '+map.bounds.height+'">'+lines+route+nodes+'<circle cx="'+state.player.x+'" cy="'+state.player.y+'" r="70" fill="#e9faf8" stroke="#203b35" stroke-width="25"/></svg>';

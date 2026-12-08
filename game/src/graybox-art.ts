@@ -29,7 +29,7 @@ export class SectionLandscape {
   }
   // Continuous route strokes use world coordinates so neighbouring chunks agree.
   ctx.lineWidth=28;ctx.lineCap='round';ctx.lineJoin='round';
-  for(const path of this.map.paths){const open=(!path.requires||state.progress.restoredIds.includes(path.requires))&&(!path.openAt||state.visitedPlaces.includes(path.openAt));
+  for(const path of this.map.paths){const open=(!path.requires||state.progress.restoredIds.includes(path.requires))&&(!path.openAt||(state.visitedPlaces??[]).includes(path.openAt));
    ctx.strokeStyle=open?'rgba(181,164,119,.44)':'rgba(98,92,76,.6)';ctx.beginPath();pathPoints(this.map,path).forEach((p,i)=>{const a=project(p.x,p.y);if(i)ctx.lineTo(a.x-left,a.y-top);else ctx.moveTo(a.x-left,a.y-top);});ctx.stroke();
   }
   texture.refresh();const objects:Phaser.GameObjects.GameObject[]=[this.scene.add.image(left,top,key).setOrigin(0).setDepth(-7000)];
@@ -49,7 +49,7 @@ export class SectionLandscape {
   this.chunks.set(id,{key,objects});this.created++;const elapsed=performance.now()-started;this.bakeMs+=elapsed;this.maxBakeMs=Math.max(this.maxBakeMs,elapsed);this.peak=Math.max(this.peak,this.chunks.size);
  }
  update(state:GameState):void {
-  const signature=JSON.stringify([state.progress.restoredIds,this.map.paths.filter(p=>p.openAt&&state.visitedPlaces.includes(p.openAt)).map(p=>p.id)]);
+  const signature=JSON.stringify([state.progress.restoredIds,this.map.paths.filter(p=>p.openAt&&(state.visitedPlaces??[]).includes(p.openAt)).map(p=>p.id)]);
   if(signature!==this.signature){for(const id of [...this.chunks.keys()])this.dispose(id);this.signature=signature;}
   const camera=this.scene.cameras.main,view=camera.worldView;
   const sections=visibleSections({x:view.x,y:view.y,width:view.width,height:view.height}),wanted=new Set(sections.map(s=>s.id));
@@ -57,7 +57,7 @@ export class SectionLandscape {
   for(const id of [...this.chunks.keys()])if(!wanted.has(id))this.dispose(id);
   for(const section of sections)if(!this.chunks.has(section.id))this.bake(section.id,section.x,section.y,state);
   this.gateInk.clear();
-  for(const path of this.map.paths){const closed=path.requires&&!state.progress.restoredIds.includes(path.requires)||path.openAt&&!state.visitedPlaces.includes(path.openAt);if(!closed)continue;
+  for(const path of this.map.paths){const closed=path.requires&&!state.progress.restoredIds.includes(path.requires)||path.openAt&&!(state.visitedPlaces??[]).includes(path.openAt);if(!closed)continue;
    const r=pathGate(this.map,path),p=project(r.x,r.y),q=project(r.x+r.width,r.y+r.height);
    this.gateInk.lineStyle(16,0xba785b,.95).lineBetween(p.x,p.y-7,q.x,q.y-7);
   }
