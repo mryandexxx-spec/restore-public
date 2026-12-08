@@ -1,5 +1,6 @@
 import { openHero, chooseEquipment, chooseCostume, openParty, receiveKit } from './ui-actions.mjs';
 import {assertReleaseLabel} from './release-check.mjs';
+import {cancelledPreview} from './preview-requests.mjs';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -43,7 +44,7 @@ const evidence = {
     offlineAndUpdates: 'Real service-worker control is required here; separate platform smoke owns offline launch and waiting-update behavior.'
   },
   checks: [], observations: {}, screenshots: [], navigations: [],
-  network: { requests: [], remoteRequests: [], badResponses: [], failedRequests: [], expectedNavigationAborts: [] },
+  network: { requests: [], remoteRequests: [], badResponses: [], failedRequests: [], expectedNavigationAborts: [], expectedPreviewAborts: [] },
   consoleErrors: [], pageErrors: [], unexpectedNavigations: []
 };
 let browser, context, page, lastSnapshot = null, currentStage = 'initialization';
@@ -548,7 +549,8 @@ async function run() {
   page.on('requestfailed', request => {
     if (closing) return;
     const failure = { url: request.url(), error: request.failure()?.errorText || 'unknown' };
-    if (Date.now() <= navigationUntil && request.isNavigationRequest() && request.url() === navigationURL && /abort|cancel/i.test(failure.error)) evidence.network.expectedNavigationAborts.push(failure);
+    if (cancelledPreview(request)) evidence.network.expectedPreviewAborts.push(failure);
+    else if (Date.now() <= navigationUntil && request.isNavigationRequest() && request.url() === navigationURL && /abort|cancel/i.test(failure.error)) evidence.network.expectedNavigationAborts.push(failure);
     else if (evidence.network.failedRequests.length < 32) evidence.network.failedRequests.push(failure);
   });
   await context.route('**/*', async route => {

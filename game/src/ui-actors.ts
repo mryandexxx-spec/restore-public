@@ -108,7 +108,7 @@ export class ActorPreviews {
       status.hidden=false; status.textContent='Загрузка…';
       const first = layers(save,content,hero);
       for (const file of new Set(first.map(l=>l.file))) {
-        const response=await fetch(import.meta.env.BASE_URL+file,{signal});
+        const response=await fetch(import.meta.env.BASE_URL+file,{signal,headers:{'X-Restore-Preview':'1'}});
         if(!response.ok)throw Error('preview unavailable');
         const bitmap=await createImageBitmap(await response.blob());
         if(signal.aborted){bitmap.close();return;} images.set(file,bitmap);
