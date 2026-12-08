@@ -1,0 +1,17 @@
+#map-open{font-size:13px;width:62px;min-width:62px;min-height:44px}
+.route-compass{position:absolute;left:50%;top:91px;transform:translateX(-50%);z-index:7;max-width:min(560px,72vw);width:max-content;min-height:44px;padding:8px 14px;font-size:12px;line-height:1.35;background:#253d2eea;color:#ead6a1;border:1px solid #a68b55;border-radius:12px;pointer-events:auto}
+.map-book{width:min(980px,96vw);max-height:calc(100dvh - 24px);display:flex;flex-direction:column}
+.map-body{display:grid!important;grid-template-columns:1.25fr 1fr;min-height:0;overflow:hidden!important;gap:12px}
+.map-canvas{min-height:120px;display:grid;align-content:center;background:#243e30;border-radius:10px;overflow:hidden}
+.map-canvas svg{width:100%;height:auto;max-height:48dvh;display:block}
+.map-directory{min-height:0;overflow:auto;overscroll-behavior:contain;padding-right:3px}
+#map-hint{font-size:12px;line-height:1.5;margin:0 0 8px}
+#map-places{display:grid;gap:6px}
+#map-places button{text-align:left;min-height:52px;padding:9px;display:grid;gap:4px;background:#d9c696;color:#302d22;border:1px solid #9c8052;border-radius:7px}
+#map-places button[aria-pressed=true]{background:#e8d596;outline:2px solid #72562e}
+#map-places small{font-size:11px;line-height:1.3}
+@media (orientation:portrait){.map-body{grid-template-columns:1fr;grid-template-rows:minmax(150px,30dvh) minmax(0,1fr)}.map-canvas svg{max-height:29dvh}.map-book{height:88dvh}.route-compass{top:100px;max-width:80vw;font-size:11px}}
+@media (max-height:500px){.route-compass{top:74px;padding:5px 10px;font-size:11px;max-width:58vw}.map-book{height:94dvh}.map-body{padding:8px!important}.map-book .bookhead{padding:8px 18px!important}.map-book .bookfoot{padding:7px 12px!important}.map-book h2{font-size:20px!important}}
+
+.route-compass::before{content:"";display:inline-block;border-top:5px solid transparent;border-bottom:5px solid transparent;border-left:8px solid currentColor;margin-right:8px;transform:rotate(var(--bearing,0rad))}
+@media (orientation:portrait){.route-compass{left:auto;right:16px;transform:none;max-width:calc(100vw - 150px);top:108px;max-height:68px;overflow:hidden}}

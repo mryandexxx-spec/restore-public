@@ -1,3 +1,4 @@
+import {encounterUnlocked} from './content.js';
 import { DEFAULT_CONTENT, COMBAT_KIT, canApproachEncounter, canStand, getDefinition, getWorldZone, validId, validateContent, type Content, type Costume, type ProgressView, type Vec2 } from './content.js';
 
 /** Durable game rules. No browser, renderer, payment SDK or storage dependency. */
@@ -280,6 +281,7 @@ export function applyAction(current: SaveSnapshot, action: SaveAction, content: 
       idle(save); checkId(action.sessionId); checkId(action.encounterId); validateCheckpoint(action.checkpoint, content, save);
       const encounter = content.encounters.find(e => e.id === action.encounterId);
       if (!encounter || encounter.regionId !== action.checkpoint.regionId) fail('content-mismatch', 'Encounter is unavailable in this region');
+      if (!encounterUnlocked(encounter,save.restoredIds)) fail('session','Complete the road prerequisites first');
       if (!canApproachEncounter(action.checkpoint.point, encounter)) fail('session', 'Move to the encounter before entering');
       save.checkpoint = copyCheckpoint(action.checkpoint); readySquad(save);
       save.session = { id: action.sessionId, encounterId: encounter.id, checkpoint: copyCheckpoint(save.checkpoint) }; outcome = 'encounter-entered'; break;

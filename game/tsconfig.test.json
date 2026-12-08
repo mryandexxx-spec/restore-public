@@ -38,6 +38,8 @@
     "src/audio.ts",
     "src/combat-cues.ts",
     "src/sound-recipes.ts",
-    "src/factory-plan.ts"
+    "src/factory-plan.ts",
+    "src/graybox-content.ts",
+    "src/map-navigation.ts"
   ]
 }

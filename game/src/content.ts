@@ -27,6 +27,7 @@ export interface EnemyDef {
 export interface ArenaDef { id: string; name: string; zone: ZoneDef }
 export interface EnemySpawn extends Vec2 { id: string; enemyId: string }
 export interface EncounterDef extends Vec2 {
+  requiredRestoredIds?: string[]; objectiveSpawnIds?: string[]; activationRange?: number;
   id: string; regionId: string; arenaId: string; name: string; radius: number; enemySpawns: EnemySpawn[];
   rewardId: string; restorationId: string; threat: string; objective: string;
 }
@@ -53,6 +54,9 @@ export interface ProgressView {
 
 export const SCOUT_APPROACH_MARGIN = 55;
 /** Shared world interaction boundary: preview and durable encounter entry must agree. */
+export function encounterUnlocked(encounter: EncounterDef, restoredIds: readonly string[]): boolean {
+  return (encounter.requiredRestoredIds ?? []).every(id => restoredIds.includes(id));
+}
 export function canApproachEncounter(point: Vec2, encounter: EncounterDef): boolean {
   return Number.isFinite(point.x) && Number.isFinite(point.y) && Math.hypot(point.x - encounter.x, point.y - encounter.y) <= encounter.radius + SCOUT_APPROACH_MARGIN;
 }
@@ -198,6 +202,9 @@ export function validateContent(c: Content): void {
   const rewardRestoration = new Map<string, string>(), restorationReward = new Map<string, string>();
   for (const encounter of c.encounters) {
     const region = getDefinition(c.regions, encounter.regionId), arena = getDefinition(c.arenas, encounter.arenaId);
+    if (encounter.requiredRestoredIds && (new Set(encounter.requiredRestoredIds).size !== encounter.requiredRestoredIds.length || encounter.requiredRestoredIds.some(id=>!c.restorations.some(r=>r.id===id)))) throw new Error('Invalid encounter prerequisites');
+    if (encounter.activationRange !== undefined && !positive(encounter.activationRange)) throw new Error('Invalid activation range');
+    if (encounter.objectiveSpawnIds && (!encounter.objectiveSpawnIds.length || new Set(encounter.objectiveSpawnIds).size !== encounter.objectiveSpawnIds.length || encounter.objectiveSpawnIds.some(id=>!encounter.enemySpawns.some(spawn=>spawn.id===id)))) throw new Error('Invalid objective spawns');
     getDefinition(c.rewards, encounter.rewardId);
     const restoration = getDefinition(c.restorations, encounter.restorationId);
     if ((rewardRestoration.has(encounter.rewardId) && rewardRestoration.get(encounter.rewardId) !== encounter.restorationId) || (restorationReward.has(encounter.restorationId) && restorationReward.get(encounter.restorationId) !== encounter.rewardId)) throw new Error('First-clear reward and restoration must share one entitlement pair');

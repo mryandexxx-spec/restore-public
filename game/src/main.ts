@@ -1,3 +1,7 @@
+import './map-ui.css';
+import {grayboxContent} from './graybox-content.js';
+import {MapUI} from './map-ui.js';
+import {WORLD_MAP} from './graybox-layout.js';
 import './style.css';
 import './ui-r5.css';
 import { CollectionUI, installUIFactory, icon, portrait, skillIcons, skillLabels, artURL, syncDialogFocus } from './ui-factory.js';
@@ -17,7 +21,7 @@ import { Controls } from './input.js';
 import { createRenderer, type RendererHandle } from './renderer.js';
 
 const factoryMode = new URLSearchParams(location.search).get('combat') === 'factory';
-const gameContent = factoryMode ? factoryContent(DEFAULT_CONTENT) : unifiedContent(DEFAULT_CONTENT);
+const gameContent = grayboxContent(factoryMode ? factoryContent(DEFAULT_CONTENT) : unifiedContent(DEFAULT_CONTENT));
 
 const element = <T extends HTMLElement = HTMLElement>(id: string): T => {
   const found = document.getElementById(id); if (!found) throw new Error('Missing UI element: ' + id); return found as T;
@@ -34,7 +38,7 @@ element('release-label').title = 'Версия ' + __BUILD_INFO__.appVersion + '
 const id = () => 'op-' + crypto.randomUUID();
 
 const clock = new FixedClock(), sound = new SoundPort(new URLSearchParams(location.search).get('sensory') === 'before'), combatCues = new CombatCues();
-type Modal = 'collection' | 'workshop' | 'settings' | null;
+type Modal = 'collection' | 'workshop' | 'settings' | 'map' | null;
 type Pending = { operation: Operation; after(result: CommitResult): void; purchase: boolean };
 let state: GameState | null = null, save: SaveSnapshot | null = null, store: GameStore | null = null;
 let renderer: RendererHandle | null = null, platform: PlatformHandle | null = null, commerce: CommercePort | null = null;
@@ -309,8 +313,10 @@ function renderUpgrades(): void {
     }); row.append(description, improve); element('upgrade-items').append(row);
   }
 }
+const mapUI=new MapUI(element('map-canvas'),element('map-places'),element('map-hint'),element('route-compass'));
 function updateUI(): void {
   if (!state || !save) return;
+  mapUI.update(state,modal==='map');
   const view = getView(state), combat = state.phase === 'arena', currentError = !!error;
   element('app').dataset.phase=state.phase;
   text('region-name', getDefinition(gameContent.regions, state.regionId).name); text('supplies', String(save.balances.supplies ?? 0));
@@ -365,9 +371,14 @@ function updateUI(): void {
     text('result-reward', result.committed ? result.kind === 'victory' ? result.firstClear ? 'Получено ' + getDefinition(gameContent.rewards, result.rewardId).resources.supplies + ' припасов. Восстановление сохранено.' : 'Первая награда уже получена. Сохранённое восстановление осталось с вами.' : 'Результат сохранён. Следующий обычный бой начнётся с полным здоровьем.' : 'Записываем результат на устройство…');
     text('return', result.committed ? 'Вернуться в мир' : 'Сохраняем…'); button('return').disabled = !view.canReturn || !canAct();
   }
+  show('map-panel',modal==='map'&&!currentError);
+  button('map-open').disabled=!canAct()||state.phase==='result'||state.phase==='scout';
+  const inNew=state.regionId===WORLD_MAP.id,atVillage=Math.hypot(state.player.x-WORLD_MAP.spawn.x,state.player.y-WORLD_MAP.spawn.y)<230;
+  show('map-travel',state.phase==='world'&&(!inNew||atVillage));
+  text('map-travel',inNew?'Вернуться в Забытую долину':'Отправиться в Лесоречье');button('map-travel').disabled=!canAct();
   show('collection-panel', modal === 'collection' && !currentError); show('workshop-panel', modal === 'workshop' && !currentError); show('settings-panel', modal === 'settings' && !currentError);
   show('pause-panel', userPaused && !modal && !currentError && ready); button('resume').disabled = saving || !!renderer?.diagnostics().contextLost;
-  for (const name of ['collection-close','workshop-close','settings-close']) button(name).disabled = saving&&!canQueueModalClose();
+  for (const name of ['collection-close','workshop-close','settings-close','map-close']) button(name).disabled = saving&&!canQueueModalClose();
   collectionUI.setVisible(modal === 'collection' && !currentError && !document.hidden);
   if (modal === 'collection' && !document.hidden && !currentError) renderRoster(); if (modal === 'workshop') renderUpgrades();
   if (modal === 'settings') {
@@ -382,6 +393,16 @@ function updateUI(): void {
   syncDialogFocus();
 }
 
+button('map-open').addEventListener('click',()=>{if(state&&['world','arena'].includes(state.phase))openModal('map');});
+button('route-compass').addEventListener('click',()=>openModal('map'));
+button('map-close').addEventListener('click',()=>openModal(null));
+button('map-travel').addEventListener('click',()=>{
+ if(!canAct()||!state||state.phase!=='world')return;
+ const destination=state.regionId===WORLD_MAP.id?gameContent.startRegionId:WORLD_MAP.id;
+ if(state.regionId===WORLD_MAP.id&&Math.hypot(state.player.x-WORLD_MAP.spawn.x,state.player.y-WORLD_MAP.spawn.y)>=230)return;
+ const checkpoint={...getCheckpoint(state),regionId:destination,point:{...getDefinition(gameContent.regions,destination).zone.spawn}};
+ perform({type:'checkpoint',checkpoint},result=>{applyCommitted(result);mapUI.reset();modal=null;resetInputs();syncAudio();updateUI();});
+});
 button('explore').addEventListener('click', scout);
 button('decline').addEventListener('click', () => navigateScout('decline'));
 button('enter').addEventListener('click', startEncounter);
@@ -452,6 +473,7 @@ window.addEventListener('pagehide', event => { if (!event.persisted) clearInterv
 Object.defineProperty(window, 'restoreGame', { configurable: false, value: Object.freeze({ snapshot: () => structuredClone({
   ready, buildId: __PWA_BUILD_ID__, buildInfo: __BUILD_INFO__, phase: state?.phase ?? 'loading', paused: paused(), saving, error,
   player: state?.player ?? null, enemies: state?.enemies ?? [], progress: save, view: state ? getView(state) : null,
+  visitedPlaces:state?.visitedPlaces??[], regionId:state?.regionId,
   heroCombat: state?.heroCombat ?? {}, heroHp: state?.heroHp ?? {}, result: state?.result ?? null,
   projectiles: state?.projectiles ?? [], pendingAttacks: state?.pendingHits ?? [], events: state?.events ?? [],
   renderer: renderer?.diagnostics() ?? null, controls: controls.diagnostics(), storage: store?.diagnostics() ?? null,
