@@ -7,3 +7,5 @@
 .roster-card .roster-identity-copy p{margin-bottom:0}
 .roster-card select{-webkit-appearance:none;appearance:none;color-scheme:dark;padding-right:32px;background-image:linear-gradient(45deg,transparent 50%,#f1e4c5 50%),linear-gradient(135deg,#f1e4c5 50%,transparent 50%);background-position:calc(100% - 17px) 50%,calc(100% - 12px) 50%;background-size:5px 5px;background-repeat:no-repeat}
 
+
+.release-label{display:inline-block;margin-left:8px;font-size:10px;font-weight:500;letter-spacing:0;color:#d1dbc4;white-space:nowrap;font-variant-numeric:tabular-nums}.topbar>div:first-child{min-width:0}.build-label{color:#afc4af;overflow-wrap:anywhere}

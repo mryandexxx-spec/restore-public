@@ -4,6 +4,8 @@
 
 A small playable foundation: explore the valley, scout an encounter, choose whether to enter a separate arena, fight with an equipped squad, permanently restore a useful place, and improve an owned weapon. This is early gameplay and placeholder art, not a finished content release or final balance.
 
+The header shows the running version and short build ID, also available in Settings, including offline. Combat presentation reuse and affected verification: [integration standard](docs/combat-integration.md).
+
 ## Play
 
 - The left stick moves the active hero. Movement, scouting and restored services do not consume a resource in this demonstrator.

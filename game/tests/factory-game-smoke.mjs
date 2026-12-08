@@ -1,3 +1,4 @@
+import {assertReleaseLabel} from './release-check.mjs';
 import {beginMotionVideo,finishMotionVideo} from './video-evidence.mjs';
 import { waitForControlledBoot } from './controlled-boot.mjs';
 import assert from 'node:assert/strict';
@@ -6,7 +7,7 @@ import { webkit } from 'playwright';
 
 const url = new URL(process.env.GAME_BASE_URL || 'http://127.0.0.1:4173/restore-public/game/');
 url.searchParams.set('combat', 'factory');
-const sha = JSON.parse(readFileSync('public/build-info.json')).pwaBuildId;
+const source = JSON.parse(readFileSync('public/build-info.json')), sha = source.pwaBuildId;
 const browser = await webkit.launch();
 for (const mode of ['before','after']) {
 url.searchParams.set('feel',mode);
@@ -28,7 +29,7 @@ async function until(label, predicate, timeout = 15000) {
 }
 async function world() {
   await waitForControlledBoot(page, 65000);
-  return until('world', s => s.phase === 'world' && !s.saving && !s.paused);
+  const s=await until('world', s => s.phase === 'world' && !s.saving && !s.paused);await assertReleaseLabel(page,source);return s;
 }
 const click = id => page.locator('#' + id).click();
 async function approach() {

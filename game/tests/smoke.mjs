@@ -1,3 +1,4 @@
+import {assertReleaseLabel} from './release-check.mjs';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -421,6 +422,22 @@ async function checkCheckpointNavigation() {
     for(const key of ['balances','rewardedIds','restoredIds','items','equipment'])assert.deepEqual(after.progress[key],before.progress[key]);
     probes.push({target,phase,beforeRevision:before.progress.revision,afterRevision:after.progress.revision,...probe});
   }
+  for(const cancel of ['decline','pause']){
+    await scoutEncounter('crossing');
+    const probe=await page.evaluate(cancel=>{
+      const before=window.restoreGame.snapshot();
+      document.getElementById('hero-'+before.player.heroId).click();
+      document.getElementById('enter').click();
+      const during=window.restoreGame.snapshot();
+      if(cancel==='decline')document.getElementById('decline').click();else window.dispatchEvent(new Event('blur'));
+      return{revision:before.progress.revision,saving:during.saving,phase:during.phase,session:during.progress.session};
+    },cancel);
+    assert.equal(probe.saving,true);assert.equal(probe.phase,'scout');assert.equal(probe.session,null);
+    const settled=await waitState('queued entry cancelled by '+cancel,v=>!v.saving&&v.phase===(cancel==='decline'?'world':'scout'));
+    assert.equal(settled.progress.revision,probe.revision+1);assert.equal(settled.progress.session,null);assert.equal(settled.lastCommit.outcome,'checkpoint');
+    if(cancel==='pause'){await click('#resume');await click('#decline');await worldReady();}
+    probes.push({cancel,queuedEntryCancelled:true,...probe,afterRevision:settled.progress.revision});
+  }
   evidence.observations.checkpointNavigation={method:'single native clicks plus labelled synthetic competing checkpoint through real production handler',probes};
 }
 async function enterEncounter(encounterId) {
@@ -537,6 +554,7 @@ async function run() {
     await page.goto(baseURL.href, { waitUntil: 'domcontentloaded', timeout: 25000 });
     const value = await worldReady(30000); navigationUntil = 0;
     assert.deepEqual(value.buildInfo, expectedBuild); assert.equal(value.buildId, expectedBuild.pwaBuildId);
+    evidence.observations.releaseLandscape = await assertReleaseLabel(page, expectedBuild);
     assert.equal(value.renderer.actorViews, 1); assert.equal(value.renderer.staticBodies, DEFAULT_CONTENT.regions[0].zone.walls.length+1); assert.ok(value.renderer.physicsSteps > 0); assert.ok(value.renderer.renderFrames > 0);
     assert.deepEqual(value.progress.rewardedIds, []); assert.deepEqual(value.progress.restoredIds, []); assert.equal(value.progress.balances.supplies, 0);
     const platform = await page.evaluate(async () => ({ controller: navigator.serviceWorker.controller?.scriptURL ?? null, scopes: (await navigator.serviceWorker.getRegistrations()).map(registration => registration.scope) }));
@@ -615,7 +633,20 @@ async function run() {
 
   let crossingEntry, workshopEntry;
   await stage('voluntary entry, cancelled directional aim, per-hero skills and shared dodge input', async () => {
-    await scoutEncounter('crossing'); crossingEntry = await enterEncounter('crossing');
+    await scoutEncounter('crossing');
+    // Force the diagnosed timer race at native pointer-down via the existing
+    // hero/checkpoint handler. The single native Enter click must survive ACK.
+    await page.evaluate(()=>document.getElementById('enter').addEventListener('pointerdown',()=>{
+      const before=window.restoreGame.snapshot();
+      document.getElementById('hero-'+before.player.heroId).click();
+      const during=window.restoreGame.snapshot();
+      window.entryCheckpointProbe={revision:before.progress.revision,saving:during.saving,enabled:!document.getElementById('enter').disabled,session:during.progress.session};
+    },{once:true,capture:true}));
+    crossingEntry = await enterEncounter('crossing');
+    const entryProbe=await page.evaluate(()=>window.entryCheckpointProbe),entered=await snapshot();
+    assert.equal(entryProbe.saving,true);assert.equal(entryProbe.enabled,true);assert.equal(entryProbe.session,null);
+    assert.equal(entered.progress.revision,entryProbe.revision+2);assert.equal(entered.lastCommit.outcome,'encounter-entered');
+    assert.ok(entered.progress.session);evidence.observations.queuedEntry={...entryProbe,committedRevision:entered.progress.revision,method:'one native Enter click plus labelled competing checkpoint via real production handler'};
     const before = await snapshot(), box = await page.locator('#ability1').boundingBox(); assert.ok(box);
     const origin = { x: box.x + box.width / 2, y: box.y + box.height / 2 }, moved = { x: origin.x - 42, y: origin.y - 20 };
     await syntheticTouch('#ability1', 'pointerdown', 71, origin); await syntheticTouch('#ability1', 'pointermove', 71, moved);
@@ -696,6 +727,7 @@ async function run() {
   await stage('saved settings, equipment, upgrade and restoration survive a real reload', async () => {
     await click('#settings-open');
     await waitState('settings pause',value=>value.paused);await delay(100);
+    evidence.observations.releaseSettings = await assertReleaseLabel(page, expectedBuild, {settings:true});
     const still=await snapshot();
     await observe(250,value=>{
       assert.deepEqual(value.renderer.art.atmosphere,still.renderer.art.atmosphere,'Atmosphere advances while paused');
@@ -706,6 +738,7 @@ async function run() {
     await waitState('30 render preference committed', value => !value.saving && value.progress.settings.fps === 30 && value.renderer.fpsLimit === 30);
     await click('#settings-close'); const before = await worldReady();
     const loaded = await reloadWorld();
+    await assertReleaseLabel(page, expectedBuild);
     assert.deepEqual(loaded.buildInfo, expectedBuild); assert.equal(loaded.renderer.fpsLimit, 30); assert.equal(loaded.progress.settings.fps, 30);
     assert.deepEqual(loaded.progress.equipment, before.progress.equipment); assert.deepEqual(loaded.progress.items, before.progress.items);
     assert.deepEqual(loaded.progress.rewardedIds, before.progress.rewardedIds); assert.deepEqual(loaded.progress.restoredIds, before.progress.restoredIds);
@@ -727,6 +760,7 @@ async function run() {
 
   await stage('portrait battle controls and landscape world controls remain inside the viewport', async () => {
     await page.setViewportSize({ width: 440, height: 956 }); await delay(180); await worldReady();
+    evidence.observations.releasePortrait = await assertReleaseLabel(page, expectedBuild);
     const worldPortrait = await visibleBounds(['#joystick', '#collection-open', '#hero-vanguard', '#hero-ranger', '#hero-warden', '#explore', '#workshop-open', '#settings-open']);
     await scoutEncounter('workshop'); const entry = await enterEncounter('workshop');
     const combatPortrait = await visibleBounds(['#joystick', '#hero-vanguard', '#hero-ranger', '#hero-warden', '#ability1', '#ability2', '#ultimate', '#dodge', '#retreat']);

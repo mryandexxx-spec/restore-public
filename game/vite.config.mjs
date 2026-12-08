@@ -11,7 +11,7 @@ assertDemoBuild(process.env.GAME_BUILD_MODE);
 const metadataPath = new URL('./public/build-info.json', import.meta.url);
 const metadata = existsSync(metadataPath)
   ? JSON.parse(readFileSync(metadataPath, 'utf8'))
-  : { context: 'development', sourceSha: 'unrecorded', sourceTree: null, buildMode: 'demo' };
+  : { context: 'development', appVersion: JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')).version, sourceSha: 'unrecorded', sourceTree: null, buildMode: 'demo' };
 const testRevision = process.env.GAME_SW_TEST_REVISION || '';
 if (testRevision) {
   assert.equal(process.env.GITHUB_ACTIONS, 'true', 'SW test variants are public CI-only');

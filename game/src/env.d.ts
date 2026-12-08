@@ -1,4 +1,5 @@
 declare const __BUILD_INFO__: {
+  appVersion: string;
   sourceSha: string;
   sourceTree: string | null;
   pwaBuildId: string;
