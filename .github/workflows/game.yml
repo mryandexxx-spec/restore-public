@@ -88,6 +88,7 @@ jobs:
           test "$ready" = true
           node tests/resource-cancel-smoke.mjs
           node tests/resource-smoke.mjs
+          node tests/ui-r5-smoke.mjs
           npm run smoke
           node tests/direct-combat-smoke.mjs
           node tests/factory-game-smoke.mjs

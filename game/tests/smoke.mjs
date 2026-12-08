@@ -1,3 +1,4 @@
+import { openHero, chooseEquipment, chooseCostume, openParty, receiveKit } from './ui-actions.mjs';
 import {assertReleaseLabel} from './release-check.mjs';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -204,11 +205,11 @@ async function visibleBounds(selectors) {
   }
   return result;
 }
-async function beginStick(dx, dy) {
+async function beginStick(dx, dy, strength = 1) {
   assert.equal(heldMouse, false, 'Previous joystick hold was not released');
   const box = await page.locator('#joystick').boundingBox(); assert.ok(box && box.width > 0);
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2); await page.mouse.down(); heldMouse = true;
-  await steer(box, dx, dy); return box;
+  await steer(box, dx, dy, strength); return box;
 }
 async function steer(box, dx, dy, strength = 1) {
   const sx = 0.72 * (dx - dy), sy = 0.36 * (dx + dy), length = Math.hypot(sx, sy);
@@ -239,6 +240,15 @@ async function exerciseWeaponFacing(weaponId) {
         assert.equal(value.phase, 'world'); assert.ok(distance(value.player, start) < 220, 'Short actor proof left the safe starting area');
       });
     } finally { await endStick(); }
+    // Each directional proof has the same real starting point. Accumulating
+    // two 400ms wall-clock strokes also accumulated native input/observation
+    // latency and could leave the 220-unit fixture despite unchanged speed.
+    // Return through the production joystick; retain every original assertion,
+    // observation interval and deadline, with no state seeding or teleport.
+    await goTo(start,24); await settledWorld();
+    await goTo(start,3,10000,.1); const returned = await settledWorld();
+    assert.ok(distance(returned.player,start)<=7,'Facing proof did not return to its real anchor');
+    (evidence.observations.facingRoutes ??= []).push({weaponId,direction,start,returned:point(returned.player),steps:returned.clock.steps});
   }
   return settledWorld();
 }
@@ -371,10 +381,10 @@ async function checkQueuedHeroSelection() {
   assert.deepEqual(after.progress.balances,activation.before.balances);assert.deepEqual(after.progress.equipment,activation.before.equipment);
   evidence.observations.queuedHeroSelection={...activation,after:{revision:after.progress.revision,hero:after.player.heroId,lastCommit:after.lastCommit},method:'synthetic DOM activations; real handlers and durable transactions; native single-click switches checked separately'};
 }
-async function goTo(target, tolerance = 7, timeout = 10000) {
+async function goTo(target, tolerance = 7, timeout = 10000, strength = 1) {
   const end = Math.min(deadline, Date.now() + timeout); let value = await snapshot(); assert.ok(value);
   if (distance(value.player, target) <= tolerance) return value;
-  const box = await beginStick(target.x - value.player.x, target.y - value.player.y);
+  const box = await beginStick(target.x - value.player.x, target.y - value.player.y, strength);
   try {
     do {
       value = await snapshot(); assert.ok(value);
@@ -383,7 +393,7 @@ async function goTo(target, tolerance = 7, timeout = 10000) {
       const remaining = distance(value.player, target);
       if (remaining <= tolerance) return value;
       assert.equal(value.controls.pointerActive, true, 'A background operation lost the held joystick');
-      await steer(box, target.x - value.player.x, target.y - value.player.y, Math.min(1, remaining / 28));
+      await steer(box, target.x - value.player.x, target.y - value.player.y, Math.min(strength, remaining / 28));
       await delay(65);
     } while (Date.now() < end);
     throw new Error('Real joystick did not reach ' + JSON.stringify(target));
@@ -582,16 +592,16 @@ async function run() {
     const blade = await exerciseWeaponFacing('blade'), bladeView = paintedPlayer(blade);
     await screenshot('actor-blade');
     await click('#collection-open');
-    const portrait = page.locator('#roster .roster-portrait');
+    const portrait = page.locator('#roster [data-hero="vanguard"] .roster-portrait');
     await portrait.waitFor({ state: 'visible', timeout: 5000 });
     await portrait.evaluate(image => image.decode());
     const portraitInfo = await portrait.evaluate(image => ({ source: image.currentSrc, width: image.naturalWidth, height: image.naturalHeight, complete: image.complete }));
     assert.ok(portraitInfo.complete && portraitInfo.width > 0 && portraitInfo.height > 0, 'Actual roster portrait failed to decode');
-    assert.equal(new URL(portraitInfo.source).pathname, baseURL.pathname + 'actors/guardian-portrait.webp');
-    await visibleBounds(['#roster .roster-portrait']);
+    assert.match(new URL(portraitInfo.source).pathname, /\/ui\/portrait-vanguard-[a-f0-9]{12}\.webp$/);
+    await visibleBounds(['#roster [data-hero="vanguard"] .roster-portrait']);
     evidence.observations.portrait = portraitInfo;
     await screenshot('collection-portrait');
-    await page.locator('#equipment-vanguard').selectOption('spare-staff');
+    await chooseEquipment(page, 'vanguard', 'spare-staff');
     const equipped = await waitState('owned staff committed', value => !value.saving && value.progress.equipment.vanguard === 'spare-staff' && value.player.weaponId === 'staff');
     assert.equal(equipped.progress.equipment.ranger, 'starter-ranger');
     await click('#collection-close'); const staff = await settledWorld(), staffView = paintedPlayer(staff);
@@ -709,7 +719,7 @@ async function run() {
   });
 
   await stage('real workshop replay preserves both first-clear entitlements without another grant', async () => {
-    await click('#collection-open'); await page.locator('#equipment-vanguard').selectOption('spare-blade');
+    await click('#collection-open'); await chooseEquipment(page, 'vanguard', 'spare-blade');
     await waitState('owned blade equipped for real replay', value => !value.saving && value.progress.equipment.vanguard === 'spare-blade' && value.player.weaponId === 'blade');
     await click('#collection-close'); await worldReady();
     await page.locator('#workshop-open').waitFor({ state: 'visible' }); await page.locator('#explore').waitFor({ state: 'visible' });
@@ -719,7 +729,7 @@ async function run() {
     assert.deepEqual(replay.value.progress.rewardedIds, before.progress.rewardedIds); assert.deepEqual(replay.value.progress.restoredIds, before.progress.restoredIds);
     assert.equal(replay.value.lastCommit.outcome, 'already-claimed'); await returnFromResult(entry);
     evidence.observations.replay = { actions: replay.actions, firstClear: replay.value.result.firstClear, balance: replay.value.progress.balances.supplies, outcome: replay.value.lastCommit.outcome };
-    await click('#collection-open'); await page.locator('#equipment-vanguard').selectOption('spare-staff');
+    await click('#collection-open'); await chooseEquipment(page, 'vanguard', 'spare-staff');
     await waitState('original staff restored after blade replay', value => !value.saving && value.progress.equipment.vanguard === 'spare-staff' && value.player.weaponId === 'staff');
     await click('#collection-close'); await worldReady();
   });

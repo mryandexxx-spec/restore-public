@@ -1,3 +1,4 @@
+import { openHero, chooseEquipment, chooseCostume, openParty, receiveKit } from './ui-actions.mjs';
 import {assertReleaseLabel} from './release-check.mjs';
 import {beginMotionVideo,finishMotionVideo} from './video-evidence.mjs';
 import { waitForControlledBoot } from './controlled-boot.mjs';
@@ -56,9 +57,9 @@ try {
     await until('world swap', s => !s.saving && view(s)?.hero === hero);
     if (second) {
       await click('collection-open');
-      await page.locator('#costume-' + hero).selectOption('scarlet');
+      await chooseCostume(page,hero,'scarlet');
       await until('independent outfit', s => !s.saving && view(s)?.outfit === outfit && view(s).item !== item);
-      await page.locator('#equipment-' + hero).selectOption(hero === 'ivan' ? 'spare-composite-bow' : 'spare-fire-staff');
+      await chooseEquipment(page,hero,hero === 'ivan' ? 'spare-composite-bow' : 'spare-fire-staff');
       await until('equipped', s => !s.saving && view(s)?.item === item);
       await click('collection-close'); await world();
       await page.reload(); await world();
