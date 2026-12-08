@@ -40,7 +40,7 @@ export class SectionLandscape {
    const image=this.scene.add.image(p.x,p.y,asset.key).setOrigin(asset.anchorX,asset.anchorY).setDepth(p.y).setAlpha(.8);
    image.setScale(asset.width*scale/image.width);objects.push(image);
   }
-  for(const place of this.map.places){const p=project(place.x,place.y);if(p.x<left||p.x>=left+SECTION||p.y<top||p.y>=top+SECTION)continue;
+  for(const place of this.map.places){if(place.id==='secret'&&!(state.visitedPlaces??[]).includes('secret'))continue;const p=project(place.x,place.y);if(p.x<left||p.x>=left+SECTION||p.y<top||p.y>=top+SECTION)continue;
    const done=place.encounterId&&state.content.encounters.some(e=>e.id===place.encounterId&&state.progress.restoredIds.includes(e.restorationId));
    const ink=this.scene.add.graphics().setDepth(p.y-2);ink.fillStyle(done?0xa9d2a0:place.optional?0xb7b399:0xe9c786,.8).fillEllipse(p.x,p.y,54,23).lineStyle(4,0xb4a77a,.9).lineBetween(p.x,p.y,p.x,p.y-52);
    const label=this.scene.add.text(p.x,p.y-65,place.name+(done?' ✓':''),{fontFamily:'Georgia,serif',fontSize:'20px',color:done?'#d9efc2':'#f3d9a1',stroke:'#182e24',strokeThickness:5}).setOrigin(.5,1).setDepth(p.y+150);objects.push(ink,label);
@@ -49,7 +49,7 @@ export class SectionLandscape {
   this.chunks.set(id,{key,objects});this.created++;const elapsed=performance.now()-started;this.bakeMs+=elapsed;this.maxBakeMs=Math.max(this.maxBakeMs,elapsed);this.peak=Math.max(this.peak,this.chunks.size);
  }
  update(state:GameState):void {
-  const signature=JSON.stringify([state.progress.restoredIds,this.map.paths.filter(p=>p.openAt&&(state.visitedPlaces??[]).includes(p.openAt)).map(p=>p.id)]);
+  const signature=JSON.stringify([state.progress.restoredIds,(state.visitedPlaces??[]).includes('secret'),this.map.paths.filter(p=>p.openAt&&(state.visitedPlaces??[]).includes(p.openAt)).map(p=>p.id)]);
   if(signature!==this.signature){for(const id of [...this.chunks.keys()])this.dispose(id);this.signature=signature;}
   const camera=this.scene.cameras.main,view=camera.worldView;
   const sections=visibleSections({x:view.x,y:view.y,width:view.width,height:view.height}),wanted=new Set(sections.map(s=>s.id));

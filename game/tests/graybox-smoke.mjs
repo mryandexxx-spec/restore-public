@@ -56,12 +56,13 @@ async function shortStage(stage,place){await goWorld(place);await enter('q11-'+s
 async function adventure(route){
  await goWorld('thicket');await enter('q11-s4');const before=await snap(),returnPoint=before.progress.session.checkpoint.point;
  assert.equal(before.renderer.art.sections.mapId,ADVENTURE_MAP.id);assert.ok(before.renderer.art.sections.resident<=16);
- await page.locator('#map-open').click();await capture('adventure-map-'+route);await page.locator('#map-close').click();
+ await page.locator('#map-open').click();assert.equal(await page.locator('#map-places [data-place=secret]').count(),0,'Undiscovered secret leaked on map');await capture('adventure-map-'+route);await page.locator('#map-close').click();
  const pathIds=route==='upper'?['entry-fork','upper-a','upper-b','upper-c','last-a','last-b']:route==='lower'?['entry-fork','lower-a','lower-b','ruins-path','ruins-path','lower-c','last-a','last-b']:['entry-fork','middle-a','secret-path','secret-path','middle-b','last-a','last-b'];
  let reverse=false;
  for(const id of pathIds){const path=ADVENTURE_MAP.paths.find(p=>p.id===id),points=pathPoints(ADVENTURE_MAP,path);if(id==='secret-path'||id==='ruins-path'){if(reverse)points.reverse();reverse=!reverse;}
   for(const p of points.slice(1))await move(p);
  }
+ if(route==='middle'){await page.locator('#map-open').click();assert.equal(await page.locator('#map-places [data-place=secret]').count(),1,'Discovered secret missing from map');await page.locator('#map-close').click();}
  await capture('source-'+route);await fight(true);await until('source result',s=>s.result?.committed);
  const completed=await snap();assert.ok(completed.enemies.some(e=>e.hp>0),'Optional enemies unexpectedly all required');await record('S4 '+route+' source victory',{aliveOptional:completed.enemies.filter(e=>e.hp>0).length});
  await returnWorld();const back=await snap();assert.ok(Math.hypot(back.player.x-returnPoint.x,back.player.y-returnPoint.y)<1);

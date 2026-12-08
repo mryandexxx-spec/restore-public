@@ -23,12 +23,13 @@ export class MapUI {
   if(!visible)return;
   this.hint.textContent=map===WORLD_MAP?'Мир: S1 → S3/S4 в любом порядке → путь к логову. S2, S5 необязательны. Выберите ориентир для указателя.':'Приключение: три пути к восточному источнику. Тайник и руины необязательны. Засовы избы и поляны открывают сокращения только в этой попытке.';
   const signature=[this.routeSignature,Math.round(state.player.x/25),Math.round(state.player.y/25)].join(':');if(signature===this.signature)return;this.signature=signature;
-  const lines=map.paths.map(path=>{const open=(!path.requires||state.progress.restoredIds.includes(path.requires))&&(!path.openAt||(state.visitedPlaces??[]).includes(path.openAt));return '<polyline points="'+pathPoints(map,path).map(p=>p.x+','+p.y).join(' ')+'" fill="none" stroke="'+(open?'#aab884':'#a66f5b')+'" stroke-width="55"'+(open?'':' stroke-dasharray="65 45"')+'/>';}).join('');
-  const nodes=map.places.map((p,i)=>'<circle cx="'+p.x+'" cy="'+p.y+'" r="110" fill="'+(this.target===p.id?'#d9b768':p.optional?'#737f68':'#536b4b')+'"/><text x="'+p.x+'" y="'+(p.y+40)+'" text-anchor="middle" fill="#fff1cd" font-size="120">'+(i+1)+'</text>').join('');
+  const revealed=(id:string)=>id!=='secret'||(state.visitedPlaces??[]).includes('secret');
+  const lines=map.paths.filter(path=>revealed(path.from)&&revealed(path.to)).map(path=>{const open=(!path.requires||state.progress.restoredIds.includes(path.requires))&&(!path.openAt||(state.visitedPlaces??[]).includes(path.openAt));return '<polyline points="'+pathPoints(map,path).map(p=>p.x+','+p.y).join(' ')+'" fill="none" stroke="'+(open?'#aab884':'#a66f5b')+'" stroke-width="55"'+(open?'':' stroke-dasharray="65 45"')+'/>';}).join('');
+  const nodes=map.places.map((p,i)=>revealed(p.id)?'<circle cx="'+p.x+'" cy="'+p.y+'" r="110" fill="'+(this.target===p.id?'#d9b768':p.optional?'#737f68':'#536b4b')+'"/><text x="'+p.x+'" y="'+(p.y+40)+'" text-anchor="middle" fill="#fff1cd" font-size="120">'+(i+1)+'</text>':'').join('');
   const route='<polyline points="'+[state.player,...this.path].map(p=>p.x+','+p.y).join(' ')+'" fill="none" stroke="#e9d49a" stroke-width="20"/>';
   this.canvas.innerHTML='<svg role="img" aria-label="Схема маршрутов и положение героя" viewBox="0 0 '+map.bounds.width+' '+map.bounds.height+'">'+lines+route+nodes+'<circle cx="'+state.player.x+'" cy="'+state.player.y+'" r="70" fill="#e9faf8" stroke="#203b35" stroke-width="25"/></svg>';
-  const listSignature=[map.id,this.target,state.progress.restoredIds.join()].join(':');
-  if(this.list.dataset.signature!==listSignature){this.list.dataset.signature=listSignature;this.list.innerHTML=map.places.map((p,i)=>'<button data-place="'+p.id+'" aria-pressed="'+(p.id===this.target)+'"><b>'+(i+1)+'. '+p.name+'</b><small>'+p.hint+'</small></button>').join('');}
+  const listSignature=[map.id,this.target,state.progress.restoredIds.join(),revealed('secret')].join(':');
+  if(this.list.dataset.signature!==listSignature){this.list.dataset.signature=listSignature;this.list.innerHTML=map.places.map((p,i)=>revealed(p.id)?'<button data-place="'+p.id+'" aria-pressed="'+(p.id===this.target)+'"><b>'+(i+1)+'. '+p.name+'</b><small>'+p.hint+'</small></button>':'').join('');}
  }
  reset():void{this.target='';this.signature=this.routeSignature='';}
 }
