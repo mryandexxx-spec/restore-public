@@ -4,7 +4,7 @@ Open **Карта → Отправиться в Лесоречье** in the ordi
 
 ![Persistent world](../public/maps/world.svg)
 
-The persistent world has ten named places and several loops, with no required trip through the settlement between objectives. S1 opens the choice of S3 or S4. S2 restores a shorter southern return; S3 restores the direct ridge road. The final physical road has two separate seals: **S3 AND S4**, in either order. The bath/S2 and workshop/S5 are optional. The final destination is a reachable path marker; the boss is a later content package.
+The persistent world has ten named places and several loops, with no required trip through the settlement between objectives. S1 opens the choice of S3 or S4. The default guide advances the main objectives and announces the final path after both seals; optional locations remain selectable. S2 restores a shorter southern return; S3 restores the direct ridge road. The final physical road has two separate seals: **S3 AND S4**, in either order. The bath/S2 and workshop/S5 are optional. The final destination is a reachable path marker; the boss is a later content package.
 
 ![Adventure](../public/maps/adventure.svg)
 

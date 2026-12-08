@@ -3,7 +3,7 @@ import {test} from 'node:test';
 import {DEFAULT_CONTENT,validateContent,getWorldZone,canStand} from '../test-build/content.js';
 import {grayboxContent} from '../test-build/graybox-content.js';
 import {WORLD_MAP,ADVENTURE_MAP,mapZone,sessionGates,pathPoints,visibleSections,SECTION_CAP} from '../test-build/graybox-layout.js';
-import {navigationPath} from '../test-build/map-navigation.js';
+import {navigationPath,worldDestination} from '../test-build/map-navigation.js';
 import {createState,command,step,getZone,applyProgress} from '../test-build/core.js';
 import {initialSave,toProgressView,applyAction,DEMO_LEDGER,validateSave} from '../test-build/progression.js';
 const content=grayboxContent(DEFAULT_CONTENT);
@@ -56,4 +56,8 @@ test('malformed objective and prerequisite references are rejected before use',(
 test('exported maps contain the exact authored path coordinates',async()=>{
  const {readFileSync}=await import('node:fs');
  for(const [map,file]of[[WORLD_MAP,'world'],[ADVENTURE_MAP,'adventure']]){const svg=readFileSync('public/maps/'+file+'.svg','utf8');for(const path of map.paths)assert.ok(svg.includes('data-path="'+path.id+'" points="'+pathPoints(map,path).map(p=>p.x+','+p.y).join(' ')+'"'));}
+});
+
+test('world guide advances both main orders without mandatory optional work or repeated goals',()=>{
+ for(const [restored,id]of[[[],'outskirts'],[['q11-r1'],'barricade'],[['q11-r1','q11-r3'],'thicket'],[['q11-r1','q11-r4'],'barricade'],[['q11-r1','q11-r3','q11-r4'],'lair'],[['q11-r1','q11-r4','q11-r3'],'lair']])assert.equal(worldDestination(content,restored).id,id);
 });

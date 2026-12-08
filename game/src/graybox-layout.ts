@@ -6,7 +6,7 @@ export interface PlayableMap { id:string; name:string; bounds:Rect; spawn:Vec2; 
 export const CELL=80, SECTION=512, SECTION_CAP=16;
 const place=(id:string,name:string,x:number,y:number,hint:string,encounterId?:string,optional=false):MapPlace=>({id,name,x,y,hint,encounterId,optional});
 export const WORLD_MAP:PlayableMap={id:'lesorechye',name:'Лесоречье',bounds:{x:0,y:0,width:4480,height:2880},spawn:{x:480,y:1440},places:[
- place('village','Поселение',480,1440,'Живой центр. К югу — баня, к востоку — околица.'),
+ place('village','Поселение',480,1440,'Живой центр. Восток — околица; южное сокращение открывает баня.'),
  place('outskirts','Околица',1280,1440,'S1 · Верните жителям дорогу. Затем выбирайте S3 или S4.','q11-s1'),
  place('bath','Старая баня',1280,2240,'S2 · Необязательно. После победы откроется короткий путь в поселение.','q11-s2',true),
  place('ford','Речной брод',2240,2240,'Север — засека. Восток — двор и обход к холму.'),

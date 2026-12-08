@@ -1,5 +1,5 @@
-import {canStand,type Rect,type Vec2} from './content.js';
-import {CELL,type PlayableMap} from './graybox-layout.js';
+import {canStand,type Rect,type Vec2,type Content} from './content.js';
+import {CELL,WORLD_MAP,type PlayableMap} from './graybox-layout.js';
 /** Route on the same cardinal floor and gates as actual movement. */
 export function navigationPath(map:PlayableMap,walls:readonly Rect[],from:Vec2,to:Vec2):Vec2[] {
  const columns=map.bounds.width/CELL,rows=map.bounds.height/CELL;
@@ -17,4 +17,9 @@ export function navigationPath(map:PlayableMap,walls:readonly Rect[],from:Vec2,t
  while(i!==start){points.push(at(i));i=parent.get(i)!;}points.reverse();
  const compact:Vec2[]=[];for(let j=0;j<points.length;j++){const a=j?points[j-1]!:from,b=points[j]!,c=points[j+1];if(!c||Math.sign(b.x-a.x)!==Math.sign(c.x-b.x)||Math.sign(b.y-a.y)!==Math.sign(c.y-b.y))compact.push(b);}
  return compact.length?compact:[to];
+}
+
+/** The guide advances main objectives, leaving optional restoration to the player. */
+export function worldDestination(content:Content,restored:readonly string[]) {
+ return WORLD_MAP.places.find(place=>!place.optional&&place.encounterId&&content.encounters.some(e=>e.id===place.encounterId&&!restored.includes(e.restorationId)))??WORLD_MAP.places.find(place=>place.id==='lair')!;
 }

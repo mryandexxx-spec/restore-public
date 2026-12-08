@@ -2,7 +2,7 @@ import type {GameState} from './core.js';
 import {getZone} from './core.js';
 import {WORLD_MAP,pathPoints,type PlayableMap} from './graybox-layout.js';
 import {stateMap} from './graybox-art.js';
-import {navigationPath} from './map-navigation.js';
+import {navigationPath,worldDestination} from './map-navigation.js';
 import {project} from './projection.js';
 export class MapUI {
  target='';private signature='';private path:Array<{x:number;y:number}>=[];private routeSignature='';
@@ -10,7 +10,7 @@ export class MapUI {
   list.addEventListener('click',event=>{const target=(event.target as Element).closest<HTMLElement>('[data-place]');if(target){this.target=target.dataset.place!;this.signature='';}});
  }
  private route(state:GameState,map:PlayableMap){
-  const place=map.places.find(p=>p.id===this.target)??map.places.find(p=>p.encounterId&&state.content.encounters.some(e=>e.id===p.encounterId&&!state.progress.restoredIds.includes(e.restorationId)))??map.places.at(-1)!;
+  const place=map.places.find(p=>p.id===this.target)??(map===WORLD_MAP?worldDestination(state.content,state.progress.restoredIds):map.places.at(-1)!);
   const signature=[map.id,place.id,Math.floor(state.player.x/80),Math.floor(state.player.y/80),state.progress.restoredIds.join(),(state.visitedPlaces??[]).join()].join('|');
   if(signature!==this.routeSignature){this.routeSignature=signature;this.path=navigationPath(map,getZone(state).walls,state.player,place);}
   return place;
