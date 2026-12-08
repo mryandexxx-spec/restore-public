@@ -1,0 +1,91 @@
+import assert from 'node:assert/strict';
+import {readFileSync,writeFileSync,mkdirSync} from 'node:fs';
+import {chromium} from 'playwright';
+import {WORLD_MAP,ADVENTURE_MAP,pathPoints,mapZone,sessionGates} from '../test-build/graybox-layout.js';
+import {grayboxContent} from '../test-build/graybox-content.js';
+import {DEFAULT_CONTENT,getWorldZone} from '../test-build/content.js';
+import {navigationPath} from '../test-build/map-navigation.js';
+import {measureUploads} from './gl-allocation-probe.mjs';
+import {waitForControlledBoot} from './controlled-boot.mjs';
+const build=JSON.parse(readFileSync('public/build-info.json'));
+const content=grayboxContent(DEFAULT_CONTENT),rows=[],errors=[],started=Date.now();
+const browser=await chromium.launch(process.env.RESTORE_RESOURCE_BROWSER_PATH?{executablePath:process.env.RESTORE_RESOURCE_BROWSER_PATH,args:['--use-angle=swiftshader','--enable-unsafe-swiftshader']}:{});
+let page,context,last;
+const snap=async()=>{last=await page.evaluate(()=>window.restoreGame?.snapshot());assert.equal(last?.error,null);if(last?.ready)assert.equal(last.buildId,build.pwaBuildId);assert.ok(Date.now()-started<560000,'Graybox smoke deadline');return last;};
+const until=async(label,check,ms=20000)=>{const end=Date.now()+ms;while(Date.now()<end){const s=await snap();if(s?.ready&&!s.saving&&check(s))return s;await page.waitForTimeout(70);}throw Error(label+': '+JSON.stringify(last));};
+async function record(name,extra={}){const s=await snap();rows.push({name,elapsedMs:Date.now()-started,phase:s.phase,regionId:s.regionId,player:{x:s.player.x,y:s.player.y},restored:s.progress.restoredIds,visited:s.visitedPlaces,gl:await page.evaluate(()=>window.glSample()),sections:s.renderer.art.sections,textureCount:s.renderer.textureCount,...extra});console.log('PASS '+name);}
+async function capture(name){
+ const layout=await page.evaluate(()=>({viewport:[innerWidth,innerHeight],root:[document.documentElement.scrollWidth,document.documentElement.scrollHeight]}));assert.deepEqual(layout.root,layout.viewport,'Root scroll '+name);
+ if((await snap()).phase==='arena'&&!(await page.locator('#map-panel').isVisible())){
+  const hit=await page.locator('#retreat').evaluate(el=>{const r=el.getBoundingClientRect();return el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));});assert.ok(hit,'Navigation covers retreat '+name);
+ }
+
+ await page.screenshot({path:'evidence/q11-'+name+'.jpg',type:'jpeg',quality:68});}
+async function stop(){await page.mouse.up();}
+async function move(to){
+ const box=await page.locator('#joystick').boundingBox(),x=box.x+box.width/2,y=box.y+box.height/2;
+ await page.mouse.move(x,y);await page.mouse.down();let previous=null,stuck=0;
+ try{for(let i=0;i<500;i++){
+  const s=await snap();assert.ok(['world','arena'].includes(s.phase),'Unexpected result during travel');
+  const dx=to.x-s.player.x,dy=to.y-s.player.y,distance=Math.hypot(dx,dy);if(distance<32)return;
+  if(previous&&Math.hypot(previous.x-s.player.x,previous.y-s.player.y)<.2)stuck++;else stuck=0;
+  assert.ok(stuck<18,'Blocked route to '+JSON.stringify(to));previous=s.player;
+  const sx=(dx-dy)*.72,sy=(dx+dy)*.36,length=Math.hypot(sx,sy)||1;
+  await page.mouse.move(x+sx/length*box.width*.36,y+sy/length*box.width*.36);
+  if(s.phase==='arena'){await page.keyboard.press('1');await page.keyboard.press('2');if(s.view.canUltimate)await page.keyboard.press('3');}
+  await page.waitForTimeout(Math.min(180,Math.max(45,distance/(s.phase==='world'?260:175)*650)));
+ }throw Error('Travel iteration cap');}finally{await stop();}
+}
+async function goWorld(id){
+ const s=await snap(),to=WORLD_MAP.places.find(p=>p.id===id);const zone=getWorldZone(content,WORLD_MAP.id,s.progress.restoredIds),points=navigationPath(WORLD_MAP,zone.walls,s.player,to);
+ assert.ok(points.length,'World destination unreachable '+id);for(const point of points)await move(point);
+}
+async function enter(id){await until('entry settled',s=>s.phase==='world');await page.locator('#explore').click();await until('scout correct',s=>s.phase==='scout'&&s.view.encounter.id===id);
+ const t=Date.now();await page.locator('#enter').click();await until('arena ready',s=>s.phase==='arena'&&s.renderer.activeScene==='game-arena');await record('enter '+id,{transitionMs:Date.now()-t});}
+async function fight(source=false){
+ const end=Date.now()+55000;while(Date.now()<end){const s=await snap();if(s.phase==='result'){assert.equal(s.result.kind,'victory');return;}
+  const target=source?s.enemies.find(e=>e.id.endsWith(':source')):s.enemies.find(e=>e.hp>0);
+  if(Math.hypot(target.x-s.player.x,target.y-s.player.y)>80)await move({x:target.x-65,y:target.y});
+  await page.keyboard.press('1');await page.keyboard.press('2');if(s.view.canUltimate)await page.keyboard.press('3');
+  if(s.player.hp<32){const alive=s.progress.checkpoint.squadIds.find(id=>id!==s.player.heroId&&s.heroHp[id]>0);if(alive)await page.locator('[data-hero="'+alive+'"]').click();}
+  await page.waitForTimeout(160);
+ }throw Error('Combat deadline');
+}
+async function returnWorld(){await until('result committed',s=>s.result?.committed);await page.locator('#return').waitFor({state:'visible'});const t=Date.now();await page.locator('#return').click();await until('world returned',s=>s.phase==='world'&&s.renderer.activeScene==='game-world');await record('return world',{transitionMs:Date.now()-t});}
+async function shortStage(stage,place){await goWorld(place);await enter('q11-'+stage);await move({x:630,y:380});await fight();await returnWorld();}
+async function adventure(route){
+ await goWorld('thicket');await enter('q11-s4');const before=await snap(),returnPoint=before.progress.session.checkpoint.point;
+ assert.equal(before.renderer.art.sections.mapId,ADVENTURE_MAP.id);assert.ok(before.renderer.art.sections.resident<=16);
+ await page.locator('#map-open').click();assert.equal(await page.locator('#map-places [data-place=secret]').count(),0,'Undiscovered secret leaked on map');await capture('adventure-map-'+route);await page.locator('#map-close').click();
+ const pathIds=route==='upper'?['entry-fork','upper-a','upper-b','upper-c','last-a','last-b']:route==='lower'?['entry-fork','lower-a','lower-b','ruins-path','ruins-path','lower-c','last-a','last-b']:['entry-fork','middle-a','secret-path','secret-path','middle-b','last-a','last-b'];
+ let reverse=false;
+ for(const id of pathIds){const path=ADVENTURE_MAP.paths.find(p=>p.id===id),points=pathPoints(ADVENTURE_MAP,path);if(id==='secret-path'||id==='ruins-path'){if(reverse)points.reverse();reverse=!reverse;}
+  for(const p of points.slice(1))await move(p);
+ }
+ if(route==='middle'){await page.locator('#map-open').click();assert.equal(await page.locator('#map-places [data-place=secret]').count(),1,'Discovered secret missing from map');await page.locator('#map-close').click();}
+ await capture('source-'+route);await fight(true);await until('source result',s=>s.result?.committed);
+ const completed=await snap();assert.ok(completed.enemies.some(e=>e.hp>0),'Optional enemies unexpectedly all required');await record('S4 '+route+' source victory',{aliveOptional:completed.enemies.filter(e=>e.hp>0).length});
+ await returnWorld();const back=await snap();assert.ok(Math.hypot(back.player.x-returnPoint.x,back.player.y-returnPoint.y)<1);
+ assert.equal(back.renderer.art.sections.mapId,WORLD_MAP.id);assert.ok(back.renderer.art.mapSurfaceKeys.every(key=>key.includes(WORLD_MAP.id)));assert.equal(back.renderer.art.sections.keys.some(key=>key.includes(ADVENTURE_MAP.id)),false);
+}
+try{
+ mkdirSync('evidence',{recursive:true});
+ for(const order of ['S3-S4','S4-S3']){
+  context=await browser.newContext({viewport:{width:956,height:440},isMobile:true,hasTouch:true});await context.addInitScript(measureUploads);page=await context.newPage();
+  page.on('pageerror',e=>errors.push(e.message));page.on('console',m=>{if(m.type()==='error')errors.push(m.text());});
+  const t=Date.now();await page.goto(process.env.GAME_BASE_URL||'http://127.0.0.1:4173/restore-public/game/');await waitForControlledBoot(page,65000);await until('legacy world ready',s=>s.phase==='world');await record('cold legacy '+order,{coldMs:Date.now()-t});
+  await page.locator('#map-open').click();const travel=Date.now();await page.locator('#map-travel').click();await until('new world ready',s=>s.regionId===WORLD_MAP.id&&s.renderer.art.sections?.mapId===WORLD_MAP.id);await record('travel new world '+order,{transitionMs:Date.now()-travel});
+  await capture('world-landscape');await page.setViewportSize({width:430,height:932});await page.waitForTimeout(300);await capture('world-portrait');
+  await page.locator('#map-open').click();await capture('world-map-portrait');await page.locator('#map-close').click();
+  if(order==='S3-S4')await page.setViewportSize({width:956,height:440});
+  await shortStage('s1','outskirts');
+  if(order==='S3-S4'){await shortStage('s3','barricade');await adventure('upper');await adventure('lower');}
+  else{await adventure('middle');await shortStage('s3','barricade');}
+  await goWorld('lair');assert.equal(await page.locator('#objective').textContent(),'Путь к логову открыт');await record('final physically reached '+order);assert.ok(last.progress.restoredIds.includes('q11-r3')&&last.progress.restoredIds.includes('q11-r4'));assert.equal(last.progress.restoredIds.includes('q11-r2'),false);assert.equal(last.progress.restoredIds.includes('q11-r5'),false);
+  await capture('final-'+order);await context.setOffline(true);await page.reload();await waitForControlledBoot(page,65000);await until('offline map checkpoint',s=>s.regionId===WORLD_MAP.id);await record('offline durable map '+order);
+  const saved=await snap();await goWorld('village');await page.locator('#map-open').click();const t2=Date.now();await page.locator('#map-travel').click();await until('legacy returned and sections freed',s=>s.regionId==='borderland'&&!s.renderer.art.sections);await record('all map sections freed '+order,{transitionMs:Date.now()-t2});
+  assert.deepEqual(last.renderer.art.mapSurfaceKeys,[]);assert.deepEqual(last.progress.restoredIds,saved.progress.restoredIds);assert.deepEqual(last.progress.heroes,saved.progress.heroes);await context.close();
+ }
+ assert.deepEqual(errors,[]);writeFileSync('evidence/q11-graybox.json',JSON.stringify({status:'passed',source:build,elapsedMs:Date.now()-started,rows,errors,limitations:'Native browser input and headless WebGL; not physical iPhone, sustained FPS, heat, battery. Existing enemies and reference combat only. No Q1.2/Q2.'},null,2));
+} catch(error){writeFileSync('evidence/q11-graybox.json',JSON.stringify({status:'failed',source:build,error:String(error),rows,errors,last},null,2));if(page)await capture('failure').catch(()=>{});throw error;}
+finally{await browser.close();}

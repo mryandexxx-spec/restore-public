@@ -1,3 +1,4 @@
+import {SectionLandscape,stateMap} from './graybox-art.js';
 import { CameraImpulse } from './combat-cues.js';
 import { isFactoryHero } from './factory-content.js';
 import { FOREST_FLOOR_COLOR } from './landscape-edge.js';
@@ -34,6 +35,8 @@ export interface RendererHandle {
   diagnostics(): { ready: boolean; contextLost: boolean; fpsLimit: number; activeScene: string; canvasCount: number; actorViews: number; dynamicBodies: number; staticBodies: number; physicsSteps: number; renderFrames: number; textureCount: number; cameraZoom: number; displayObjects: number; art: ArtDiagnostics };
 }
 export interface ArtDiagnostics {
+  mapSurfaceKeys:string[];
+  sections: ReturnType<SectionLandscape['diagnostics']> | null;
   residency: ReturnType<FactoryResidency['diagnostics']> | null;
   mode: 'pilot' | 'baseline'; ready: boolean; loaded: string[]; missing: string[];
   bridge: 'ruined' | 'restored' | null; workshop: 'ruined' | 'restored' | null;
@@ -107,6 +110,7 @@ export function createRenderer(host: HTMLElement, options: RendererOptions): Ren
     private warningInk!: Phaser.GameObjects.Graphics;
     private projectileFeel!: ProjectileFeel;
     private feedback = new FeedbackTimeline(feedbackBaseline);
+    private sections: SectionLandscape | null = null;
     private worldArt: WorldArtLayer | null = null;
     private arenaArt: ArenaArtLayer | null = null;
     private focus: Vec2 | null = null;
@@ -126,7 +130,7 @@ export function createRenderer(host: HTMLElement, options: RendererOptions): Ren
       this.cameras.main.setBackgroundColor(artPilot ? FOREST_FLOOR_COLOR : this.location === 'world' ? '#1a3832' : '#1c3038');
       this.scale.on(Phaser.Scale.Events.RESIZE, this.resizing);
       this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
-        this.scale.off(Phaser.Scale.Events.RESIZE, this.resizing);
+        this.scale.off(Phaser.Scale.Events.RESIZE, this.resizing);this.sections?.destroy();this.sections=null;
         this.views.clear(); this.paintedViews.clear(); this.bodies.clear(); this.wallBodies = []; this.scenery = []; this.worldArt = null; this.arenaArt = null; if (active === this) active = null;
       });
       this.rebuild(options.getState()); this.fitCamera(); this.drawActors(options.getState(), 0);
@@ -173,14 +177,14 @@ export function createRenderer(host: HTMLElement, options: RendererOptions): Ren
       const fit = Math.min(this.scale.width / width, this.scale.height / height);
       // Preserve the accepted actor scale in both layouts. The dressed scenic
       // envelope and focus target handle edges, independently of collision bounds.
-      this.cameras.main.setZoom(Math.max(0.65, Math.min(1.05, fit))).removeBounds();
+      this.cameras.main.setZoom(stateMap(options.getState())?Math.max(.65,this.scale.width/1472,this.scale.height/1472,Math.sqrt(this.scale.width*this.scale.height/(1472*900))):Math.max(0.65, Math.min(1.05, fit))).removeBounds();
       if(this.focus){this.focus=this.safeCameraFocus(options.getState(),this.focus);this.cameras.main.centerOn(this.focus.x,this.focus.y);}
     }
     private cameraTarget(s: GameState): Vec2 {
       const p=project(s.player.x,s.player.y);
       if(!artPilot)return{x:p.x,y:p.y-60};
       let at:Vec2;
-      if(this.location==='world') {
+      if(this.location==='world'||stateMap(s)) {
         const bounds=getZone(s).bounds;
         const insetX=Math.min(180,bounds.width*.25),insetY=Math.min(180,bounds.height*.25);
         // The camera gently gives more of the frame to the clearing at a limit;
@@ -229,7 +233,9 @@ export function createRenderer(host: HTMLElement, options: RendererOptions): Ren
     private rebuild(s: GameState): void {
       const zone = getZone(s), signature = JSON.stringify([this.location, s.regionId, s.encounterId, s.progress.restoredIds, zone]);
       if (signature === this.layoutSignature) return;
+      this.sections?.destroy();this.sections=null;
       this.layoutSignature = signature; this.scenery.forEach(object => object.destroy()); this.scenery = []; this.worldArt = null; this.arenaArt = null; this.ground.clear();
+      const map=stateMap(s);if(map){this.sections=new SectionLandscape(this,map);this.fitCamera();return;}
       if (this.location === 'world' && artPilot) {
         this.worldArt = buildWorldArt(this, this.ground, s);
         this.scenery = this.worldArt.objects;
@@ -313,6 +319,7 @@ export function createRenderer(host: HTMLElement, options: RendererOptions): Ren
     }
     private drawActors(s: GameState, delta: number): void {
       this.feedback.update(s, delta);
+      this.sections?.update(s);
       this.worldArt?.update(s);
       this.arenaArt?.update(s);
       const actors:Actor[]=[s.player,...(this.location==='arena'?s.enemies:[])],ids=new Set(actors.map(a=>a.id));
@@ -344,7 +351,7 @@ export function createRenderer(host: HTMLElement, options: RendererOptions): Ren
     }
     clearFeedback(): void { this.impulse.reset(options.getState()); if(this.focus)this.cameras.main.centerOn(this.focus.x,this.focus.y); this.feedback.reset(options.getState()); this.effects.clear(); this.feedbackInk.clear(); this.warningInk.clear(); }
     counts(){return{actorViews:this.views.size+this.paintedViews.size,dynamicBodies:this.physics.world.bodies.size,staticBodies:this.physics.world.staticBodies.size,displayObjects:this.children.length,cameraZoom:this.cameras.main.zoom};}
-    artState(){return{feedback:{...this.feedback.diagnostics(),warningDepth:this.warningInk.depth,warningCommands:this.warningInk.commandBuffer.length,commands:this.feedbackInk.commandBuffer.length,reducedMotion:reducedMotion.matches},projectiles:this.projectileFeel.diagnostics(options.getState()),terrain:this.worldArt?.terrainDiagnostics()??this.arenaArt?.terrainDiagnostics()??null,atmosphere:this.worldArt?.atmosphereDiagnostics()??this.arenaArt?.atmosphereDiagnostics()??null,bridge:this.worldArt?.bridge??null,workshop:this.worldArt?.workshop??null,arena:this.arenaArt?.arenaId??null,meadow:this.worldArt?.meadowDiagnostics()??this.arenaArt?.meadowDiagnostics()??null,actors:[...this.paintedViews.values()].map(view=>view.diagnostics()),camera:{scrollX:this.cameras.main.scrollX,scrollY:this.cameras.main.scrollY,zoom:this.cameras.main.zoom,impulse:this.impulse.diagnostics()}};}
+    artState(){return{sections:this.sections?.diagnostics()??null,feedback:{...this.feedback.diagnostics(),warningDepth:this.warningInk.depth,warningCommands:this.warningInk.commandBuffer.length,commands:this.feedbackInk.commandBuffer.length,reducedMotion:reducedMotion.matches},projectiles:this.projectileFeel.diagnostics(options.getState()),terrain:this.worldArt?.terrainDiagnostics()??this.arenaArt?.terrainDiagnostics()??null,atmosphere:this.worldArt?.atmosphereDiagnostics()??this.arenaArt?.atmosphereDiagnostics()??null,bridge:this.worldArt?.bridge??null,workshop:this.worldArt?.workshop??null,arena:this.arenaArt?.arenaId??null,meadow:this.worldArt?.meadowDiagnostics()??this.arenaArt?.meadowDiagnostics()??null,actors:[...this.paintedViews.values()].map(view=>view.diagnostics()),camera:{scrollX:this.cameras.main.scrollX,scrollY:this.cameras.main.scrollY,zoom:this.cameras.main.zoom,impulse:this.impulse.diagnostics()}};}
   }
   const pointer=(event:PointerEvent)=>{if(options.getState().phase==='arena'&&active){event.preventDefault();options.onTarget(active.targetAt(event.clientX,event.clientY));}};
   const lost=(event:Event)=>{event.preventDefault();contextLost=true;game.pause();options.onContextLost();};
@@ -364,7 +371,7 @@ export function createRenderer(host: HTMLElement, options: RendererOptions): Ren
       const actorsLoaded=artPilot&&!destroyed?requiredActorTextures.filter(asset=>game.textures.exists(asset.key)).map(asset=>asset.id):[];
       const actorsMissing=artPilot?requiredActorTextures.filter(asset=>!actorsLoaded.includes(asset.id)).map(asset=>asset.id):[];
       return{ready,contextLost,fpsLimit,activeScene:active?.scene.key??'boot',canvasCount:host.querySelectorAll('canvas').length,actorViews:counts?.actorViews??0,dynamicBodies:counts?.dynamicBodies??0,staticBodies:counts?.staticBodies??0,physicsSteps,renderFrames,textureCount:destroyed?0:Object.keys(game.textures.list).length,cameraZoom:counts?.cameraZoom??0,displayObjects:counts?.displayObjects??0,
-        art:{residency:factoryResidency?.diagnostics()??null,feedback:scenery?.feedback??null,projectiles:scenery?.projectiles??null,softShadowKeys:game.textures.getTextureKeys().filter(key=>key.startsWith('scenery-soft-')),atmosphereTextureCount:game.textures.getTextureKeys().filter(key=>key==='scene-atmosphere-soft').length,arenaSurfaceCount:game.textures.getTextureKeys().filter(key=>key==='arena-landscape-surface').length,atmosphere:scenery?.atmosphere??null,landscapeSurfaceCount:game.textures.getTextureKeys().filter(key=>key==='world-landscape-surface').length,mode:artPilot?'pilot':'baseline',ready:artPilot&&!destroyed&&missing.length===0&&actorsMissing.length===0,loaded,missing,bridge:scenery?.bridge??null,workshop:scenery?.workshop??null,arena:scenery?.arena??null,meadow:scenery?.meadow??null,terrain:scenery?.terrain??null,camera:scenery?.camera??{scrollX:0,scrollY:0,zoom:0},actors:{ready:artPilot&&!destroyed&&actorsMissing.length===0,loaded:actorsLoaded,missing:actorsMissing,views:scenery?.actors??[],observed:[...observedActors.values()],directLoaded:artPilot?requiredDirectAssets.filter(asset=>game.textures.exists(asset.key)).map(asset=>asset.id):[],directMissing:artPilot?requiredDirectAssets.filter(asset=>!game.textures.exists(asset.key)).map(asset=>asset.id):[]}}};
+        art:{mapSurfaceKeys:game.textures.getTextureKeys().filter(key=>key.startsWith('map-section-')),sections:scenery?.sections??null,residency:factoryResidency?.diagnostics()??null,feedback:scenery?.feedback??null,projectiles:scenery?.projectiles??null,softShadowKeys:game.textures.getTextureKeys().filter(key=>key.startsWith('scenery-soft-')),atmosphereTextureCount:game.textures.getTextureKeys().filter(key=>key==='scene-atmosphere-soft').length,arenaSurfaceCount:game.textures.getTextureKeys().filter(key=>key==='arena-landscape-surface').length,atmosphere:scenery?.atmosphere??null,landscapeSurfaceCount:game.textures.getTextureKeys().filter(key=>key==='world-landscape-surface').length,mode:artPilot?'pilot':'baseline',ready:artPilot&&!destroyed&&missing.length===0&&actorsMissing.length===0,loaded,missing,bridge:scenery?.bridge??null,workshop:scenery?.workshop??null,arena:scenery?.arena??null,meadow:scenery?.meadow??null,terrain:scenery?.terrain??null,camera:scenery?.camera??{scrollX:0,scrollY:0,zoom:0},actors:{ready:artPilot&&!destroyed&&actorsMissing.length===0,loaded:actorsLoaded,missing:actorsMissing,views:scenery?.actors??[],observed:[...observedActors.values()],directLoaded:artPilot?requiredDirectAssets.filter(asset=>game.textures.exists(asset.key)).map(asset=>asset.id):[],directMissing:artPilot?requiredDirectAssets.filter(asset=>!game.textures.exists(asset.key)).map(asset=>asset.id):[]}}};
     }
   };
 }

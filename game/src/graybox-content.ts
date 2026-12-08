@@ -1,0 +1,33 @@
+import type {Content,EncounterDef} from './content.js';
+import {WORLD_MAP,ADVENTURE_MAP,mapZone,pathGate} from './graybox-layout.js';
+
+/** Additive graybox content: old region, identities and save geometry stay intact. */
+export function grayboxContent(base:Content):Content {
+ const regionId=WORLD_MAP.id;
+ const stages=[
+  ['s1','outskirts','Околица','Жители вернулись. Выбирайте засеку S3 или чащу S4.'],
+  ['s2','bath','Старая баня','Открыт южный короткий путь к поселению. Можно вернуться быстрее.'],
+  ['s3','barricade','Лесная засека','Открыт прямой проход от засеки к холму. Путь к логову открывается после засеки S3 и чащи S4.'],
+  ['s4','thicket','Заклятая чаща','Чары сняты. Печать чащи открыта; путь к логову открывается после засеки S3 и чащи S4.'],
+  ['s5','yard','Заброшенный двор','Мастерская работает. Необязательная ветка завершена.']
+ ];
+ const encounters:EncounterDef[]=stages.map(([id,node,name,description])=>{
+  const at=WORLD_MAP.places.find(p=>p.id===node)!,n=id!.slice(1);
+  return{id:'q11-'+id,regionId,arenaId:id==='s4'?ADVENTURE_MAP.id:'q11-clearing',name:name!+' · проба маршрута',x:at.x,y:at.y,radius:100,
+   requiredRestoredIds:id==='s1'?[]:['q11-r1'],
+   enemySpawns:id==='s4'?[
+    {id:'upper',enemyId:'sentinel',x:1840,y:560},{id:'middle',enemyId:'sentinel',x:2000,y:1520},
+    {id:'lower',enemyId:'forge-keeper',x:1520,y:2480},{id:'ruins',enemyId:'sentinel',x:2400,y:3040},
+    {id:'source',enemyId:'forge-keeper',x:4160,y:1520}
+   ]:[{id:'guardian',enemyId:'sentinel',x:700,y:380}],
+   ...(id==='s4'?{objectiveSpawnIds:['source'],activationRange:520}:{}),
+   rewardId:'q11-first-'+id,restorationId:'q11-r'+n,
+   threat:id==='s4'?'Верх — длинная открытая тропа; центр — ближе, но со стражем; низ — обход между скалами. HP, навыки и заряд сохраняются на всём маршруте.':'Существующий страж проверяет подход и возвращение. Это graybox, новый бестиарий ещё не включён.',
+   objective:id==='s4'?'Найдите источник на востоке и победите его стража. Остальных можно обойти. Тайник и руины необязательны.':description!};
+ });
+ return{...base,configVersion:base.configVersion+1,regions:[...base.regions,{id:regionId,epicId:'slavic',name:WORLD_MAP.name,zone:mapZone(WORLD_MAP),gates:WORLD_MAP.paths.filter(p=>p.requires).map(p=>({id:'q11-'+p.id,restorationId:p.requires!,wall:pathGate(WORLD_MAP,p)}))}],
+  arenas:[...base.arenas,{id:ADVENTURE_MAP.id,name:ADVENTURE_MAP.name,zone:mapZone(ADVENTURE_MAP)},{id:'q11-clearing',name:'Поляна · graybox',zone:{bounds:{x:40,y:40,width:1040,height:680},spawn:{x:250,y:380},walls:[]}}],
+  encounters:[...base.encounters,...encounters],
+  rewards:[...base.rewards,...stages.map(([id])=>({id:'q11-first-'+id,resources:{supplies:0}}))],
+  restorations:[...base.restorations,...stages.map(([id,node,name,description])=>({id:'q11-r'+id!.slice(1),regionId,name:name!,kind:id==='s5'?'workshop' as const:'route' as const,point:WORLD_MAP.places.find(p=>p.id===node)!,description:description!}))]};
+}

@@ -96,6 +96,7 @@ jobs:
           npm run smoke
           node tests/direct-combat-smoke.mjs
           node tests/factory-game-smoke.mjs
+          node tests/graybox-smoke.mjs
       - name: Exercise real offline launch and native waiting update
         id: platform
         run: npm run smoke:pwa

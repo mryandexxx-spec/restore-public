@@ -1,3 +1,5 @@
+import {getMap,sessionGates} from './graybox-layout.js';
+import {encounterUnlocked} from './content.js';
 import { projectileBodyContact } from './projectile-body.js';
 import { factoryWeapon } from './factory-content.js';
 /** Fixed-step gameplay. Persistent rewards, collection and money belong to the ledger. */
@@ -34,7 +36,7 @@ export interface GameState {
   phase: 'world' | 'scout' | 'arena' | 'result'; tick: number; time: number; content: Content; progress: ProgressView; regionId: string;
   player: Actor; enemies: Enemy[]; effects: Effect[]; events: GameEvent[]; eventSerial: number; effectSerial: number;
   activeHeroId: string; selectedWeaponId: string; heroHp: Record<string, number>; heroCombat: Record<string, HeroCombatState>;
-  encounterId: string | null; returnPoint: Vec2 | null; result: Result | null;
+  visitedPlaces?: string[]; encounterId: string | null; returnPoint: Vec2 | null; result: Result | null;
   targetId: string | null; aim: Aim | null; pendingHits: PendingHit[]; projectiles: Projectile[]; projectileSerial: number; attackSerial: number;
   dodgeCharges: number; dodgeRechargeRemaining: number; dodgeRemaining: number; dodgeDirection: Vec2; invulnerableFor: number; swapCooldown: number;
   message: string; movementCalls: number; movementMode: 'reference' | 'adapter';
@@ -123,14 +125,18 @@ export function getSkillRange(s: GameState, which: 'ability1' | 'ability2' | 'ul
 export function getEncounter(s: GameState): EncounterDef | null { return s.content.encounters.find(e => e.id === s.encounterId) ?? null; }
 export function getZone(s: GameState): ZoneDef {
   const encounter = getEncounter(s);
-  return (s.phase === 'arena' || s.phase === 'result') && encounter ? getDefinition(s.content.arenas, encounter.arenaId).zone : getWorldZone(s.content, s.regionId, s.progress.restoredIds);
+  if ((s.phase === 'arena' || s.phase === 'result') && encounter) {
+    const zone=getDefinition(s.content.arenas,encounter.arenaId).zone,map=getMap(encounter.arenaId);
+    return map?{...zone,walls:[...zone.walls,...sessionGates(map,s.visitedPlaces??[])]}:zone;
+  }
+  return getWorldZone(s.content,s.regionId,s.progress.restoredIds);
 }
 export function getCheckpoint(s: GameState): { regionId: string; point: Vec2; activeHeroId: string; squadIds: string[] } {
   const point = s.returnPoint && (s.phase === 'arena' || s.phase === 'result') ? s.returnPoint : s.player;
   return { regionId: s.regionId, point: { x: point.x, y: point.y }, activeHeroId: s.activeHeroId, squadIds: [...s.progress.squad] };
 }
 function nearby(s: GameState): EncounterDef | null {
-  return s.content.encounters.filter(e => e.regionId === s.regionId && canApproachEncounter(s.player, e)).sort((a, b) => distance(s.player, a) - distance(s.player, b))[0] ?? null;
+  return s.content.encounters.filter(e => e.regionId === s.regionId && canApproachEncounter(s.player, e) && encounterUnlocked(e,s.progress.restoredIds)).sort((a, b) => distance(s.player, a) - distance(s.player, b))[0] ?? null;
 }
 export function getView(s: GameState) {
   const boss = s.enemies.find(e => e.kind === 'boss') ?? null, combat = s.heroCombat[s.activeHeroId]!;
@@ -144,7 +150,7 @@ export function getView(s: GameState) {
     weaponLevel: s.progress.items[s.progress.equipment[s.activeHeroId]!]!.level,
     targetId: s.phase === 'arena' ? targetFor(s, weapon.range)?.id ?? null : null, manualTargetId: s.targetId,
     aim: s.aim, message: s.message, result: s.result, service,
-    nextEncounter: s.content.encounters.find(e => e.regionId === s.regionId && !s.progress.rewardedIds.includes(e.rewardId)) ?? null,
+    nextEncounter: s.content.encounters.find(e => e.regionId === s.regionId && encounterUnlocked(e,s.progress.restoredIds) && !s.progress.rewardedIds.includes(e.rewardId)) ?? null,
     canScout: s.phase === 'world' && nearby(s) !== null, canEnter: s.phase === 'scout', canDecline: s.phase === 'scout',
     canRetreat: s.phase === 'arena', canReturn: s.phase === 'result' && !!s.result?.committed,
     canSwap: s.phase !== 'result' && s.swapCooldown <= 0, canEquip: s.phase === 'world' || s.phase === 'scout',
@@ -213,7 +219,7 @@ export function command(s: GameState, action: Command): boolean {
   if (action.type === 'scout') {
     if (s.phase !== 'world') return false;
     const encounter = action.id ? s.content.encounters.find(e => e.id === action.id && e.regionId === s.regionId) : nearby(s);
-    if (!encounter || !canApproachEncounter(s.player, encounter)) return false;
+    if (!encounter || !canApproachEncounter(s.player, encounter) || !encounterUnlocked(encounter,s.progress.restoredIds)) return false;
     s.encounterId = encounter.id; s.phase = 'scout'; s.message = encounter.threat;
     event(s, 'scout', 'player', encounter.id); return true;
   }
@@ -223,7 +229,7 @@ export function command(s: GameState, action: Command): boolean {
   }
   if (action.type === 'enter') {
     const encounter = getEncounter(s);
-    if (s.phase !== 'scout' || !encounter || !canApproachEncounter(s.player, encounter)) return false;
+    if (s.phase !== 'scout' || !encounter || !canApproachEncounter(s.player, encounter) || !encounterUnlocked(encounter,s.progress.restoredIds)) return false;
     s.returnPoint = { x: s.player.x, y: s.player.y };
     const arena = getDefinition(s.content.arenas, encounter.arenaId).zone;
     resetCombat(s); s.player.x = arena.spawn.x; s.player.y = arena.spawn.y; s.player.facing = { x: 1, y: 0 }; pose(s.player, 'idle', 0);
@@ -232,13 +238,14 @@ export function command(s: GameState, action: Command): boolean {
       return { id: 'enemy:' + encounter.id + ':' + spawn.id, definitionId: def.id, x: spawn.x, y: spawn.y, radius: def.radius, hp: def.maxHp, maxHp: def.maxHp, facing: { x: -1, y: 0 }, pose: 'idle' as const, poseTime: 0, poseRemaining: 0, kind: def.kind, color: def.color, damage: def.damage, attackCooldown: 1, telegraph: null };
     });
     s.phase = 'arena'; s.result = null; s.effects = [];
+    if(getMap(encounter.arenaId))s.visitedPlaces=[];else delete s.visitedPlaces;
     s.message = 'Автоатака в пределах дальности. Двигайтесь, используйте навыки и уклонение.';
     event(s, 'enter', 'player', encounter.id); return true;
   }
   if (action.type === 'retreat') { if (s.phase !== 'arena') return false; finish(s, 'retreat'); return true; }
   if (action.type === 'return') {
     if (s.phase !== 'result' || !s.returnPoint || !s.result?.committed) return false;
-    s.player.x = s.returnPoint.x; s.player.y = s.returnPoint.y; s.phase = 'world'; s.enemies = []; s.effects = []; s.result = null; s.encounterId = null; s.returnPoint = null;
+    s.player.x = s.returnPoint.x; s.player.y = s.returnPoint.y; s.phase = 'world'; delete s.visitedPlaces; s.enemies = []; s.effects = []; s.result = null; s.encounterId = null; s.returnPoint = null;
     resetCombat(s); pose(s.player, 'idle', 0); s.message = 'Вы вернулись к месту входа.'; event(s, 'return'); return true;
   }
   if (action.type === 'swap') {
@@ -470,7 +477,8 @@ export function step(s: GameState, input: Input, dt: number = FIXED_DT, movement
   const requests: MovementRequest[] = [{ id: 'player', x: s.player.x, y: s.player.y, radius: s.player.radius, vx: velocity.x, vy: velocity.y }];
   const alive = s.enemies.filter(e => e.hp > 0);
   for (const enemy of alive) {
-    const direction = steering(enemy, s.player, zone), def = getDefinition(s.content.enemies, enemy.definitionId);
+    const activation=getEncounter(s)?.activationRange;
+    const direction = activation && (distance(enemy,s.player)>activation || !clearLine(enemy,s.player,zone.walls)) ? {x:0,y:0} : steering(enemy, s.player, zone), def = getDefinition(s.content.enemies, enemy.definitionId);
     if (Math.hypot(direction.x, direction.y) > 0.001) enemy.facing = direction;
     requests.push({ id: enemy.id, x: enemy.x, y: enemy.y, radius: enemy.radius, vx: direction.x * def.speed, vy: direction.y * def.speed });
   }
@@ -485,6 +493,10 @@ export function step(s: GameState, input: Input, dt: number = FIXED_DT, movement
   }
   s.dodgeRemaining = Math.max(0, s.dodgeRemaining - dt);
   if (s.phase !== 'arena') return;
+  const map=getMap(getEncounter(s)?.arenaId);
+  if(map){const visited=s.visitedPlaces??(s.visitedPlaces=[]);for(const place of map.places)if(distance(s.player,place)<170&&!visited.includes(place.id)) {
+    visited.push(place.id);s.message=place.name+' · '+place.hint;
+  }}
   if (s.targetId) {
     const target = s.enemies.find(e => e.id === s.targetId);
     const selectionRange = Math.max(getWeapon(s).range, getSkillRange(s, 'ability1'), getSkillRange(s, 'ultimate'));
@@ -509,7 +521,9 @@ export function step(s: GameState, input: Input, dt: number = FIXED_DT, movement
     if (getWeapon(s).kind === 'blade' && hit.kind !== 'ward') cue.melee = true;
   }
   flyProjectiles(s, dt);
-  if (s.enemies.length && s.enemies.every(e => e.hp <= 0)) { finish(s, 'victory'); return; }
+  const objectiveIds=getEncounter(s)?.objectiveSpawnIds;
+  const objectives=objectiveIds?s.enemies.filter(e=>objectiveIds.some(id=>e.id==='enemy:'+s.encounterId+':'+id)):s.enemies;
+  if (objectives.length && objectives.every(e => e.hp <= 0)) { finish(s, 'victory'); return; }
   const weapon = getWeapon(s), combat = s.heroCombat[s.activeHeroId]!;
   if (combat.cooldowns.auto <= 0 && s.dodgeRemaining <= 0 && s.player.pose !== 'skill' && s.player.pose !== 'hit' && !s.aim) {
     const target = targetFor(s, weapon.range);
