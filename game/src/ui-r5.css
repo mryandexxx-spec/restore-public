@@ -12,3 +12,4 @@ html,body,#app{height:100%;height:100dvh;overscroll-behavior:none}body{-webkit-t
 /* Preserve the qualified analogue stick geometry and its thumb centre. */
 @media (orientation:landscape){.joystick{width:126px;height:126px}.thumb{left:41px;top:41px}}
 @media (orientation:portrait){.joystick{width:112px;height:112px}.thumb{left:34px;top:34px}}
+@media (orientation:landscape) and (max-height:500px){.joystick{width:100px;height:100px}.thumb{left:29px;top:29px}}

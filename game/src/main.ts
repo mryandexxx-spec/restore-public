@@ -329,10 +329,11 @@ function updateUI(): void {
   button('ability1').disabled = !view.canAbility1 || paused(); button('ability2').disabled = !view.canAbility2 || paused(); button('ultimate').disabled = !view.canUltimate || paused(); button('dodge').disabled = !combat || state.dodgeCharges <= 0 || paused();
   for (const [j,key] of (['ability1','ability2','ultimate'] as const).entries()) {
     const control=button(key),name=skillIcons[view.hero.id]![j]!;
-    control.querySelector('use')!.setAttribute('href',artURL('symbols')+'#'+(['wave','ward','bulwark','charms','circlecharm','vortex','doublearrow'].includes(name)?'r5-':'')+name);
+    const use=control.querySelector('use')!,href=artURL('symbols')+'#'+(['wave','ward','bulwark','charms','circlecharm','vortex','doublearrow'].includes(name)?'r5-':'')+name;
+    if(use.getAttribute('href')!==href)use.setAttribute('href',href);
     const progress=key==='ultimate'?view.ultimate/view.ultimateMax:1-view.cooldowns[key]/Math.max(.001,view.hero.skills[key].cooldown);
-    control.style.setProperty('--progress',Math.max(0,Math.min(1,progress))*100+'%');
-    control.querySelector('span')!.textContent=skillLabels[view.hero.id]?.[j]??view.hero.skills[key].name;
+    const fill=Math.max(0,Math.min(1,progress))*100+'%';if(control.style.getPropertyValue('--progress')!==fill)control.style.setProperty('--progress',fill);
+    const label=skillLabels[view.hero.id]?.[j]??view.hero.skills[key].name;if(control.querySelector('span')!.textContent!==label)control.querySelector('span')!.textContent=label;
     control.setAttribute('aria-label',view.hero.skills[key].name+(key==='ultimate'?' · заряд '+Math.floor(progress*100)+'%':view.cooldowns[key]>0?' · готовность через '+view.cooldowns[key].toFixed(1)+' с':' · готово'));
   }
   button('ability1').querySelector('small')!.textContent = view.cooldowns.ability1 > 0 ? view.cooldowns.ability1.toFixed(1) : 'I';
