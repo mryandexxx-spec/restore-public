@@ -21,7 +21,8 @@ export interface HeroDef {
 }
 export interface WeaponDef { id: string; name: string; color: number; kind: WeaponKind; damage: number; range: number; cooldown: number; windup: number; projectile?: ProjectileSpec; emitter?: Vec2; gestureDuration?: number; skillRangeMultiplier?: number; appearance?: 'plain' | 'composite' }
 export interface EnemyDef {
-  id: string; name: string; kind: 'boss' | 'mob'; color: number; maxHp: number; damage: number; speed: number;
+  id: string; name: string; kind: 'boss' | 'mob' | 'object'; color: number; maxHp: number; damage: number; speed: number;
+  art?: 'wolf' | 'source';
   projectileHurtProfile?: string; attackVisual?: 'blade' | 'pulse'; radius: number; attackRange: number; telegraphSeconds: number; telegraphRadius: number; cooldown: number;
 }
 export interface ArenaDef { id: string; name: string; zone: ZoneDef }
@@ -196,7 +197,10 @@ export function validateContent(c: Content): void {
   for (const enemy of c.enemies) {
     if (enemy.projectileHurtProfile !== undefined && !bodyHitProfiles[enemy.projectileHurtProfile]) throw new Error('Unknown projectile body profile');
     if (enemy.attackVisual && !['blade', 'pulse'].includes(enemy.attackVisual)) throw new Error('Invalid enemy attack visual');
-    if (!['boss', 'mob'].includes(enemy.kind) || ![enemy.maxHp, enemy.damage, enemy.speed, enemy.radius, enemy.attackRange, enemy.telegraphSeconds, enemy.telegraphRadius, enemy.cooldown].every(positive) || enemy.maxHp < 1) throw new Error('Invalid enemy');
+    if (!['boss','mob','object'].includes(enemy.kind) || ![enemy.maxHp,enemy.radius,enemy.attackRange,enemy.telegraphSeconds,enemy.telegraphRadius,enemy.cooldown].every(positive) || enemy.maxHp<1) throw new Error('Invalid enemy');
+    if(enemy.kind==='object'){
+      if(enemy.art!=='source'||enemy.damage!==0||enemy.speed!==0)throw new Error('Invalid static objective');
+    }else if(!positive(enemy.damage)||!positive(enemy.speed)||enemy.art!==undefined&&(enemy.art!=='wolf'||enemy.kind!=='mob'))throw new Error('Invalid mobile enemy');
   }
   for (const arena of c.arenas) zone(arena.zone);
   for (const restoration of c.restorations) {

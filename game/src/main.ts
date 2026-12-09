@@ -44,6 +44,7 @@ type Pending = { operation: Operation; after(result: CommitResult): void; purcha
 let state: GameState | null = null, save: SaveSnapshot | null = null, store: GameStore | null = null;
 let renderer: RendererHandle | null = null, platform: PlatformHandle | null = null, commerce: CommercePort | null = null;
 let ready = false, disposed = false, saving = false, userPaused = false, modal: Modal = null;
+let preparingEncounter=false;
 let pending: Pending | null = null, error: { code: string; message: string } | null = null;
 let queuedHeroId: string | null = null;
 let queuedScoutAction: 'scout' | 'decline' | null = null;
@@ -142,6 +143,21 @@ async function executePending(): Promise<void> {
       }
       if (disposed) return;
     }
+    if(current.operation.action.type==='begin-encounter'){
+      const encounter=getDefinition(gameContent.encounters,current.operation.action.encounterId);
+      if(encounter.enemySpawns.some(spawn=>getDefinition(gameContent.enemies,spawn.enemyId).art==='wolf')){
+        // Validation and pack identity precede the durable entry, never the reverse.
+        applyAction(save,current.operation.action,gameContent);
+        preparingEncounter=true;updateUI();
+        try{await renderer!.prepareEncounter(encounter.id);}
+        catch{
+          if(pending===current){pending=null;notice('Не удалось подготовить противников. Повторите при доступной сети. Бой не начат.');}
+          return;
+        }
+        finally{preparingEncounter=false;}
+        if(disposed||pending!==current||userPaused||document.hidden||state?.phase!=='scout'||state.encounterId!==encounter.id){if(pending===current)pending=null;return;}
+      }
+    }
     const result = current.purchase
       ? await commerce!.purchase({ operationId: current.operation.id, expectedRevision: current.operation.expectedRevision, offerId: (current.operation.action as { offerId: string }).offerId })
       : await store.execute(current.operation);
@@ -156,7 +172,7 @@ async function executePending(): Promise<void> {
     queuedEncounterId = null;
     fail(cause);
   } finally {
-    renderer?.releasePreparedAssets();
+    preparingEncounter=false;renderer?.releasePreparedAssets();renderer?.releaseEncounterPreparation();
     saving = false; if (!background) clock.reset(); syncAudio(); updateUI();
     // Keep a tap made during a background checkpoint. Submit it only after the
     // current ACK, through the ordinary guarded transaction with its new revision.
@@ -184,7 +200,7 @@ function saveWorld(): void {
 }
 function startEncounter(): void {
   if (state?.phase === 'scout' && state.encounterId && !userPaused && !modal && !document.hidden && canQueueScout()) { queuedEncounterId = state.encounterId; return; }
-  if (!canAct() || !state || state.phase !== 'scout' || !state.encounterId) return;
+  if (!canAct() || !state || state.phase !== 'scout' || !state.encounterId || userPaused || modal || document.hidden) return;
   const sessionId = 'battle-' + crypto.randomUUID(), encounterId = state.encounterId;
   perform({ type: 'begin-encounter', sessionId, encounterId, checkpoint: getCheckpoint(state) }, result => {
     if (!state || result.save.session?.id !== sessionId || result.save.session.encounterId !== encounterId) throw new ProgressionError('session', 'Encounter changed before entry acknowledgement');
@@ -213,6 +229,9 @@ function returnToWorld(): void {
 function navigateScout(action:'scout'|'decline'):void {
   queuedEncounterId=null;
   if(!state||userPaused||modal||document.hidden)return;
+  if(action==='decline'&&preparingEncounter&&state.phase==='scout'){
+    pending=null;renderer?.cancelEncounterPreparation();command(state,{type:'decline'});resetInputs();updateUI();return;
+  }
   // A checkpoint may begin between native pointer-down and click. Keep this
   // non-durable navigation intent until its ACK; never enter a battle or grant
   // anything here. Other pending operation types keep the existing guard.
@@ -359,12 +378,12 @@ function updateUI(): void {
     text('scout-title', encounter.name);
     text('scout-consequence', getDefinition(gameContent.restorations,encounter.restorationId).description);
     element('scout-place-icon').innerHTML=icon(getDefinition(gameContent.restorations,encounter.restorationId).kind==='workshop'?'crush':'miniBridge');
-    text('scout-status',save.restoredIds.includes(encounter.restorationId)?'Место восстановлено':'После победы · место оживёт');
+    text('scout-status',preparingEncounter?'Подготавливаем противников…':save.restoredIds.includes(encounter.restorationId)?'Место восстановлено':'После победы · место оживёт');
     const partyKey=save.checkpoint.squadIds.join('|');
     if(element('scout-party').dataset.signature!==partyKey){element('scout-party').dataset.signature=partyKey;element('scout-party').innerHTML=save.checkpoint.squadIds.map(id=>'<div>'+portrait(id,getDefinition(gameContent.heroes,id).name)+'<span>'+getDefinition(gameContent.heroes,id).name+'</span></div>').join('');} text('scout-enemies', 'Противники: ' + encounter.enemySpawns.map(e => getDefinition(gameContent.enemies, e.enemyId).name).join(', '));
     text('scout-threat', encounter.threat); text('scout-objective', encounter.objective);
     text('scout-reward', save.rewardedIds.includes(encounter.rewardId) ? 'Повторный бой без награды первого освобождения.' : 'Первое освобождение: +' + (reward.resources.supplies ?? 0) + ' припасов и восстановление места.');
-    button('enter').disabled = !(canAct()||canQueueScout()); button('decline').disabled = !(canAct()||canQueueScout()); button('scout-prepare').disabled = !canAct();
+    button('enter').disabled = !(canAct()||canQueueScout()); button('decline').disabled = !(canAct()||canQueueScout()||preparingEncounter); button('scout-prepare').disabled = !canAct();
   }
   show('result-panel', state.phase === 'result' && performance.now() >= resultRevealAt && !currentError && !modal && !userPaused);
   if (state.result) {
@@ -461,7 +480,7 @@ function unlockAudio(): void { if (save?.settings.sound && !paused()) { sound.re
 document.addEventListener('pointerdown', unlockAudio, { capture: true, passive: true });
 document.addEventListener('keydown', unlockAudio, { capture: true });
 function suspend(): void {
-  if (!ready || disposed) return; queuedEncounterId=null;userPaused = true; resetInputs(); sound.pause(); saveWorld(); updateUI();
+  if (!ready || disposed) return; queuedEncounterId=null;if(preparingEncounter){pending=null;renderer?.cancelEncounterPreparation();}userPaused = true; resetInputs(); sound.pause(); saveWorld(); updateUI();
 }
 document.addEventListener('visibilitychange', () => { if (document.hidden) { suspend(); renderer?.pause(); } else { renderer?.resume(); clock.reset(); updateUI(); } });
 window.addEventListener('blur', suspend);

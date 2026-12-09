@@ -111,3 +111,12 @@ test('retreat during wave two produces a single retreat, and retry starts wave o
  applyProgress(s,toProgressView(save));assert.ok(command(s,{type:'return'}));assert.equal(s.waveIndex,undefined);
  assert.ok(command(s,{type:'scout',id:'q11-s1'}));assert.ok(command(s,{type:'enter'}));assert.deepEqual(getView(s).wave,{current:1,total:2});assert.equal(s.enemies.length,1);
 });
+
+test('S2 target object is stationary and only its destruction satisfies the announced objective',()=>{
+ let save=initialSave(content);save.restoredIds=['q11-r1'];save.rewardedIds=['q11-first-s1'];save.checkpoint={...save.checkpoint,regionId:WORLD_MAP.id,point:node(WORLD_MAP,'bath')};validateSave(save,content);
+ const s=createState(content,toProgressView(save));assert.ok(command(s,{type:'scout',id:'q11-s2'}));assert.ok(command(s,{type:'enter'}));
+ const source=s.enemies.find(e=>e.kind==='object'),p={x:source.x,y:source.y};
+ const guard=s.enemies.find(e=>e.kind!=='object');guard.hp=0;for(let i=0;i<120;i++)step(s,{x:0,y:0});
+ assert.deepEqual({x:source.x,y:source.y},p);assert.equal(source.telegraph,null);assert.equal(s.result,null);
+ source.hp=0;step(s,{x:0,y:0});assert.equal(s.result.kind,'victory');
+});

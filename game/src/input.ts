@@ -66,7 +66,7 @@ export class Controls {
   }
   queue(key: ActionKey): void { if (this.enabled()) this.pending[key] = true; }
   cancelAim(): void {
-    const aim = this.aiming; this.aiming=null;this.pendingAim=undefined;this.pendingAimKey=undefined;this.pendingAimFraction=undefined;this.preview(null);
+    const aim = this.aiming; if(this.pendingAimKey)delete this.pending[this.pendingAimKey];this.aiming=null;this.pendingAim=undefined;this.pendingAimKey=undefined;this.pendingAimFraction=undefined;this.preview(null);
     if (aim) try { if (aim.button.hasPointerCapture(aim.pointer)) aim.button.releasePointerCapture(aim.pointer); } catch {}
   }
   private move(e: PointerEvent): void {
