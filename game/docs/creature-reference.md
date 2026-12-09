@@ -73,10 +73,15 @@ adding textures, serializes cancelled preparations, removes partial loads and
 commits only after old sprite references are hidden. Optional images share the
 existing 64-entry fingerprinted cache with Factory packs and are excluded from
 install precache. Release destroys textures and removes image sources. The
-ordinary game does not preload these samples. Cold direct opening uses the
-existing worker identity preparation; ephemeral reference windows never vote on
-ordinary game save checkpoints. Return to the ordinary game to activate a
-waiting future update if this is the only open document.
+ordinary game does not preload these samples. Cold direct opening uses worker
+identity preparation. When an older worker does not yet know this auxiliary HTML,
+the reference first requests a cooperative update instead of reloading that same
+uncached HTML in a loop. The exact reference URL and an explicit stateless tag
+permit this request; every durable game-root window still has to acknowledge its
+ordinary checkpoint. The reference freezes its own disposable scene and never
+opens or writes the ordinary save database. Legacy reference windows do not vote
+on ordinary checkpoints or prevent a game-root update. Failed preparation has a
+finite deadline and a visible retry button; no cache or progress deletion occurs.
 
 The native smoke records real motion in both orientations, all three roles on
 all heads, full phases, hash failure, cancellation, offline/eviction/retry,

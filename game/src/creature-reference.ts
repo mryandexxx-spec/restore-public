@@ -6,7 +6,7 @@ import {heads,HEAD_SCALE,frameAt,skull,headWorld,headLocal,alphaContact,newBoss,
 import {factoryCatalog} from './factory-catalog.js';
 import {factoryFrames} from './factory-frames.js';
 import {bodyDefinitions,weaponDefinitions} from './actor-art-data.js';
-import {preparePlatform} from './pwa.js';
+import {prepareReferencePlatform} from './reference-platform.js';
 
 const $=<T extends HTMLElement=HTMLElement>(id:string)=>document.getElementById(id) as T;
 const base=import.meta.env.BASE_URL;
@@ -39,6 +39,7 @@ class ReferenceScene extends Phaser.Scene {
       }else if(this.hitWolf(at)){this.selected=0;return;}
       this.destination={x:Phaser.Math.Clamp(at.x,200,810),y:Phaser.Math.Clamp(at.y,105,455)};this.pendingAttack=false;
     });
+    this.input.enabled=!updateHeld;
     this.scale.on('resize',()=>this.layout());this.layout();
     this.events.once('shutdown',()=>this.packs.destroy());
     document.addEventListener('visibilitychange',()=>{if(document.hidden)this.setPause(true);});
@@ -79,7 +80,7 @@ class ReferenceScene extends Phaser.Scene {
   hide(){this.body.setVisible(false);this.wolf.sprite.setVisible(false);this.necks.forEach(n=>n.sprite.setVisible(false));this.hero.setVisible(false);this.item.setVisible(false);}
   release(){this.epoch++;this.hide();this.ready=false;this.loading=false;this.packs.release();this.ink.clear();this.marks.clear();this.bullets=[];this.pendingAttack=false;$('sample-load').hidden=true;this.error=null;this.status();}
   cancel(){this.epoch++;this.packs.cancel();this.loading=false;$('sample-load').hidden=true;this.status();}
-  reset(){this.boss=newBoss();this.wolfHp=144;this.heroHp=240;this.simTime=0;this.nextAttack=3;this.activeHead=null;this.bullets=[];this.bossBolts=[];this.contacts=[];this.hits=[];this.heroAt={x:300,y:390};this.destination=null;this.pendingAttack=false;this.heroAction=-100;this.heroHitAt=-100;this.wolfMode='idle';this.manualPose=false;this.mirror=false;this.wolfSince=0;this.selected=0;this.walkDistance=0;this.setPause(false);this.necks.forEach(n=>{n.clip='head-idle';n.since=0;});this.status();}
+  reset(){this.boss=newBoss();this.wolfHp=144;this.heroHp=240;this.simTime=0;this.nextAttack=3;this.activeHead=null;this.bullets=[];this.bossBolts=[];this.contacts=[];this.hits=[];this.heroAt={x:300,y:390};this.destination=null;this.pendingAttack=false;this.heroAction=-100;this.heroHitAt=-100;this.wolfMode='idle';this.manualPose=false;this.mirror=false;this.wolfSince=0;this.selected=0;this.walkDistance=0;this.setPause(updateHeld);this.necks.forEach(n=>{n.clip='head-idle';n.since=0;});this.status();}
   setPause(paused:boolean){this.paused=paused;$('pause').textContent=paused?'Продолжить':'Пауза';}
   select(id:number){if(this.boss.hp[id]<=0)return;this.boss.target=id;this.selected=id;this.status();}
   pose(pose:string){if(!this.ready)return;if(this.kind==='dragon'){if(pose==='attack'&&this.activeHead===null)this.nextAttack=this.simTime;return;}this.manualPose=true;this.wolfMode=pose;this.wolfSince=this.simTime;if(pose==='walk')this.walkDistance=0;this.wolfAttackApplied=false;this.pendingAttack=false;}
@@ -214,12 +215,33 @@ class ReferenceScene extends Phaser.Scene {
 const scene=new ReferenceScene();
 document.querySelectorAll<HTMLButtonElement>('button').forEach(button=>button.disabled=true);
 let bootError:string|null=null;
-void preparePlatform(()=>{},()=>location.reload()).then(()=>{
+let updateHeld=false,previousPause=false;
+const updateHost={
+ canPrepare:()=>!updateHeld&&!scene.loading,
+ async prepare(){
+  if(scene.loading||updateHeld)return false;
+  previousPause=scene.paused;updateHeld=true;scene.setPause(true);
+  if(scene.input)scene.input.enabled=false;
+  $('creature-app').setAttribute('inert','');$('sample-updating').hidden=false;
+  return true;
+ },
+ release(){
+  if(!updateHeld)return;updateHeld=false;scene.setPause(previousPause);
+  if(scene.input)scene.input.enabled=true;
+  $('creature-app').removeAttribute('inert');$('sample-updating').hidden=true;
+ },
+};
+void prepareReferencePlatform(updateHost,message=>{$('sample-status').textContent=message;}).then(()=>{
+ // A release link may bypass an older HTML cache. Once the exact worker owns
+ // this document, keep the canonical cached URL for subsequent offline reopens.
+ const entryURL=new URL(location.href);
+ if(entryURL.searchParams.has('refresh')){entryURL.searchParams.delete('refresh');history.replaceState(history.state,'',entryURL.href);}
  const game=new Phaser.Game({type:Phaser.WEBGL,parent:'sample-stage',backgroundColor:'rgba(0,0,0,0)',transparent:true,
   scale:{mode:Phaser.Scale.RESIZE,width:$('sample-stage').clientWidth,height:$('sample-stage').clientHeight},scene,
   render:{antialias:true,roundPixels:false},audio:{noAudio:true},fps:{target:60}});
  new ResizeObserver(()=>game.scale.resize($('sample-stage').clientWidth,$('sample-stage').clientHeight)).observe($('sample-stage'));
-}).catch(error=>{bootError=error instanceof Error?error.message:String(error);$('sample-status').textContent=bootError;});
+}).catch(error=>{bootError=error instanceof Error?error.message:String(error);$('sample-status').textContent=bootError;$('sample-retry').hidden=false;($('sample-retry') as HTMLButtonElement).disabled=false;});
+$('sample-retry').onclick=()=>location.reload();
 $('wolf').onclick=()=>void scene.choose('wolf',scene.role);$('dragon').onclick=()=>void scene.choose('dragon',scene.role);
 $('pause').onclick=()=>scene.setPause(!scene.paused);$('release').onclick=()=>scene.release();$('cancel-load').onclick=()=>scene.cancel();
 $('reset').onclick=()=>scene.ready?scene.reset():void scene.choose(scene.kind,scene.role);$('attack').onclick=()=>scene.attack();

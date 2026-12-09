@@ -8,6 +8,10 @@
     catch { return false; }
   };
   const clients = async () => (await self.clients.matchAll({type:'window',includeUncontrolled:true})).filter(gameClient);
+  const referenceClient = client => {
+    try {const u=new URL(client.url);return u.origin===self.location.origin&&u.pathname==='/restore-public/game/creatures.html';}
+    catch{return false;}
+  };
   function ready(client, token, probe=false) {
     return new Promise(resolve => {
       const channel=new MessageChannel();let settled=false;
@@ -20,14 +24,19 @@
   }
   async function activate(source) {
     const windows=await clients(),token=crypto.randomUUID();
-    if(!windows.length || !windows.some(c=>c.id===source.id))return false;
-    const notify=type=>windows.forEach(c=>{try{c.postMessage({type,token,buildId:self.RESTORE_GAME_BUILD_ID});}catch{}});
+    const reference=referenceClient(source);
+    if(!reference&&!windows.some(c=>c.id===source.id))return false;
+    // Reference documents have no ordinary save API. An explicit reference
+    // initiator freezes itself; all durable game windows still vote normally.
+    // Other/legacy reference documents must never veto durable checkpoints.
+    const voters=reference?[...windows,source]:windows;
+    const notify=type=>voters.forEach(c=>{try{c.postMessage({type,token,buildId:self.RESTORE_GAME_BUILD_ID});}catch{}});
     try {
       // Probe everyone before freezing anyone. A legacy or busy window must
       // never cause periodic ten-second freezes in the cooperating windows.
-      const available=await Promise.all(windows.map(c=>ready(c,token,true)));
+      const available=await Promise.all(voters.map(c=>ready(c,token,true)));
       if(available.some(v=>!v))return false;
-      const votes=await Promise.all(windows.map(c=>ready(c,token)));
+      const votes=await Promise.all(voters.map(c=>ready(c,token)));
       const remaining=await clients();
       // A new document must join a later attempt, never slip past a partial vote.
       if(votes.some(v=>!v) || remaining.length!==windows.length || remaining.some(c=>!windows.some(p=>p.id===c.id)) || !self.registration.waiting){notify('RESTORE_UPDATE_CANCEL');return false;}
@@ -38,7 +47,7 @@
   self.addEventListener('message',event=>{
     if(event.data?.type!=='RESTORE_REQUEST_UPDATE')return;
     const source=event.source,port=event.ports?.[0];
-    if(!source || !port || !gameClient(source) || event.data.buildId!==self.RESTORE_GAME_BUILD_ID)return;
+    if(!source || !port || (!gameClient(source)&&!(referenceClient(source)&&event.data.statelessReference===true)) || event.data.buildId!==self.RESTORE_GAME_BUILD_ID)return;
     if(!pending)pending=activate(source).finally(()=>{pending=null;});
     event.waitUntil(pending.then(updating=>{port.postMessage({type:'RESTORE_UPDATE_RESULT',updating});port.close();}));
   });

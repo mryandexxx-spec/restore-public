@@ -47,6 +47,17 @@ messages are blocked. The candidate can call skipWaiting only in this protocol:
    activates. Each held window reloads once on controller change. Cancellation,
    late replies and controller/message event ordering have explicit guards.
 
+The isolated `creatures.html` reference owns no ordinary profile or transactions.
+It may explicitly initiate an update with a stateless-reference flag; the worker
+checks its exact origin/path, probes and freezes that initiating document, and
+still requires every durable root/index checkpoint and an unchanged durable
+roster. Other reference documents do not vote on saves. Older reference versions
+cannot block normal game-root updates; untagged reference requests are rejected.
+This exception never applies to a root/index window or an arbitrary auxiliary URL.
+Before a new reference HTML proves its worker, it can wait for this cooperative
+update. It reloads only to the actual activated target, with a finite preparation
+deadline and an explicit retry on failure. It never adopts or changes saves.
+
 Timeouts fail closed. A probe cannot periodically freeze a cooperating window
 while a legacy client remains. A prepared-page lease prevents an abandoned worker
 from holding input indefinitely. A known committed transition reloads through the

@@ -1,6 +1,8 @@
 /** Page side of the candidate's checkpoint vote. State and persistence stay in
  * the host; worker messages cannot manufacture a checkpoint acknowledgement. */
 export interface UpdateHost {
+  /** Only the isolated, save-free reference entry may set this. Worker checks URL. */
+  statelessReference?: boolean;
   canPrepare(): boolean;
   prepare(): Promise<boolean>;
   release(): void;
@@ -46,7 +48,7 @@ export function watchUpdates(registration:ServiceWorkerRegistration, host:Update
       await new Promise<void>(resolve=>{
         const timer=setTimeout(()=>{reply.port1.close();resolve();},12000);
         reply.port1.onmessage=()=>{clearTimeout(timer);reply.port1.close();resolve();};
-        candidate.postMessage({type:'RESTORE_REQUEST_UPDATE',buildId:id},[reply.port2]);
+        candidate.postMessage({type:'RESTORE_REQUEST_UPDATE',buildId:id,...(host.statelessReference?{statelessReference:true}:{})},[reply.port2]);
       });
     }catch{if(!destroyed)host.status?.('blocked');}finally{flight=false;}
   }
