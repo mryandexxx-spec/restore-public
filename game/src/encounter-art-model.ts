@@ -5,7 +5,7 @@ import {project} from './projection.js';
 import {projectileVisual} from './projectile-visual.js';
 import {segmentRect,type Projectile} from './projectiles.js';
 import type {Rect} from './content.js';
-export const WOLF_SCALE=.72,WOLF_ORIGIN_X=128,WOLF_ORIGIN_Y=220;
+export const WOLF_SCALE=1.08,WOLF_ORIGIN_X=128,WOLF_ORIGIN_Y=220;
 const attack=creatureData.clips['wolf-attack']!;
 export const WOLF_BITE_SECONDS=attack.event!/attack.fps;
 export const WOLF_RECOVERY_SECONDS=(attack.indices.length-attack.event!)/attack.fps;
@@ -34,6 +34,8 @@ for(const f of creatureData.frames.filter(f=>creatureData.wolfAssets.includes(f.
  masks.set(f.id,{bounds:{x,y,width:Math.max(...bands.map(b=>b.x+b.width))-x,height:Math.max(...bands.map(b=>b.y+b.height))-y},bands});
 }
 export const SOURCE_BODY:Rect={x:-30,y:-110,width:60,height:102};
+/** Keep the health bar above every painted pose as the shared body scale changes. */
+export const WOLF_HEALTH_Y=Math.min(...[...masks.values()].map(shape=>shape.bounds.y))-16;
 export function encounterArtContact(shot:Projectile,travel:number,enemy:Enemy):number|null{
  const foot=project(enemy.x,enemy.y),mirror=enemy.art==='wolf'?wolfMirror(enemy):1;
  const shape=enemy.art==='wolf'?masks.get(wolfFrame(enemy))!:{bounds:SOURCE_BODY,bands:[SOURCE_BODY]};

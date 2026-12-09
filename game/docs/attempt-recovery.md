@@ -28,3 +28,8 @@ This is a local demonstrator integrity policy, not commercial anti-cheat or a
 promise to recover evicted storage. Device process kill, eviction and sustained
 performance require separate physical testing. Numerical values remain test
 configuration. Future incompatible migrations must define their own policy.
+
+The v0.1.9 wolf tuning accepts the exact v0.1.8 enemy HP/damage/body tuple in an
+acknowledged checkpoint. Its remaining HP and held attempt survive unchanged;
+this balance update is not a technical fault. New spawns use the current tuning.
+Mixed or otherwise malformed tuples still fail validation.

@@ -45,13 +45,23 @@ async function enter(id){await until('entry settled',s=>s.phase==='world');await
  const t=Date.now();await page.locator('#enter').click();await until('arena ready',s=>s.phase==='arena'&&s.renderer.activeScene==='game-arena');await record('enter '+id,{transitionMs:Date.now()-t});}
 async function fight(source=false){
  const end=Date.now()+55000;while(Date.now()<end){const s=await snap();if(s.phase==='result'){assert.equal(s.result.kind,'victory');return;}
+  const orientation=page.viewportSize().width<600?'portrait':'landscape';
+  if(!wolfCaptures.has(orientation)&&s.enemies.some(e=>e.definitionId==='volkolak'&&e.hp>0&&Math.hypot(e.x-s.player.x,e.y-s.player.y)<450)){await capture('wolf-'+orientation);wolfCaptures.add(orientation);}
   const target=source?s.enemies.find(e=>e.id.endsWith(':source')):s.enemies.find(e=>e.hp>0);
   if(Math.hypot(target.x-s.player.x,target.y-s.player.y)>80)await move({x:target.x-65,y:target.y},true);
   await page.keyboard.press('1');await page.keyboard.press('2');if(s.view.canUltimate)await page.keyboard.press('3');
-  if(s.player.hp<32){const alive=s.progress.checkpoint.squadIds.find(id=>id!==s.player.heroId&&s.heroHp[id]>0);if(alive)await page.locator('[data-hero="'+alive+'"]').click();}
+  // A released shot may win while these native skill inputs are dispatched.
+  // Re-read the phase before swapping; result screens intentionally disable it.
+  const current=await snap();if(current.phase==='result'){assert.equal(current.result.kind,'victory');return;}
+  if(current.player.hp<32&&current.view.canSwap){
+   const alive=current.progress.checkpoint.squadIds.find(id=>id!==current.player.heroId&&current.heroHp[id]>0);
+   if(alive)try{await page.locator('[data-hero="'+alive+'"]').click({timeout:1000});}
+   catch(error){const after=await snap();if(after.phase!=='result')throw error;assert.equal(after.result.kind,'victory');return;}
+  }
   await page.waitForTimeout(160);
  }throw Error('Combat deadline');
 }
+const wolfCaptures=new Set();
 async function returnWorld(){await until('result committed',s=>s.result?.committed);await page.locator('#return').waitFor({state:'visible'});const t=Date.now();await page.locator('#return').click();await until('world returned',s=>s.phase==='world'&&s.renderer.activeScene==='game-world');await record('return world',{transitionMs:Date.now()-t});}
 async function referenceSquad(){
  await openParty(page);

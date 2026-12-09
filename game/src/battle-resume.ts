@@ -83,7 +83,12 @@ export function restoreBattle(content:Content,progress:ProgressView,raw:unknown,
   const e=b.enemies.find(e=>e.id==='enemy:'+encounter.id+':'+spawnId) as Enemy;
   const spawn=encounter.enemySpawns.find(p=>p.id===spawnId)!,def=getDefinition(content.enemies,spawn.enemyId);
   actor(e,zone);
-  assert(e.definitionId===def.id&&e.kind===def.kind&&e.art===def.art&&e.radius===def.radius&&e.maxHp===def.maxHp&&e.damage===def.damage&&e.color===def.color&&num(e.attackCooldown,0,3600),'enemy identity');
+  // v0.1.8 attempts keep their acknowledged wolf body/HP/damage. A tuning update
+  // is not checkpoint corruption and must never trigger a technical-fault refund.
+  // Accept the exact old tuple only; mixed or otherwise edited stats still fail.
+  const legacyWolf=def.id==='volkolak'&&def.art==='wolf'&&e.radius===34&&e.maxHp===144&&e.damage===16;
+  const currentStats=e.radius===def.radius&&e.maxHp===def.maxHp&&e.damage===def.damage;
+  assert(e.definitionId===def.id&&e.kind===def.kind&&e.art===def.art&&(currentStats||legacyWolf)&&e.color===def.color&&num(e.attackCooldown,0,3600),'enemy identity');
   if(e.kind==='object')assert(e.x===spawn.x&&e.y===spawn.y&&e.telegraph===null,'static target');
   if(e.telegraph)assert(e.hp>0&&vec(e.telegraph)&&num(e.telegraph.radius,1,512)&&num(e.telegraph.duration,0,10)&&num(e.telegraph.remaining,0,e.telegraph.duration)&&int(e.telegraph.issuedTick,0,b.tick),'warning');
   if(e.status)assert(['markUntil','slowUntil','slowLockUntil','exposeUntil','stunUntil','controlLockUntil'].every(k=>int(e.status![k as keyof typeof e.status],0,b.tick+600)),'status timers');
