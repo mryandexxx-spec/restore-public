@@ -7,10 +7,11 @@ import {DEFAULT_CONTENT,getWorldZone} from '../test-build/content.js';
 import {navigationPath} from '../test-build/map-navigation.js';
 import {measureUploads} from './gl-allocation-probe.mjs';
 import {waitForControlledBoot} from './controlled-boot.mjs';
+import {openParty,openHero} from './ui-actions.mjs';
 const build=JSON.parse(readFileSync('public/build-info.json'));
 const content=grayboxContent(DEFAULT_CONTENT),rows=[],errors=[],started=Date.now();
 const browser=await chromium.launch(process.env.RESTORE_RESOURCE_BROWSER_PATH?{executablePath:process.env.RESTORE_RESOURCE_BROWSER_PATH,args:['--use-angle=swiftshader','--enable-unsafe-swiftshader']}:{});
-let page,context,last;
+let page,context,last,tacticalProbed=false,faultInjected=false;
 const snap=async()=>{last=await page.evaluate(()=>window.restoreGame?.snapshot());assert.equal(last?.error,null);if(last?.ready)assert.equal(last.buildId,build.pwaBuildId);assert.ok(Date.now()-started<560000,'Graybox smoke deadline');return last;};
 const until=async(label,check,ms=20000)=>{const end=Date.now()+ms;while(Date.now()<end){const s=await snap();if(s?.ready&&!s.saving&&check(s))return s;await page.waitForTimeout(70);}throw Error(label+': '+JSON.stringify(last));};
 async function record(name,extra={}){const s=await snap();rows.push({name,elapsedMs:Date.now()-started,phase:s.phase,regionId:s.regionId,player:{x:s.player.x,y:s.player.y},restored:s.progress.restoredIds,visited:s.visitedPlaces,gl:await page.evaluate(()=>window.glSample()),sections:s.renderer.art.sections,textureCount:s.renderer.textureCount,...extra});console.log('PASS '+name);}
@@ -22,17 +23,17 @@ async function capture(name){
 
  await page.screenshot({path:'evidence/q11-'+name+'.jpg',type:'jpeg',quality:68});}
 async function stop(){await page.mouse.up();}
-async function move(to){
+async function move(to,allowResult=false,useSkills=true){
  const box=await page.locator('#joystick').boundingBox(),x=box.x+box.width/2,y=box.y+box.height/2;
  await page.mouse.move(x,y);await page.mouse.down();let previous=null,stuck=0;
  try{for(let i=0;i<500;i++){
-  const s=await snap();assert.ok(['world','arena'].includes(s.phase),'Unexpected result during travel');
+  const s=await snap();if(allowResult&&s.phase==='result')return;assert.ok(['world','arena'].includes(s.phase),'Unexpected result during travel');
   const dx=to.x-s.player.x,dy=to.y-s.player.y,distance=Math.hypot(dx,dy);if(distance<32)return;
   if(previous&&Math.hypot(previous.x-s.player.x,previous.y-s.player.y)<.2)stuck++;else stuck=0;
   assert.ok(stuck<18,'Blocked route to '+JSON.stringify(to));previous=s.player;
   const sx=(dx-dy)*.72,sy=(dx+dy)*.36,length=Math.hypot(sx,sy)||1;
   await page.mouse.move(x+sx/length*box.width*.36,y+sy/length*box.width*.36);
-  if(s.phase==='arena'){await page.keyboard.press('1');await page.keyboard.press('2');if(s.view.canUltimate)await page.keyboard.press('3');}
+  if(s.phase==='arena'&&useSkills){await page.keyboard.press('1');await page.keyboard.press('2');if(s.view.canUltimate)await page.keyboard.press('3');}
   await page.waitForTimeout(Math.min(180,Math.max(45,distance/(s.phase==='world'?260:175)*650)));
  }throw Error('Travel iteration cap');}finally{await stop();}
 }
@@ -45,24 +46,104 @@ async function enter(id){await until('entry settled',s=>s.phase==='world');await
 async function fight(source=false){
  const end=Date.now()+55000;while(Date.now()<end){const s=await snap();if(s.phase==='result'){assert.equal(s.result.kind,'victory');return;}
   const target=source?s.enemies.find(e=>e.id.endsWith(':source')):s.enemies.find(e=>e.hp>0);
-  if(Math.hypot(target.x-s.player.x,target.y-s.player.y)>80)await move({x:target.x-65,y:target.y});
+  if(Math.hypot(target.x-s.player.x,target.y-s.player.y)>80)await move({x:target.x-65,y:target.y},true);
   await page.keyboard.press('1');await page.keyboard.press('2');if(s.view.canUltimate)await page.keyboard.press('3');
   if(s.player.hp<32){const alive=s.progress.checkpoint.squadIds.find(id=>id!==s.player.heroId&&s.heroHp[id]>0);if(alive)await page.locator('[data-hero="'+alive+'"]').click();}
   await page.waitForTimeout(160);
  }throw Error('Combat deadline');
 }
 async function returnWorld(){await until('result committed',s=>s.result?.committed);await page.locator('#return').waitFor({state:'visible'});const t=Date.now();await page.locator('#return').click();await until('world returned',s=>s.phase==='world'&&s.renderer.activeScene==='game-world');await record('return world',{transitionMs:Date.now()-t});}
-async function shortStage(stage,place){await goWorld(place);await enter('q11-'+stage);await move({x:630,y:380});await fight();await returnWorld();}
+async function referenceSquad(){
+ await openParty(page);
+ for(const [slot,hero] of [[1,'ivan'],[2,'yaga']]){
+  await page.locator('[data-ui="slot:'+slot+'"]').click();await page.locator('[data-ui="assign:'+hero+'"]').click();
+  await until('reference squad '+hero,s=>s.progress.checkpoint.squadIds[slot]===hero);
+ }
+ await openHero(page,'ivan');assert.match(await page.locator('.skill-list').textContent(),/Прицельный выстрел/);assert.match(await page.locator('.hero-attributes').textContent(),/Следопыт/);
+ await page.locator('#collection-close').click();await until('reference squad committed',s=>s.phase==='world'&&!s.paused);
+}
+async function swapTo(hero){await until('swap ready',s=>s.view.cooldowns.swap===0);await page.locator('#hero-'+hero).click();await until('active '+hero,s=>s.player.heroId===hero);}
+async function referenceRetreat(){
+ const before=await snap(),session=before.progress.session.id;
+ await page.locator('#retreat').click();
+ const done=await until('reference retreat committed',s=>s.result?.kind==='retreat'&&s.result.committed);
+ assert.equal(done.progress.attemptLedger[session].spent,done.progress.attemptLedger[session].cost);
+ assert.deepEqual(done.progress.restoredIds,before.progress.restoredIds);assert.deepEqual(done.progress.rewardedIds,before.progress.rewardedIds);
+ await returnWorld();
+}
+async function lead(hero){await until('world leader ready',s=>s.phase==='world');await page.locator('#hero-'+hero).click();await until('world leader '+hero,s=>s.progress.checkpoint.activeHeroId===hero);}
+async function probeKits(){
+ await page.locator('#ability2').click();await until('real personal shield',s=>s.heroCombat.vanguard.shield?.hp===30);await record('vanguard real shield');
+ await referenceRetreat();await lead('ivan');await enter('q11-s1');
+ // Start at the real spawn, at ranged distance. Do not walk into the enemy's
+ // strike before testing a released projectile; interruptions retain their tests.
+ await page.locator('#ability1').click();
+ const marked=await until('released arrows actually mark',s=>s.enemies.some(e=>e.hp>0&&e.status?.markUntil>s.tick));
+ const victim=marked.enemies.find(e=>e.hp>0&&e.status?.markUntil>marked.tick);
+ await page.locator('#ability2').click();
+ await until('precision consumes existing mark at contact',s=>s.enemies.some(e=>e.id===victim.id&&e.hp<victim.hp&&e.status?.markUntil===0));
+ await record('Ivan real mark and precision reaction');
+ await referenceRetreat();await lead('yaga');await enter('q11-s1');
+ await page.locator('#ability2').click();await until('real placed circle',s=>s.tactics.zones.some(z=>z.owner==='yaga'));
+ await swapTo('vanguard');await until('circle survives real swap',s=>s.tactics.zones.some(z=>z.owner==='yaga'));
+ await record('Yaga real circle retains original owner after swap');tacticalProbed=true;
+}
+async function shortStage(stage,place){await goWorld(place);await enter('q11-'+stage);if(stage==='s1'){const entry=await snap();assert.equal(entry.view.wave.current,1);assert.equal(entry.renderer.art.creatureResidency.resident.length,2);}if(stage==='s1'&&!tacticalProbed&&last.progress.checkpoint.squadIds.includes('ivan'))await probeKits();await move({x:630,y:380},true);await fight();if(stage==='s1'){const complete=await snap();assert.equal(complete.view.wave.current,2);assert.ok(complete.enemies.some(e=>e.definitionId==='volkolak'&&e.hp===0));}await returnWorld();await until('encounter packs released',s=>!s.renderer.art.creatureResidency?.resident.length);}
+async function mapDuringCheckpoint(){
+ await page.evaluate(()=>{window.__holdMapCheckpoint=true;});
+ try{
+  await page.waitForFunction(()=>window.__mapCheckpointHeld&&window.restoreGame?.snapshot().saving,null,{timeout:10000});
+  assert.equal(await page.locator('#map-open').isEnabled(),true,'Read-only map blocked by background save');
+  await page.locator('#map-open').click();await page.locator('#map-panel').waitFor({state:'visible'});
+  assert.equal(await page.locator('#map-places [data-place=secret]').count(),1,'Discovered secret missing from map');
+  const held=await snap();assert.ok(held.saving&&held.paused);await page.waitForTimeout(140);assert.equal((await snap()).tick,held.tick,'Map must pause actual combat');
+ }finally{await page.evaluate(()=>{window.__holdMapCheckpoint=false;});}
+ await until('checkpoint ACK with map open',s=>s.paused);await record('read-only map and discovered secret survive delayed battle ACK');
+ await page.locator('#map-close').click();await until('map returns to real battle',s=>s.phase==='arena'&&!s.paused);
+}
 async function adventure(route){
  await goWorld('thicket');await enter('q11-s4');const before=await snap(),returnPoint=before.progress.session.checkpoint.point;
- assert.equal(before.renderer.art.sections.mapId,ADVENTURE_MAP.id);assert.ok(before.renderer.art.sections.resident<=16);
+ assert.equal(before.renderer.art.sections.mapId,ADVENTURE_MAP.id);assert.ok(before.renderer.art.sections.resident<=16);assert.equal(before.renderer.art.creatureResidency.resident.length,2);assert.equal(before.enemies.find(e=>e.id.endsWith(':source')).kind,'object');
  await page.locator('#map-open').click();assert.equal(await page.locator('#map-places [data-place=secret]').count(),0,'Undiscovered secret leaked on map');await capture('adventure-map-'+route);await page.locator('#map-close').click();
  const pathIds=route==='upper'?['entry-fork','upper-a','upper-b','upper-c','last-a','last-b']:route==='lower'?['entry-fork','lower-a','lower-b','ruins-path','ruins-path','lower-c','last-a','last-b']:['entry-fork','middle-a','secret-path','secret-path','middle-b','last-a','last-b'];
- let reverse=false;
+ let reverse=false,reloaded=false;
  for(const id of pathIds){const path=ADVENTURE_MAP.paths.find(p=>p.id===id),points=pathPoints(ADVENTURE_MAP,path);if(id==='secret-path'||id==='ruins-path'){if(reverse)points.reverse();reverse=!reverse;}
   for(const p of points.slice(1))await move(p);
+  if(route==='middle'&&id==='middle-b')await mapDuringCheckpoint();
+  if(route==='upper'&&!reloaded&&id==='entry-fork'){
+   const ack=await until('durable attempt checkpoint',s=>s.progress.session?.attempt?.resume.tick>0);
+   const held=ack.progress.attemptLedger[ack.progress.session.id];assert.equal(held.status,'reserved');
+   await context.setOffline(true);await page.reload();await waitForControlledBoot(page,65000);
+   const resumed=await until('same attempt reopened offline and paused',s=>s.phase==='arena'&&s.paused&&s.renderer.activeScene==='game-arena',30000);
+   assert.equal(resumed.progress.session.id,ack.progress.session.id);assert.notEqual(resumed.progress.session.attempt.runId,ack.progress.session.attempt.runId);
+   assert.deepEqual(resumed.progress.attemptLedger[ack.progress.session.id],held);
+   const durable=resumed.progress.session.attempt.resume;assert.ok(durable.tick>=ack.progress.session.attempt.resume.tick);
+   assert.deepEqual(resumed.heroHp,durable.heroHp);assert.deepEqual(resumed.visitedPlaces,durable.visitedPlaces);
+   assert.ok(Math.hypot(resumed.player.x-durable.player.x,resumed.player.y-durable.player.y)<1);
+   await record('same S4 attempt resumed offline',{sessionId:ack.progress.session.id,tick:durable.tick});
+   if(!faultInjected){
+    // Deliberate storage-fault injection, NOT a debug win or normal app closure.
+    // The following route is replayed with ordinary input after recovery.
+    faultInjected=true;await context.setOffline(false);
+    const prior=await snap(),sessionId=prior.progress.session.id;
+    await page.evaluate(async()=>{
+     const db=await new Promise((resolve,reject)=>{const r=indexedDB.open('restore-game');r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);});
+     await new Promise((resolve,reject)=>{const tx=db.transaction('state','readwrite'),st=tx.objectStore('state'),r=st.get('current');
+      r.onsuccess=()=>{const save=r.result;save.session.attempt.resume.player.x=-500;st.put(save,'current');};tx.oncomplete=resolve;tx.onabort=()=>reject(tx.error);});db.close();
+    });
+    await page.reload();await waitForControlledBoot(page,65000);
+    const recovered=await until('confirmed fault returned once to world',s=>s.phase==='world'&&s.progress.attemptLedger?.[sessionId]?.status==='released');
+    assert.equal(recovered.progress.session,null);assert.equal(recovered.progress.balances.energy,prior.progress.balances.energy+held.cost);
+    for(const key of ['heroes','items','equipment','rewardedIds','restoredIds','checkpoint'])assert.deepEqual(recovered.progress[key],prior.progress[key]);
+    assert.equal(await page.locator('#notice').textContent(),'Повреждённую точку боя восстановить нельзя. Резерв энергии возвращён один раз; постоянный прогресс сохранён.');
+    await page.reload();await waitForControlledBoot(page,65000);const again=await until('fault reload stays released',s=>s.phase==='world');
+    assert.equal(again.progress.balances.energy,recovered.progress.balances.energy);assert.deepEqual(again.progress.attemptLedger,recovered.progress.attemptLedger);
+    await record('injected unrecoverable checkpoint released reserve exactly once');return adventure(route);
+   }
+   await context.setOffline(false);await page.locator('#resume').click();await until('resume released',s=>!s.paused);reloaded=true;
+  }
  }
- if(route==='middle'){await page.locator('#map-open').click();assert.equal(await page.locator('#map-places [data-place=secret]').count(),1,'Discovered secret missing from map');await page.locator('#map-close').click();}
+ if(route==='middle'){await page.locator('#map-open').click();await page.locator('#map-panel').waitFor({state:'visible'});assert.equal(await page.locator('#map-places [data-place=secret]').count(),1,'Discovered secret missing from map');await page.locator('#map-close').click();}
  await capture('source-'+route);await fight(true);await until('source result',s=>s.result?.committed);
  const completed=await snap();assert.ok(completed.enemies.some(e=>e.hp>0),'Optional enemies unexpectedly all required');await record('S4 '+route+' source victory',{aliveOptional:completed.enemies.filter(e=>e.hp>0).length});
  await returnWorld();const back=await snap();assert.ok(Math.hypot(back.player.x-returnPoint.x,back.player.y-returnPoint.y)<1);
@@ -71,21 +152,36 @@ async function adventure(route){
 try{
  mkdirSync('evidence',{recursive:true});
  for(const order of ['S3-S4','S4-S3']){
-  context=await browser.newContext({viewport:{width:956,height:440},isMobile:true,hasTouch:true});await context.addInitScript(measureUploads);page=await context.newPage();
+  context=await browser.newContext({viewport:{width:956,height:440},isMobile:true,hasTouch:true});await context.addInitScript(measureUploads);
+  await context.addInitScript(()=>{
+   const put=IDBObjectStore.prototype.put;
+   IDBObjectStore.prototype.put=function(value,...rest){
+    const request=put.call(this,value,...rest);
+    if(this.name==='state'&&value?.session?.attempt&&window.__holdMapCheckpoint&&!window.__mapCheckpointHeld){
+     window.__mapCheckpointHeld=true;const tx=this.transaction;
+     // Extend the real transaction with reads; do not mutate gameplay or fake ACK.
+     const keep=()=>{if(!window.__holdMapCheckpoint)return;const r=tx.objectStore('control').get('current');r.onsuccess=keep;};keep();
+    }
+    return request;
+   };
+  });page=await context.newPage();
   page.on('pageerror',e=>errors.push(e.message));page.on('console',m=>{if(m.type()==='error')errors.push(m.text());});
   const t=Date.now();await page.goto(process.env.GAME_BASE_URL||'http://127.0.0.1:4173/restore-public/game/');await waitForControlledBoot(page,65000);await until('legacy world ready',s=>s.phase==='world');await record('cold legacy '+order,{coldMs:Date.now()-t});
   await page.locator('#map-open').click();const travel=Date.now();await page.locator('#map-travel').click();await until('new world ready',s=>s.regionId===WORLD_MAP.id&&s.renderer.art.sections?.mapId===WORLD_MAP.id);await record('travel new world '+order,{transitionMs:Date.now()-travel});
   await capture('world-landscape');await page.setViewportSize({width:430,height:932});await page.waitForTimeout(300);await capture('world-portrait');
   await page.locator('#map-open').click();await capture('world-map-portrait');await page.locator('#map-close').click();
   if(order==='S3-S4')await page.setViewportSize({width:956,height:440});
+  if(order==='S3-S4')await referenceSquad();
   await shortStage('s1','outskirts');
-  if(order==='S3-S4'){await shortStage('s3','barricade');await adventure('upper');await adventure('lower');}
+  if(order==='S3-S4'){
+   await goWorld('bath');await enter('q11-s2');assert.equal(last.enemies.find(e=>e.id.endsWith(':source')).kind,'object');await fight(true);await until('S2 target result committed',s=>s.result?.committed);await record('S2 real source objective');await returnWorld();
+   await shortStage('s3','barricade');await adventure('upper');await adventure('lower');}
   else{await adventure('middle');await shortStage('s3','barricade');}
-  await goWorld('lair');assert.equal(await page.locator('#objective').textContent(),'Путь к логову открыт');await record('final physically reached '+order);assert.ok(last.progress.restoredIds.includes('q11-r3')&&last.progress.restoredIds.includes('q11-r4'));assert.equal(last.progress.restoredIds.includes('q11-r2'),false);assert.equal(last.progress.restoredIds.includes('q11-r5'),false);
+  await goWorld('lair');assert.equal(await page.locator('#objective').textContent(),'Путь к логову открыт');await record('final physically reached '+order);assert.ok(last.progress.restoredIds.includes('q11-r3')&&last.progress.restoredIds.includes('q11-r4'));assert.equal(last.progress.restoredIds.includes('q11-r2'),order==='S3-S4');assert.equal(last.progress.restoredIds.includes('q11-r5'),false);
   await capture('final-'+order);await context.setOffline(true);await page.reload();await waitForControlledBoot(page,65000);await until('offline map checkpoint',s=>s.regionId===WORLD_MAP.id);await record('offline durable map '+order);
   const saved=await snap();await goWorld('village');await page.locator('#map-open').click();const t2=Date.now();await page.locator('#map-travel').click();await until('legacy returned and sections freed',s=>s.regionId==='borderland'&&!s.renderer.art.sections);await record('all map sections freed '+order,{transitionMs:Date.now()-t2});
   assert.deepEqual(last.renderer.art.mapSurfaceKeys,[]);assert.deepEqual(last.progress.restoredIds,saved.progress.restoredIds);assert.deepEqual(last.progress.heroes,saved.progress.heroes);await context.close();
  }
- assert.deepEqual(errors,[]);writeFileSync('evidence/q11-graybox.json',JSON.stringify({status:'passed',source:build,elapsedMs:Date.now()-started,rows,errors,limitations:'Native browser input and headless WebGL; not physical iPhone, sustained FPS, heat, battery. Existing enemies and reference combat only. No Q1.2/Q2.'},null,2));
+ assert.deepEqual(errors,[]);writeFileSync('evidence/q11-graybox.json',JSON.stringify({status:'passed',source:build,elapsedMs:Date.now()-started,rows,errors,limitations:'Native browser input and headless WebGL; not physical iPhone, sustained FPS, heat, battery. Scoped S1/S4 objectives and integrated creature asset lifetime; no production tuning or physical device result.'},null,2));
 } catch(error){writeFileSync('evidence/q11-graybox.json',JSON.stringify({status:'failed',source:build,error:String(error),rows,errors,last},null,2));if(page)await capture('failure').catch(()=>{});throw error;}
 finally{await browser.close();}

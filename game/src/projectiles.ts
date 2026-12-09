@@ -1,10 +1,13 @@
 import type { ProjectileSpec, Rect, Vec2 } from './content.js';
 
+export type ContactTag = 'heavy' | 'mark' | 'precision' | 'snare' | 'knockback' | 'vortex';
 export interface Projectile extends Vec2 {
   id: number; attackId: number; heroId: string; direction: Vec2; spec: ProjectileSpec;
   damage: number; charge: number; travelled: number; maximum: number; color: number;
   emitter: { x: number; y: number }; // Presentation offset, never collision geometry.
   visualSpan?: number; // Release-time predicted contact distance; cosmetic, never homing.
+  contactTag?: ContactTag;
+  tacticalTier?: 'auto' | 'skill' | 'ultimate';
 }
 export interface ProjectileContact {
   shot: Projectile; outcome: 'enemy' | 'wall' | 'expire'; targetId?: string;

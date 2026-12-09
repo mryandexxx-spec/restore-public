@@ -4,7 +4,7 @@ import {DEFAULT_CONTENT,validateContent,getWorldZone,canStand} from '../test-bui
 import {grayboxContent} from '../test-build/graybox-content.js';
 import {WORLD_MAP,ADVENTURE_MAP,mapZone,sessionGates,pathPoints,visibleSections,SECTION_CAP} from '../test-build/graybox-layout.js';
 import {navigationPath,worldDestination} from '../test-build/map-navigation.js';
-import {createState,command,step,getZone,applyProgress} from '../test-build/core.js';
+import {createState,command,step,getZone,applyProgress,getView} from '../test-build/core.js';
 import {initialSave,toProgressView,applyAction,DEMO_LEDGER,validateSave} from '../test-build/progression.js';
 const content=grayboxContent(DEFAULT_CONTENT);
 const node=(map,id)=>{const p=map.places.find(p=>p.id===id);return{x:p.x,y:p.y};};
@@ -60,4 +60,63 @@ test('exported maps contain the exact authored path coordinates',async()=>{
 
 test('world guide advances both main orders without mandatory optional work or repeated goals',()=>{
  for(const [restored,id]of[[[],'outskirts'],[['q11-r1'],'barricade'],[['q11-r1','q11-r3'],'thicket'],[['q11-r1','q11-r4'],'barricade'],[['q11-r1','q11-r3','q11-r4'],'lair'],[['q11-r1','q11-r4','q11-r3'],'lair']])assert.equal(worldDestination(content,restored).id,id);
+});
+
+test('S1: one attempt, two ordered waves, no early victory or combat reset',()=>{
+ let save=initialSave(content);save=act(save,{type:'checkpoint',checkpoint:{...save.checkpoint,regionId:WORLD_MAP.id,point:node(WORLD_MAP,'outskirts')}});
+ const s=createState(content,toProgressView(save));
+ assert.ok(command(s,{type:'scout',id:'q11-s1'}));assert.ok(command(s,{type:'enter'}));
+ assert.deepEqual(getView(s).wave,{current:1,total:2});assert.equal(s.enemies.length,1);
+ const id=s.activeHeroId,other=s.progress.squad.find(x=>x!==id);
+ s.player.hp=50;s.heroHp[id]=50;s.heroHp[other]=0;s.heroCombat[id].ultimate=40;s.heroCombat[id].cooldowns.ability1=4;
+ s.dodgeCharges=0;s.dodgeRechargeRemaining=2;
+ s.enemies[0].hp=0;
+ step(s,{x:0,y:0});
+ assert.equal(s.phase,'arena');assert.equal(s.result,null);assert.deepEqual(getView(s).wave,{current:2,total:2});
+ assert.deepEqual(s.enemies.filter(e=>e.hp>0).map(e=>e.id),['enemy:q11-s1:guardian-next']);
+ assert.equal(s.player.hp,50);assert.equal(s.heroHp[other],0);assert.equal(s.heroCombat[id].ultimate,40);
+ assert.ok(s.heroCombat[id].cooldowns.ability1>3.9);assert.equal(s.dodgeCharges,0);assert.ok(s.dodgeRechargeRemaining>1.9);
+ assert.equal(s.events.filter(e=>e.type==='result').length,0);
+ step(s,{x:0,y:0});assert.equal(s.enemies.length,2);
+ s.enemies.find(e=>e.id.endsWith(':guardian-next')).hp=0;step(s,{x:0,y:0});
+ assert.equal(s.result.kind,'victory');assert.equal(s.result.committed,false);
+ assert.equal(s.events.filter(e=>e.type==='result').length,1);step(s,{x:0,y:0});
+ assert.equal(s.events.filter(e=>e.type==='result').length,1);
+});
+
+test('missing objective cannot produce victory even if another named target is defeated',()=>{
+ const c=structuredClone(content),e=c.encounters.find(e=>e.id==='q11-s4');e.objectiveSpawnIds=['source','upper'];validateContent(c);
+ let save=initialSave(c);save.restoredIds=['q11-r1'];save.rewardedIds=['q11-first-s1'];save.checkpoint={...save.checkpoint,regionId:WORLD_MAP.id,point:node(WORLD_MAP,'thicket')};
+ const s=createState(c,toProgressView(save));assert.ok(command(s,{type:'scout',id:'q11-s4'}));assert.ok(command(s,{type:'enter'}));
+ s.enemies=s.enemies.filter(e=>!e.id.endsWith(':upper'));s.enemies.find(e=>e.id.endsWith(':source')).hp=0;step(s,{x:0,y:0});
+ assert.equal(s.result,null);assert.equal(s.phase,'arena');
+});
+
+test('wave content rejects omissions, duplicates, unknown IDs, empty groups and early objectives',()=>{
+ for(const patch of [
+  {waveSpawnIds:[['guardian']]},
+  {waveSpawnIds:[['guardian'],['guardian','guardian-next']]},
+  {waveSpawnIds:[['guardian'],['missing']]},
+  {waveSpawnIds:[[],['guardian','guardian-next']]},
+  {waveSpawnIds:[]},
+  {objectiveSpawnIds:['guardian']}
+ ]){const c=structuredClone(content);Object.assign(c.encounters.find(e=>e.id==='q11-s1'),patch);assert.throws(()=>validateContent(c));}
+});
+
+test('retreat during wave two produces a single retreat, and retry starts wave one',()=>{
+ let save=initialSave(content);save=act(save,{type:'checkpoint',checkpoint:{...save.checkpoint,regionId:WORLD_MAP.id,point:node(WORLD_MAP,'outskirts')}});
+ const s=createState(content,toProgressView(save));assert.ok(command(s,{type:'scout',id:'q11-s1'}));assert.ok(command(s,{type:'enter'}));
+ s.enemies[0].hp=0;step(s,{x:0,y:0});assert.equal(getView(s).wave.current,2);
+ assert.ok(command(s,{type:'retreat'}));assert.equal(s.result.kind,'retreat');assert.equal(command(s,{type:'retreat'}),false);
+ applyProgress(s,toProgressView(save));assert.ok(command(s,{type:'return'}));assert.equal(s.waveIndex,undefined);
+ assert.ok(command(s,{type:'scout',id:'q11-s1'}));assert.ok(command(s,{type:'enter'}));assert.deepEqual(getView(s).wave,{current:1,total:2});assert.equal(s.enemies.length,1);
+});
+
+test('S2 target object is stationary and only its destruction satisfies the announced objective',()=>{
+ let save=initialSave(content);save.restoredIds=['q11-r1'];save.rewardedIds=['q11-first-s1'];save.checkpoint={...save.checkpoint,regionId:WORLD_MAP.id,point:node(WORLD_MAP,'bath')};validateSave(save,content);
+ const s=createState(content,toProgressView(save));assert.ok(command(s,{type:'scout',id:'q11-s2'}));assert.ok(command(s,{type:'enter'}));
+ const source=s.enemies.find(e=>e.kind==='object'),p={x:source.x,y:source.y};
+ const guard=s.enemies.find(e=>e.kind!=='object');guard.hp=0;for(let i=0;i<120;i++)step(s,{x:0,y:0});
+ assert.deepEqual({x:source.x,y:source.y},p);assert.equal(source.telegraph,null);assert.equal(s.result,null);
+ source.hp=0;step(s,{x:0,y:0});assert.equal(s.result.kind,'victory');
 });

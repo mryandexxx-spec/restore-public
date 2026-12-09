@@ -9,9 +9,10 @@ import { CollectionUI, installUIFactory, icon, portrait, skillIcons, skillLabels
 installUIFactory();
 import { factoryContent, unifiedContent } from './factory-content.js';
 import { DEFAULT_CONTENT, getDefinition } from './content.js';
-import { createState, applyProgress, command, getCheckpoint, getView, step, type GameState } from './core.js';
-import { DEMO_LEDGER, ProgressionError, applyAction, canonical, getUpgradeQuote, toProgressView, type CommitResult, type Operation, type SaveAction, type SaveSnapshot } from './progression.js';
+import { createState, applyProgress, command, getCheckpoint, getView, step, getAbility, canAimSecond, type GameState } from './core.js';
+import { Q2_LEDGER, ProgressionError, applyAction, canonical, getUpgradeQuote, toProgressView, attemptQuote, type CommitResult, type Operation, type SaveAction, type SaveSnapshot } from './progression.js';
 import { openPersistence, type GameStore } from './persistence.js';
+import {captureBattle,restoreBattle} from './battle-resume.js';
 import { createMockCommerce } from './mock-commerce.js';
 import type { CommercePort } from './commerce.js';
 import { preparePlatform, proveActiveBuild, PlatformError, type PlatformHandle } from './pwa.js';
@@ -37,6 +38,7 @@ text('release-label', 'v' + __BUILD_INFO__.appVersion + ' · ' + buildShort);
 text('build-label', 'Версия ' + __BUILD_INFO__.appVersion + ' · сборка ' + buildShort);
 element('release-label').title = 'Версия ' + __BUILD_INFO__.appVersion + ' · сборка ' + __BUILD_INFO__.sourceSha;
 const id = () => 'op-' + crypto.randomUUID();
+const runId='run-'+crypto.randomUUID();
 
 const clock = new FixedClock(), sound = new SoundPort(new URLSearchParams(location.search).get('sensory') === 'before'), combatCues = new CombatCues();
 type Modal = 'collection' | 'workshop' | 'settings' | 'map' | null;
@@ -44,6 +46,8 @@ type Pending = { operation: Operation; after(result: CommitResult): void; purcha
 let state: GameState | null = null, save: SaveSnapshot | null = null, store: GameStore | null = null;
 let renderer: RendererHandle | null = null, platform: PlatformHandle | null = null, commerce: CommercePort | null = null;
 let ready = false, disposed = false, saving = false, userPaused = false, modal: Modal = null;
+let preparingEncounter=false;
+let activeAttemptId:string|null=null;
 let pending: Pending | null = null, error: { code: string; message: string } | null = null;
 let queuedHeroId: string | null = null;
 let queuedScoutAction: 'scout' | 'decline' | null = null;
@@ -62,11 +66,13 @@ let resultRevealAt = 0, updateHold = false;
 let commitTask:Promise<void> = Promise.resolve();
 
 function backgroundCheckpoint(): boolean { return saving && pending?.operation.action.type === 'checkpoint' && state?.phase === 'world'; }
-function paused(): boolean { return updateHold || userPaused || !!modal || document.hidden || !ready || !!error || (saving && !backgroundCheckpoint()) || disposed; }
+function backgroundBattle():boolean{return saving&&pending?.operation.action.type==='checkpoint-battle'&&state?.phase==='arena';}
+function canReadMap():boolean{return ready&&!updateHold&&!error&&!disposed&&(canAct()||backgroundCheckpoint()||backgroundBattle());}
+function paused(): boolean { return updateHold || userPaused || !!modal || document.hidden || !ready || !!error || (saving && !backgroundCheckpoint()&&!backgroundBattle()) || disposed; }
 function inputEnabled(): boolean { return !paused() && !!state && (state.phase === 'world' || state.phase === 'arena'); }
-const controls = new Controls(element('joystick'), element('thumb'), inputEnabled, (skill, direction) => {
-  if (!state) return; if (skill && direction) command(state, { type: 'aim', skill, direction }); else command(state, { type: 'cancel-aim' });
-});
+const controls = new Controls(element('joystick'), element('thumb'), inputEnabled, (skill,direction,fraction) => {
+  if(!state)return;if(skill&&direction)command(state,{type:'aim',skill,direction,fraction});else command(state,{type:'cancel-aim'});
+},()=>!!state&&canAimSecond(state));
 controls.bindAction(button('ability1'), 'ability1'); controls.bindAction(button('ability2'), 'ability2'); controls.bindAction(button('ultimate'), 'ultimate'); controls.bindAction(button('dodge'), 'dodge');
 
 function notice(message: string): void {
@@ -80,7 +86,8 @@ function syncAudio(): void {
 function canQueueModalClose(): boolean { return ready&&!updateHold&&!error&&!disposed&&saving&&pending?.operation.action.type==='checkpoint'&&!!modal&&!!state&&['world','scout'].includes(state.phase); }
 function openModal(next: Modal): void {
   if(next===null&&canQueueModalClose()){queuedModalClose=modal;return;}
-  if (!ready || saving || error) return;
+  const readingMap=(next==='map'||next===null&&modal==='map')&&canReadMap();
+  if (!ready || saving&&!readingMap || error) return;
   queuedModalClose=null;
   if (next && !modal) modalCaller = document.activeElement as HTMLElement;
   modal = next; resetInputs(); syncAudio(); if (!paused() && save?.settings.sound) void sound.setEnabled(true);
@@ -125,7 +132,7 @@ function applyCommitted(result: CommitResult): void {
 }
 async function executePending(): Promise<void> {
   if (!pending || saving || !store || !save || disposed) return;
-  const current = pending, background = current.operation.action.type === 'checkpoint' && state?.phase === 'world';
+  const current = pending, background = current.operation.action.type === 'checkpoint' && state?.phase === 'world'||current.operation.action.type==='checkpoint-battle';
   saving = true; error = null; show('error-panel', false);
   if (!background) { resetInputs(); if(current.operation.action.type!=='finish-encounter')sound.pause(); }
   updateUI();
@@ -133,7 +140,7 @@ async function executePending(): Promise<void> {
     if (['equip', 'costume', 'squad'].includes(current.operation.action.type)) {
       // Check the ordinary domain action, then prepare its images before any
       // durable mutation. An unavailable offline outfit leaves the old save intact.
-      const projected = applyAction(save, current.operation.action, gameContent).save;
+      const projected = applyAction(save, current.operation.action, gameContent,Q2_LEDGER,false,Date.now()).save;
       try { await renderer!.prepareAssets(toProgressView(projected)); }
       catch {
         pending = null;
@@ -141,6 +148,21 @@ async function executePending(): Promise<void> {
         return;
       }
       if (disposed) return;
+    }
+    if(current.operation.action.type==='begin-encounter'){
+      const encounter=getDefinition(gameContent.encounters,current.operation.action.encounterId);
+      if(encounter.enemySpawns.some(spawn=>getDefinition(gameContent.enemies,spawn.enemyId).art==='wolf')){
+        // Validation and pack identity precede the durable entry, never the reverse.
+        applyAction(save,current.operation.action,gameContent,Q2_LEDGER,false,Date.now());
+        preparingEncounter=true;updateUI();
+        try{await renderer!.prepareEncounter(encounter.id);}
+        catch{
+          if(pending===current){pending=null;notice('Не удалось подготовить противников. Повторите при доступной сети. Бой не начат.');}
+          return;
+        }
+        finally{preparingEncounter=false;}
+        if(disposed||pending!==current||userPaused||document.hidden||state?.phase!=='scout'||state.encounterId!==encounter.id){if(pending===current)pending=null;return;}
+      }
     }
     const result = current.purchase
       ? await commerce!.purchase({ operationId: current.operation.id, expectedRevision: current.operation.expectedRevision, offerId: (current.operation.action as { offerId: string }).offerId })
@@ -156,7 +178,7 @@ async function executePending(): Promise<void> {
     queuedEncounterId = null;
     fail(cause);
   } finally {
-    renderer?.releasePreparedAssets();
+    preparingEncounter=false;renderer?.releasePreparedAssets();renderer?.releaseEncounterPreparation();
     saving = false; if (!background) clock.reset(); syncAudio(); updateUI();
     // Keep a tap made during a background checkpoint. Submit it only after the
     // current ACK, through the ordinary guarded transaction with its new revision.
@@ -182,15 +204,26 @@ function saveWorld(): void {
   if (!canAct() || !state || !save || !['world', 'scout'].includes(state.phase) || !checkpointChanged()) return;
   perform({ type: 'checkpoint', checkpoint: getCheckpoint(state) });
 }
+function saveBattle(force=false):void{
+  if(!canAct()||state?.phase!=='arena'||!save?.session?.attempt)return;
+  if(!force&&state.tick-save.session.attempt.resume.tick<180)return;
+  if(state.tick<=save.session.attempt.resume.tick)return;
+  perform({type:'checkpoint-battle',sessionId:save.session.id,runId,resume:captureBattle(state)},result=>{
+    if(result.save.session?.attempt?.runId!==runId)throw new ProgressionError('session','Attempt resumed in another window');
+  });
+}
 function startEncounter(): void {
   if (state?.phase === 'scout' && state.encounterId && !userPaused && !modal && !document.hidden && canQueueScout()) { queuedEncounterId = state.encounterId; return; }
-  if (!canAct() || !state || state.phase !== 'scout' || !state.encounterId) return;
+  if (!canAct() || !state || state.phase !== 'scout' || !state.encounterId || userPaused || modal || document.hidden) return;
   const sessionId = 'battle-' + crypto.randomUUID(), encounterId = state.encounterId;
-  perform({ type: 'begin-encounter', sessionId, encounterId, checkpoint: getCheckpoint(state) }, result => {
+  const encounter=getDefinition(gameContent.encounters,encounterId),attempt=encounter.tacticalRules==='reference-v1';
+  if(attempt&&attemptQuote(save!,Q2_LEDGER,Date.now())!.available<Q2_LEDGER.attempts!.cost){notice('Недостаточно энергии. Восстановление бесплатное.');return;}
+  perform({ type: 'begin-encounter', sessionId, encounterId, checkpoint: getCheckpoint(state),...(attempt?{runId}:{}) }, result => {
     if (!state || result.save.session?.id !== sessionId || result.save.session.encounterId !== encounterId) throw new ProgressionError('session', 'Encounter changed before entry acknowledgement');
-    applyProgress(state, toProgressView(result.save));
+    activeAttemptId=result.save.session.attempt?sessionId:null;
+    if(result.save.session.attempt)state=restoreBattle(gameContent,toProgressView(result.save),result.save.session.attempt.resume);
+    else{applyProgress(state,toProgressView(result.save));if(!command(state,{type:'enter'}))throw new ProgressionError('session','Committed encounter could not be entered');}
     mapUI.reset();
-    if (!command(state, { type: 'enter' })) throw new ProgressionError('session', 'Committed encounter could not be entered');
     if (noticeTimer) { clearTimeout(noticeTimer); noticeTimer = null; }
     text('notice', '');
     modal = null; combatCues.reset(state); clock.reset();
@@ -200,7 +233,8 @@ function finishEncounter(): void {
   if (!canAct() || !state?.result || state.result.committed || !save) return;
   const result = state.result;
   if (!save.session || save.session.encounterId !== result.encounterId) { fail(new ProgressionError('session', 'No matching saved encounter for this result')); return; }
-  perform({ type: 'finish-encounter', sessionId: save.session.id, outcome: result.kind }, committed => {
+  const proof=save.session.attempt?{runId,proof:captureBattle(state)}:{};
+  perform({ type: 'finish-encounter', sessionId: save.session.id, outcome: result.kind,...proof }, committed => {
     if (committed.save.session) throw new ProgressionError('conflict', 'Another encounter began before this result was acknowledged');
     applyCommitted(committed);
     if (result.kind === 'victory') committedCue = 'victory';
@@ -213,6 +247,9 @@ function returnToWorld(): void {
 function navigateScout(action:'scout'|'decline'):void {
   queuedEncounterId=null;
   if(!state||userPaused||modal||document.hidden)return;
+  if(action==='decline'&&preparingEncounter&&state.phase==='scout'){
+    pending=null;renderer?.cancelEncounterPreparation();command(state,{type:'decline'});resetInputs();updateUI();return;
+  }
   // A checkpoint may begin between native pointer-down and click. Keep this
   // non-durable navigation intent until its ACK; never enter a battle or grant
   // anything here. Other pending operation types keep the existing guard.
@@ -224,7 +261,7 @@ function swap(heroId: string): void {
   if (!state || (userPaused && modal !== 'collection')) return;
   if (canQueueHero()) { if (state.progress.squad.includes(heroId)) queuedHeroId = heroId; return; }
   if (!canAct()) return;
-  if (state.phase === 'arena') { command(state, { type: 'swap', id: heroId }); updateUI(); return; }
+  if (state.phase === 'arena') { if(command(state, { type: 'swap', id: heroId }))controls.clear(); updateUI(); return; }
   if (state.phase === 'world' || state.phase === 'scout') {
     perform({ type: 'checkpoint', checkpoint: { ...getCheckpoint(state), activeHeroId: heroId } });
   }
@@ -250,11 +287,28 @@ async function loadCurrent(): Promise<void> {
     await adoptIfNeeded(); save = await store.load();
   }
   await adoptIfNeeded();
-  if (save.session) {
+  if(store.diagnostics().recoveredAttemptId)notice('Повреждённую точку боя восстановить нельзя. Резерв энергии возвращён один раз; постоянный прогресс сохранён.');
+  if (save.session && !save.session.attempt) {
     const recovery = await store.execute({ id: id(), expectedRevision: save.revision, action: { type: 'finish-encounter', sessionId: save.session.id, outcome: 'interrupted' } });
     save = recovery.save; lastCommit = { id: recovery.receipt.id, outcome: recovery.receipt.outcome, duplicate: recovery.duplicate };
     notice('Незавершённый бой прерван. Вы вернулись к месту входа; прежний прогресс сохранён.');
   }
+}
+async function resumeExisting():Promise<void>{
+  if(!save?.session?.attempt||!store||!renderer)return;
+  const session=save.session,attempt=session.attempt!;userPaused=true;resetInputs();
+  // Verify a recoverable snapshot and all needed textures before taking ownership.
+  restoreBattle(gameContent,toProgressView(save),attempt.resume);
+  try{
+    await renderer.prepareEncounter(session.encounterId);
+    if(disposed)return;
+    const result=await store.execute({id:id(),expectedRevision:save.revision,action:{type:'resume-encounter',sessionId:session.id,runId}});
+    if(result.save.session?.attempt?.runId!==runId)throw new ProgressionError('session','Attempt resume lost ownership');
+    save=result.save;lastCommit={id:result.receipt.id,outcome:result.receipt.outcome,duplicate:result.duplicate};
+    activeAttemptId=session.id;
+    state=restoreBattle(gameContent,toProgressView(save),save.session!.attempt!.resume);mapUI.reset();combatCues.reset(state);clock.reset();
+    text('pause-text','Та же попытка восстановлена из последней подтверждённой точки. Продолжите бой.');
+  }finally{renderer.releaseEncounterPreparation();}
 }
 async function reconcile(): Promise<void> {
   if (saving || !store) return;
@@ -262,6 +316,7 @@ async function reconcile(): Promise<void> {
   try {
     await loadCurrent(); state = createState(gameContent, toProgressView(save!));
     error = null; modal = null; userPaused = false; combatCues.reset(state); show('error-panel', false);
+    if(save?.session?.attempt)await resumeExisting();
     renderer?.setFps(save!.settings.fps); renderer?.resume(); notice('Подтверждённое сохранение загружено. Можно продолжать.');
   } catch (cause) { fail(cause); }
   finally { saving = false; resetInputs(); syncAudio(); updateUI(); }
@@ -308,7 +363,7 @@ function renderUpgrades(): void {
     const description = document.createElement('div'), heading = document.createElement('h3'), info = document.createElement('p');
     heading.textContent = weapon.name + ' · ур. ' + item.level; info.textContent = owner ? getDefinition(gameContent.heroes, owner).name : 'Свободный экземпляр'; description.append(heading, info);
     const improve = document.createElement('button'); improve.className = 'secondary'; improve.id = 'upgrade-' + itemId;
-    improve.textContent = item.level >= DEMO_LEDGER.upgrade.maximumLevel ? 'Максимум' : '+' + 1 + ' · ' + quote.amount + ' ◇'; improve.disabled = saving || !quote.available;
+    improve.textContent = item.level >= Q2_LEDGER.upgrade.maximumLevel ? 'Максимум' : '+' + 1 + ' · ' + quote.amount + ' ◇'; improve.disabled = saving || !quote.available;
     improve.addEventListener('click', () => {
       if (!state || !getView(state).canUpgrade) return;
       perform({ type: 'upgrade-item', itemId }, result => { applyCommitted(result); notice('Оружие улучшено. Изменение сохранено.'); });
@@ -326,7 +381,7 @@ function updateUI(): void {
   const next=destination?gameContent.encounters.find(e=>e.id===destination.encounterId)??null:view.nextEncounter;
   text('objective',next?next.name:destination?'Путь к логову открыт':'Долина оживает');
   text('objective-hint',destination&&!next?'Идите к востоку от Обзорного холма. Баня и двор остаются добровольными.':destination&&state.progress.restoredIds.includes('q11-r1')&&!state.progress.restoredIds.includes('q11-r3')&&!state.progress.restoredIds.includes('q11-r4')?'Выберите засеку или чащу — порядок свободный. Баня и двор необязательны.':next?(view.canScout&&view.encounter?.id===next.id?'Разведайте угрозу и решите, готовы ли войти.':next.objective):'Используйте мастерскую и попробуйте другой стиль боя.');
-  show('journey', !combat && state.phase !== 'result'); show('battle-top', combat); text('battle-name', view.encounter?.name ?? '');
+  show('journey', !combat && state.phase !== 'result'); show('battle-top', combat); text('battle-name', (view.encounter?.name ?? '') + (view.wave ? ' · '+view.wave.current+'/'+view.wave.total : ''));
   show('combat-actions', combat); show('world-help', !combat); show('explore', state.phase === 'world' && (view.canScout || !view.service));
   button('explore').disabled = !view.canScout || !(canAct()||canQueueScout()) || userPaused || !!modal;
   text('explore', view.canScout ? 'Разведать' + (state.progress.rewardedIds.includes(view.encounter!.rewardId) ? ' · повтор' : '') : 'Подойдите к цели');
@@ -342,13 +397,15 @@ function updateUI(): void {
     if(use.getAttribute('href')!==href)use.setAttribute('href',href);
     const progress=key==='ultimate'?view.ultimate/view.ultimateMax:1-view.cooldowns[key]/Math.max(.001,view.hero.skills[key].cooldown);
     const fill=Math.max(0,Math.min(1,progress))*100+'%';if(control.style.getPropertyValue('--progress')!==fill)control.style.setProperty('--progress',fill);
-    const label=skillLabels[view.hero.id]?.[j]??view.hero.skills[key].name;if(control.querySelector('span')!.textContent!==label)control.querySelector('span')!.textContent=label;
-    control.setAttribute('aria-label',view.hero.skills[key].name+(key==='ultimate'?' · заряд '+Math.floor(progress*100)+'%':view.cooldowns[key]>0?' · готовность через '+view.cooldowns[key].toFixed(1)+' с':' · готово'));
+    const ability=getAbility(state,key);
+    const label=view.tactical&&key==='ability2'&&view.hero.id==='ivan'?'Точный выстрел':skillLabels[view.hero.id]?.[j]??ability.name;
+    if(control.querySelector('span')!.textContent!==label)control.querySelector('span')!.textContent=label;
+    control.setAttribute('aria-label',ability.name+(key==='ultimate'?' · заряд '+Math.floor(progress*100)+'%':view.cooldowns[key]>0?' · готовность через '+view.cooldowns[key].toFixed(1)+' с':' · готово'));
   }
   button('ability1').querySelector('small')!.textContent = view.cooldowns.ability1 > 0 ? view.cooldowns.ability1.toFixed(1) : 'I';
   button('ability2').querySelector('small')!.textContent = view.cooldowns.ability2 > 0 ? view.cooldowns.ability2.toFixed(1) : 'II';
   button('ultimate').querySelector('small')!.textContent = Math.floor(view.ultimate / view.ultimateMax * 100) + '%';
-  text('dodge-count', String(view.dodgeCharges)); text('hp-label', Math.ceil(view.hp) + ' / ' + view.maxHp);
+  text('dodge-count', String(view.dodgeCharges)); text('hp-label', Math.ceil(view.hp) + ' / ' + view.maxHp + (view.tactical?.shield?' · Щит '+Math.ceil(view.tactical.shield):view.tactical?.focus?' · Прицел':''));
   updateSquad();
   show('scout-panel', state.phase === 'scout' && !modal && !currentError && !userPaused);
   if (state.phase === 'scout' && view.encounter) {
@@ -357,12 +414,16 @@ function updateUI(): void {
     text('scout-title', encounter.name);
     text('scout-consequence', getDefinition(gameContent.restorations,encounter.restorationId).description);
     element('scout-place-icon').innerHTML=icon(getDefinition(gameContent.restorations,encounter.restorationId).kind==='workshop'?'crush':'miniBridge');
-    text('scout-status',save.restoredIds.includes(encounter.restorationId)?'Место восстановлено':'После победы · место оживёт');
+    text('scout-status',preparingEncounter?'Подготавливаем противников…':save.restoredIds.includes(encounter.restorationId)?'Место восстановлено':'После победы · место оживёт');
     const partyKey=save.checkpoint.squadIds.join('|');
     if(element('scout-party').dataset.signature!==partyKey){element('scout-party').dataset.signature=partyKey;element('scout-party').innerHTML=save.checkpoint.squadIds.map(id=>'<div>'+portrait(id,getDefinition(gameContent.heroes,id).name)+'<span>'+getDefinition(gameContent.heroes,id).name+'</span></div>').join('');} text('scout-enemies', 'Противники: ' + encounter.enemySpawns.map(e => getDefinition(gameContent.enemies, e.enemyId).name).join(', '));
     text('scout-threat', encounter.threat); text('scout-objective', encounter.objective);
-    text('scout-reward', save.rewardedIds.includes(encounter.rewardId) ? 'Повторный бой без награды первого освобождения.' : 'Первое освобождение: +' + (reward.resources.supplies ?? 0) + ' припасов и восстановление места.');
-    button('enter').disabled = !(canAct()||canQueueScout()); button('decline').disabled = !(canAct()||canQueueScout()); button('scout-prepare').disabled = !canAct();
+    text('scout-reward', save.rewardedIds.includes(encounter.rewardId) ? 'Повторный бой без награды первого освобождения.' : (reward.resources.supplies??0)>0?'Первое освобождение: +' + reward.resources.supplies + ' припасов и восстановление места.':'Первое освобождение: восстановление места и открытие пути.');
+    const quote=encounter.tacticalRules==='reference-v1'?attemptQuote(save,Q2_LEDGER,Date.now()):null;
+    show('scout-cost',!!quote);
+    if(quote)text('scout-cost','Энергия: '+quote.available+'/'+quote.capacity+' · вход и отступление '+quote.cost+' · поражение '+quote.defeatCost+(quote.available<quote.cost?' · +1 через '+Math.max(1,Math.ceil((quote.nextAt-Date.now())/60000))+' мин':'')+'. После закрытия продолжается та же попытка.');
+    text('enter',quote?'Войти · '+quote.cost+' энергии':'Войти на арену');
+    button('enter').disabled = !(canAct()||canQueueScout())||!!quote&&quote.available<quote.cost; button('decline').disabled = !(canAct()||canQueueScout()||preparingEncounter); button('scout-prepare').disabled = !canAct();
   }
   show('result-panel', state.phase === 'result' && performance.now() >= resultRevealAt && !currentError && !modal && !userPaused);
   if (state.result) {
@@ -371,11 +432,14 @@ function updateUI(): void {
     text('result-kicker',result.committed?'ЛЕТОПИСЬ · ПОДТВЕРЖДЕНО':'ЛЕТОПИСЬ · СОХРАНЕНИЕ');
     text('result-title', result.kind === 'victory' ? result.committed ? 'Место снова живёт' : 'Победа — сохраняем результат' : result.kind === 'retreat' ? 'Возвращение к дороге' : 'Отряд отступил');
     text('result-text', result.kind === 'victory' ? result.committed ? restored.description : 'Подтверждаем награду и восстановление на устройстве.' : 'Награда за этот бой не начислена. Прежние достижения остались с вами.');
-    text('result-reward', result.committed ? result.kind === 'victory' ? result.firstClear ? 'Получено ' + getDefinition(gameContent.rewards, result.rewardId).resources.supplies + ' припасов. Восстановление сохранено.' : 'Первая награда уже получена. Сохранённое восстановление осталось с вами.' : 'Результат сохранён. Следующий обычный бой начнётся с полным здоровьем.' : 'Записываем результат на устройство…');
+    const supplies=getDefinition(gameContent.rewards,result.rewardId).resources.supplies??0;
+    const attempt=activeAttemptId?save.attemptLedger?.[activeAttemptId]:null;
+    const energy=attempt?.status==='settled'?' Энергия списана: '+attempt.spent+'.'+(attempt.spent!<attempt.cost?' Остаток резерва возвращён.':''):'';
+    text('result-reward', (result.committed ? result.kind === 'victory' ? result.firstClear ? (supplies>0?'Получено '+supplies+' припасов. ':'')+'Восстановление сохранено.' : 'Первая награда уже получена. Сохранённое восстановление осталось с вами.' : 'Результат сохранён. Следующий обычный бой начнётся с полным здоровьем.' : 'Записываем результат на устройство…')+energy);
     text('return', result.committed ? 'Вернуться в мир' : 'Сохраняем…'); button('return').disabled = !view.canReturn || !canAct();
   }
   show('map-panel',modal==='map'&&!currentError);
-  button('map-open').disabled=!canAct()||state.phase==='result'||state.phase==='scout';
+  button('map-open').disabled=!canReadMap()||state.phase==='result'||state.phase==='scout';
   const inNew=state.regionId===WORLD_MAP.id,atVillage=Math.hypot(state.player.x-WORLD_MAP.spawn.x,state.player.y-WORLD_MAP.spawn.y)<230;
   show('map-travel',state.phase==='world'&&(!inNew||atVillage));
   text('map-travel',inNew?'Вернуться в Забытую долину':'Отправиться в Лесоречье');button('map-travel').disabled=!canAct();
@@ -396,7 +460,7 @@ function updateUI(): void {
   syncDialogFocus();
 }
 
-button('map-open').addEventListener('click',()=>{if(state&&['world','arena'].includes(state.phase))openModal('map');});
+button('map-open').addEventListener('click',()=>{if(state&&canReadMap()&&['world','arena'].includes(state.phase))openModal('map');});
 button('route-compass').addEventListener('click',()=>openModal('map'));
 button('map-close').addEventListener('click',()=>openModal(null));
 button('map-travel').addEventListener('click',()=>{
@@ -459,7 +523,7 @@ function unlockAudio(): void { if (save?.settings.sound && !paused()) { sound.re
 document.addEventListener('pointerdown', unlockAudio, { capture: true, passive: true });
 document.addEventListener('keydown', unlockAudio, { capture: true });
 function suspend(): void {
-  if (!ready || disposed) return; queuedEncounterId=null;userPaused = true; resetInputs(); sound.pause(); saveWorld(); updateUI();
+  if (!ready || disposed) return; queuedEncounterId=null;if(preparingEncounter){pending=null;renderer?.cancelEncounterPreparation();}userPaused = true; resetInputs(); sound.pause(); saveBattle(true);saveWorld(); updateUI();
 }
 document.addEventListener('visibilitychange', () => { if (document.hidden) { suspend(); renderer?.pause(); } else { renderer?.resume(); clock.reset(); updateUI(); } });
 window.addEventListener('blur', suspend);
@@ -476,7 +540,7 @@ window.addEventListener('pagehide', event => { if (!event.persisted) clearInterv
 Object.defineProperty(window, 'restoreGame', { configurable: false, value: Object.freeze({ snapshot: () => structuredClone({
   ready, buildId: __PWA_BUILD_ID__, buildInfo: __BUILD_INFO__, phase: state?.phase ?? 'loading', paused: paused(), saving, error,
   player: state?.player ?? null, enemies: state?.enemies ?? [], progress: save, view: state ? getView(state) : null,
-  visitedPlaces:state?.visitedPlaces??[], regionId:state?.regionId,
+  tick:state?.tick??0, visitedPlaces:state?.visitedPlaces??[], regionId:state?.regionId, tactics:state?.tactics??null,
   heroCombat: state?.heroCombat ?? {}, heroHp: state?.heroHp ?? {}, result: state?.result ?? null,
   projectiles: state?.projectiles ?? [], pendingAttacks: state?.pendingHits ?? [], events: state?.events ?? [],
   renderer: renderer?.diagnostics() ?? null, controls: controls.diagnostics(), storage: store?.diagnostics() ?? null,
@@ -510,7 +574,7 @@ async function boot(): Promise<void> {
       text('update-note',status==='saving'?'Сохраняем прогресс перед обновлением…':status==='updating'?'Открываем новую версию…':status==='blocked'?'Обновление ждёт завершения действий в других окнах игры.':'Новая версия готова. Обновим игру после боя и сохранения.');show('update-note',true);
     }
   });
-  store = await openPersistence({ buildId: __PWA_BUILD_ID__, workerProof: platform.proof, dbName: factoryMode ? 'restore-factory-07-v1' : undefined, content: gameContent, allowMockCommerce: true,
+  store = await openPersistence({ buildId: __PWA_BUILD_ID__, workerProof: platform.proof, dbName: factoryMode ? 'restore-factory-07-v1' : undefined, content: gameContent, config:Q2_LEDGER, allowMockCommerce: true,
     onBlocked: () => fail(new ProgressionError('closed', 'Закройте другое окно RESTORE, чтобы открыть сохранение.')),
     onVersionChange: () => fail(new ProgressionError('closed', 'Другая версия изменила хранилище.')) });
   await loadCurrent();
@@ -520,7 +584,12 @@ async function boot(): Promise<void> {
   renderer = createRenderer(element('game'), {
     getState: () => state!, isPaused: paused, factoryMode, unified: !factoryMode, fps: save!.settings.fps, directClips: save!.settings.directClips,
     onReady() {
-      ready = true; show('loading', false); resetInputs(); sound.resume(); updateUI();
+      ready = true;
+      if(save?.session?.attempt){
+        saving=true;userPaused=true;show('loading',true);text('loading-message','Восстанавливаем незавершённый бой…');
+        void resumeExisting().catch(fail).finally(()=>{saving=false;show('loading',false);syncAudio();updateUI();});return;
+      }
+      show('loading', false); resetInputs(); sound.resume(); updateUI();
       if(!factoryMode && gameContent.starter.heroIds.some(id=>!save!.heroes[id]))perform({type:'receive-starter-heroes'});
       // Explicit review-link selection becomes the ordinary saved visual preference.
       if (new URLSearchParams(location.search).get('combat') === 'direct' && !save!.settings.directClips) perform({ type: 'settings', settings: { ...save!.settings, directClips: true } });
@@ -537,6 +606,7 @@ async function boot(): Promise<void> {
       if (state.phase !== 'result') resultRevealAt = 0;
       else if (!resultRevealAt) resultRevealAt = performance.now() + (state.result?.kind === 'retreat' ? 0 : 700);
       if (state.phase === 'result' && !state.result?.committed && !pending && !saving && !error) finishEncounter();
+      else if(state.phase==='arena'&&!paused())saveBattle();
       if (committedCue && !save?.settings.sound) committedCue = null;
       if (committedCue && !saving && !paused() && sound.diagnostics().status === 'running') { sound.play(committedCue); committedCue = null; }
       if (time - lastUI >= 80) { lastUI = time; updateUI(); }

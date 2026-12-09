@@ -1,5 +1,7 @@
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb';
 import { DEFAULT_CONTENT, validateContent, type Content } from './content.js';
+import { BATTLE_RESUME_VERSION, initialBattle, restoreBattle } from './battle-resume.js';
+import { toProgressView } from './progression.js';
 import { DEMO_LEDGER, ProgressionError, applyAction, canonical, checkId, fail, initialSave, integer, migrateSave, record, timestamp, validateConfig, validateSave, type CommitResult, type LedgerConfig, type Operation, type Receipt, type SaveSnapshot } from './progression.js';
 
 export { ProgressionError as PersistenceError } from './progression.js';
@@ -41,12 +43,43 @@ function validateReceipt(receipt: unknown, operationId: string, save: SaveSnapsh
   if (!record(receipt) || receipt.id !== operationId || typeof receipt.payload !== 'string' || typeof receipt.outcome !== 'string' || !integer(receipt.revision) || receipt.revision < 1 || receipt.revision > save.revision || !integer(receipt.committedAt) || receipt.committedAt > save.savedAt) fail('corrupt', 'Operation receipt is malformed');
 }
 
+/** Local-demo fault diagnosis, never a caller assertion or a commercial anti-cheat proof.
+ * Future/unknown formats and any damage outside the temporary battle fail closed.
+ * The original snapshot is archived in the SAME state/receipt transaction. */
+function invalidBattleRecovery(raw: unknown, content: Content, config: LedgerConfig, now: number): {save:SaveSnapshot; receipt:Receipt; sessionId:string} | null {
+  if (!config.attempts || !record(raw) || raw.schema !== 2 || raw.contentVersion !== content.configVersion || raw.configVersion !== config.version || !record(raw.session) || !record(raw.session.attempt)) return null;
+  const resume = raw.session.attempt.resume;
+  if (!record(resume) || resume.version !== BATTLE_RESUME_VERSION || resume.outcome !== null) return null;
+  let save: SaveSnapshot;
+  try {
+    if (canonical(resume).length > 131072) return null;
+    save = structuredClone(raw) as unknown as SaveSnapshot;
+    // Substitute solely for validation, never persist or play a reset attempt.
+    save.session!.attempt!.resume = initialBattle(content, toProgressView(save), save.session!.encounterId);
+    validateSave(save, content, config);
+  } catch { return null; }
+  try { restoreBattle(content, toProgressView(save), resume); return null; } catch { /* confirmed known-format battle damage */ }
+  if (save.revision === Number.MAX_SAFE_INTEGER) return null;
+  const sessionId = save.session!.id, reservation = save.attemptLedger![sessionId]!;
+  if (reservation.status !== 'reserved') return null;
+  save.balances[config.attempts.resourceId]! += reservation.cost;
+  reservation.status = 'released'; reservation.spent = 0; reservation.fault = 'invalid-battle-checkpoint';
+  save.session = null; save.revision++; save.savedAt = Math.max(save.savedAt, now);
+  // No income/rewards during repair. Preserve earned recovery time below cap;
+  // the next ordinary quote/action applies it under the usual monotone policy.
+  if(save.balances[config.attempts.resourceId]===config.attempts.capacity)save.energyAt=Math.max(save.energyAt!,save.savedAt);
+  validateSave(save, content, config);
+  const receipt: Receipt = { id:'attempt-fault:' + raw.revision, payload:canonical({type:'invalid-battle-checkpoint',sessionId}), revision:save.revision, outcome:'attempt-reserve-released', committedAt:save.savedAt };
+  return {save, receipt, sessionId};
+}
+
 export class GameStore {
   private closed = false;
+  private recoveredAttemptId: string | null = null;
   private durability: 'strict' | 'default' = 'strict';
   constructor(private readonly db: IDBPDatabase<GameDatabase>, private readonly options: StoreOptions, private readonly content: Content, private readonly config: LedgerConfig) {}
   close(): void { this.closed = true; this.db.close(); }
-  diagnostics() { return { dbName: this.db.name, dbVersion: this.db.version, buildId: this.options.buildId, closed: this.closed, durability: this.durability }; }
+  diagnostics() { return { dbName: this.db.name, dbVersion: this.db.version, buildId: this.options.buildId, closed: this.closed, durability: this.durability, recoveredAttemptId: this.recoveredAttemptId }; }
   private ensureOpen(): void { if (this.closed) fail('closed', 'Storage connection is closed; reopen the game'); }
   private transaction() {
     this.ensureOpen();
@@ -75,7 +108,25 @@ export class GameStore {
         await controlStore.put({ activeBuildId: this.options.buildId }, 'current');
       } else {
         if (control === undefined && (!record(raw) || raw.schema !== 1)) fail('corrupt', 'Existing save has no build ownership');
-        const migration = migrateSave(raw, this.content, this.config); save = migration.save;
+        let migration;
+        try { migration = migrateSave(raw, this.content, this.config); }
+        catch (cause) {
+          // A close, failed download, graphics loss, incompatible build or generic
+          // storage error is NOT proof. Only this known-format durable snapshot
+          // can be diagnosed, after validating every other owned/ledger field.
+          const recovery = invalidBattleRecovery(raw, this.content, this.config, now);
+          if (!recovery) throw cause;
+          validateControl(control); writable(control, this.options.buildId);
+          const receiptStore = tx.objectStore('receipts');
+          if (await receiptStore.get(recovery.receipt.id) !== undefined) fail('corrupt', 'Attempt recovery identity already exists');
+          await stateStore.put({ raw, reason: recovery.receipt.payload }, 'failed-' + recovery.receipt.id);
+          await stateStore.put(recovery.save, 'current');
+          await receiptStore.add(recovery.receipt, recovery.receipt.id);
+          await tx.done;
+          this.recoveredAttemptId = recovery.sessionId;
+          return recovery.save;
+        }
+        save = migration.save;
         if (migration.migrated) {
           if (control !== undefined) writable(control, this.options.buildId);
           else validateBuildProof(this.options.buildId, this.options.workerProof);
@@ -91,7 +142,11 @@ export class GameStore {
     if (!record(operation)) fail('invalid', 'Invalid operation envelope');
     checkId(operation.id);
     if (!integer(operation.expectedRevision)) fail('invalid', 'Invalid expected revision');
-    const payload = canonical(operation.action), tx = this.transaction();
+    const rawPayload=canonical(operation.action);
+    // Combat snapshots can be large. Keep a cryptographic identity, not a second full copy in the journal.
+    const compact=operation.action.type==='checkpoint-battle'||operation.action.type==='finish-encounter'&&operation.action.proof!==undefined;
+    const payload=compact?'sha256:'+Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(rawPayload))),b=>b.toString(16).padStart(2,'0')).join(''):rawPayload;
+    const tx=this.transaction();
     try {
       const stateStore = tx.objectStore('state'), receiptStore = tx.objectStore('receipts');
       const control = await tx.objectStore('control').get('current'); validateControl(control); writable(control, this.options.buildId);
@@ -104,7 +159,7 @@ export class GameStore {
       }
       if (current.revision !== operation.expectedRevision) fail('conflict', 'Progress changed in another window; reload the latest revision');
       if (current.revision === Number.MAX_SAFE_INTEGER) fail('invalid', 'Save revision overflow');
-      const { save, outcome } = applyAction(current, operation.action, this.content, this.config, this.options.allowMockCommerce === true);
+      const { save, outcome } = applyAction(current, operation.action, this.content, this.config, this.options.allowMockCommerce === true,now);
       save.revision += 1; save.savedAt = Math.max(current.savedAt, now); validateSave(save, this.content, this.config);
       const receipt: Receipt = { id: operation.id, payload, revision: save.revision, outcome, committedAt: save.savedAt };
       await stateStore.put(save, 'current'); await receiptStore.add(receipt, operation.id);

@@ -21,13 +21,18 @@ export interface HeroDef {
 }
 export interface WeaponDef { id: string; name: string; color: number; kind: WeaponKind; damage: number; range: number; cooldown: number; windup: number; projectile?: ProjectileSpec; emitter?: Vec2; gestureDuration?: number; skillRangeMultiplier?: number; appearance?: 'plain' | 'composite' }
 export interface EnemyDef {
-  id: string; name: string; kind: 'boss' | 'mob'; color: number; maxHp: number; damage: number; speed: number;
+  id: string; name: string; kind: 'boss' | 'mob' | 'object'; color: number; maxHp: number; damage: number; speed: number;
+  art?: 'wolf' | 'source';
   projectileHurtProfile?: string; attackVisual?: 'blade' | 'pulse'; radius: number; attackRange: number; telegraphSeconds: number; telegraphRadius: number; cooldown: number;
 }
 export interface ArenaDef { id: string; name: string; zone: ZoneDef }
 export interface EnemySpawn extends Vec2 { id: string; enemyId: string }
 export interface EncounterDef extends Vec2 {
   requiredRestoredIds?: string[]; objectiveSpawnIds?: string[]; activationRange?: number;
+  /** Ordered, nonempty groups of unique spawn IDs. All earlier waves must be cleared; a final-wave objective may name a subset. */
+  waveSpawnIds?: string[][];
+  /** Opt-in rule set for the new playable encounter, not a migration of legacy encounters. */
+  tacticalRules?: 'reference-v1';
   id: string; regionId: string; arenaId: string; name: string; radius: number; enemySpawns: EnemySpawn[];
   rewardId: string; restorationId: string; threat: string; objective: string;
 }
@@ -192,7 +197,10 @@ export function validateContent(c: Content): void {
   for (const enemy of c.enemies) {
     if (enemy.projectileHurtProfile !== undefined && !bodyHitProfiles[enemy.projectileHurtProfile]) throw new Error('Unknown projectile body profile');
     if (enemy.attackVisual && !['blade', 'pulse'].includes(enemy.attackVisual)) throw new Error('Invalid enemy attack visual');
-    if (!['boss', 'mob'].includes(enemy.kind) || ![enemy.maxHp, enemy.damage, enemy.speed, enemy.radius, enemy.attackRange, enemy.telegraphSeconds, enemy.telegraphRadius, enemy.cooldown].every(positive) || enemy.maxHp < 1) throw new Error('Invalid enemy');
+    if (!['boss','mob','object'].includes(enemy.kind) || ![enemy.maxHp,enemy.radius,enemy.attackRange,enemy.telegraphSeconds,enemy.telegraphRadius,enemy.cooldown].every(positive) || enemy.maxHp<1) throw new Error('Invalid enemy');
+    if(enemy.kind==='object'){
+      if(enemy.art!=='source'||enemy.damage!==0||enemy.speed!==0)throw new Error('Invalid static objective');
+    }else if(!positive(enemy.damage)||!positive(enemy.speed)||enemy.art!==undefined&&(enemy.art!=='wolf'||enemy.kind!=='mob'))throw new Error('Invalid mobile enemy');
   }
   for (const arena of c.arenas) zone(arena.zone);
   for (const restoration of c.restorations) {
@@ -204,7 +212,15 @@ export function validateContent(c: Content): void {
     const region = getDefinition(c.regions, encounter.regionId), arena = getDefinition(c.arenas, encounter.arenaId);
     if (encounter.requiredRestoredIds && (new Set(encounter.requiredRestoredIds).size !== encounter.requiredRestoredIds.length || encounter.requiredRestoredIds.some(id=>!c.restorations.some(r=>r.id===id)))) throw new Error('Invalid encounter prerequisites');
     if (encounter.activationRange !== undefined && !positive(encounter.activationRange)) throw new Error('Invalid activation range');
+    if (encounter.tacticalRules !== undefined && encounter.tacticalRules !== 'reference-v1') throw new Error('Unknown tactical rule set');
     if (encounter.objectiveSpawnIds && (!encounter.objectiveSpawnIds.length || new Set(encounter.objectiveSpawnIds).size !== encounter.objectiveSpawnIds.length || encounter.objectiveSpawnIds.some(id=>!encounter.enemySpawns.some(spawn=>spawn.id===id)))) throw new Error('Invalid objective spawns');
+    if (encounter.waveSpawnIds !== undefined) {
+      const waves = encounter.waveSpawnIds;
+      if (!Array.isArray(waves) || !waves.length || waves.some(w => !Array.isArray(w) || !w.length)) throw new Error('Invalid encounter waves');
+      const assigned = waves.flat();
+      if (assigned.length !== encounter.enemySpawns.length || new Set(assigned).size !== assigned.length || assigned.some(id => !encounter.enemySpawns.some(spawn => spawn.id === id))) throw new Error('Wave spawns must partition the encounter');
+      if (encounter.objectiveSpawnIds?.some(id => !waves[waves.length - 1]!.includes(id))) throw new Error('Encounter objective must belong to final wave');
+    }
     getDefinition(c.rewards, encounter.rewardId);
     const restoration = getDefinition(c.restorations, encounter.restorationId);
     if ((rewardRestoration.has(encounter.rewardId) && rewardRestoration.get(encounter.rewardId) !== encounter.restorationId) || (restorationReward.has(encounter.restorationId) && restorationReward.get(encounter.restorationId) !== encounter.rewardId)) throw new Error('First-clear reward and restoration must share one entitlement pair');
