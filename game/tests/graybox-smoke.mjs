@@ -50,7 +50,14 @@ async function fight(source=false){
   const target=source?s.enemies.find(e=>e.id.endsWith(':source')):s.enemies.find(e=>e.hp>0);
   if(Math.hypot(target.x-s.player.x,target.y-s.player.y)>80)await move({x:target.x-65,y:target.y},true);
   await page.keyboard.press('1');await page.keyboard.press('2');if(s.view.canUltimate)await page.keyboard.press('3');
-  if(s.player.hp<32){const alive=s.progress.checkpoint.squadIds.find(id=>id!==s.player.heroId&&s.heroHp[id]>0);if(alive)await page.locator('[data-hero="'+alive+'"]').click();}
+  // A released shot may win while these native skill inputs are dispatched.
+  // Re-read the phase before swapping; result screens intentionally disable it.
+  const current=await snap();if(current.phase==='result'){assert.equal(current.result.kind,'victory');return;}
+  if(current.player.hp<32&&current.view.canSwap){
+   const alive=current.progress.checkpoint.squadIds.find(id=>id!==current.player.heroId&&current.heroHp[id]>0);
+   if(alive)try{await page.locator('[data-hero="'+alive+'"]').click({timeout:1000});}
+   catch(error){const after=await snap();if(after.phase!=='result')throw error;assert.equal(after.result.kind,'victory');return;}
+  }
   await page.waitForTimeout(160);
  }throw Error('Combat deadline');
 }
