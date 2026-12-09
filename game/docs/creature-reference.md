@@ -86,7 +86,7 @@ contracts or fixtures; art and physical device gates remain separate.
 
 Motion evidence follows the existing full-frame review encoding: pinned
 Playwright FFmpeg / VP9 CRF36, all native frames, viewport dimensions and timing
-retained, with native and review hashes in the receipt. This does not re-encode
+retained, with native and review hashes in the receipt. The same full-frame encoding also applies to the direct-combat review recording; the exact screenshots and gameplay assertions are retained. This does not re-encode
 runtime paintings or discard evidence. Motion preview triggers the same serial
 scheduler without a three-second idle wait in the recording; combat checks still
 use ordinary UI attacks and the autonomous scheduler. No frame is cut afterward.

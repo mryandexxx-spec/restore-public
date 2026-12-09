@@ -47,13 +47,14 @@ export async function encodeWalkReviews(root = 'evidence') {
   writeFileSync(reportPath,JSON.stringify(report,null,2)+'\n');
 }
 
-/** Same full-frame review contract for the new isolated creature reference.
+/** Same full-frame review contract for creature and direct-combat references.
  * Native receipt/hash remains in the report. Source/runtime art never changes.
  */
-export async function encodeCreatureReviews(root = 'evidence') {
-  const reportPath=join(root,'creature-smoke.json');if(!existsSync(reportPath))return;
+export async function encodeCombatReviews(root = 'evidence') {
+ for (const reportName of ['creature-smoke.json', 'direct-combat.json']) {
+  const reportPath=join(root,reportName);if(!existsSync(reportPath))continue;
   const report=JSON.parse(readFileSync(reportPath));
-  const videos=report.videos??[];if(!videos.length)return;
+  const videos=reportName==='creature-smoke.json'?(report.videos??[]):(report.motion?[report.motion]:[]);if(!videos.length)continue;
   const require=createRequire(import.meta.url),packageRoot=dirname(require.resolve('playwright-core/package.json'));
   assert.equal(JSON.parse(readFileSync(join(packageRoot,'package.json'))).version,'1.65.2');
   const {registry}=await import(join(packageRoot,'lib/coreBundle.js'));
@@ -61,7 +62,7 @@ export async function encodeCreatureReviews(root = 'evidence') {
   const hash=data=>createHash('sha256').update(data).digest('hex');
   for(const video of videos){
     if(video.reviewEncoding)continue;
-    assert.match(video.file,/^creature-motion-(?:landscape|portrait)\.webm$/);
+    assert.match(video.file,reportName==='creature-smoke.json'?/^creature-motion-(?:landscape|portrait)\.webm$/:/^direct-combat-motion\.webm$/);
     const path=join(root,video.file),native=readFileSync(path),before=webmMetadata(native);
     assert.equal(hash(native),video.sha256,'Native creature video provenance mismatch');
     const temp=mkdtempSync(join(tmpdir(),'restore-creature-review-')),input=join(temp,'native.webm'),output=join(temp,'review.webm');
@@ -79,4 +80,5 @@ export async function encodeCreatureReviews(root = 'evidence') {
     console.log(JSON.stringify({video:video.file,nativeBytes:native.length,reviewBytes:encoded.length,frames:after.frames}));
   }
   writeFileSync(reportPath,JSON.stringify(report,null,2)+'\n');
+ }
 }
