@@ -375,3 +375,23 @@ test('Q2 fault release preserves already earned regeneration time below the cap'
   const next=await f.store.execute(op('after-low-fault',recovered,{type:'settings',settings:recovered.settings}),at);
   assert.equal(next.save.balances.energy,4);assert.equal(next.save.energyAt,at);
 });
+
+test('v0.1.8 acknowledged wolf survives tuning update without reset or fault refund; mixed stats remain invalid',async t=>{
+ const legacy=structuredClone(q2Content);
+ Object.assign(legacy.enemies.find(e=>e.id==='volkolak'),{maxHp:144,damage:16,speed:122,radius:34,telegraphRadius:56,cooldown:1.75});
+ const f=await fixture(t,{...q2Options,content:legacy}),entry=await q2Entry(f);
+ const running=restoreBattle(legacy,toProgressView(entry.save),entry.save.session.attempt.resume);
+ clearWave(running);const wolf=running.enemies.find(e=>e.definitionId==='volkolak');wolf.hp=97;
+ const old=await f.store.execute(op('old-wolf-checkpoint',entry.save,{type:'checkpoint-battle',sessionId:'q2-attempt',runId:'q2-window-a',resume:captureBattle(running)}),1002);
+ const updated=await f.connect({content:q2Content});const loaded=await updated.load(2000);
+ assert.deepEqual(loaded,old.save);assert.equal(updated.diagnostics().recoveredAttemptId,null);
+ assert.equal(loaded.balances.energy,18);assert.equal(loaded.attemptLedger['q2-attempt'].status,'reserved');
+ const resumed=battle(loaded),kept=resumed.enemies.find(e=>e.definitionId==='volkolak');
+ assert.deepEqual([kept.hp,kept.maxHp,kept.damage,kept.radius],[97,144,16,34]);
+ assert.equal(resumed.tick,running.tick);assert.deepEqual(resumed.heroHp,running.heroHp);
+ const malformed=structuredClone(loaded.session.attempt.resume);malformed.enemies.find(e=>e.definitionId==='volkolak').maxHp=145;
+ assert.throws(()=>restoreBattle(q2Content,toProgressView(loaded),malformed),/enemy identity/);
+ const next=await updated.execute(op('new-build-wolf-checkpoint',loaded,{type:'checkpoint-battle',sessionId:'q2-attempt',runId:'q2-window-a',resume:captureBattle(resumed)}),2001);
+ assert.equal(next.save.session.id,'q2-attempt');assert.equal(next.save.balances.energy,18);
+ const db=await rawConnection(t,f.dbName);assert.equal(await db.get('receipts','attempt-fault:'+old.save.revision),undefined);
+});

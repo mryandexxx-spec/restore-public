@@ -30,7 +30,7 @@ export function grayboxContent(base:Content):Content {
  return{...base,configVersion:base.configVersion+2,regions:[...base.regions,{id:regionId,epicId:'slavic',name:WORLD_MAP.name,zone:mapZone(WORLD_MAP),gates:WORLD_MAP.paths.filter(p=>p.requires).map(p=>({id:'q11-'+p.id,restorationId:p.requires!,wall:pathGate(WORLD_MAP,p)}))}],
   arenas:[...base.arenas,{id:ADVENTURE_MAP.id,name:ADVENTURE_MAP.name,zone:mapZone(ADVENTURE_MAP)},{id:'q11-clearing',name:'Поляна · graybox',zone:{bounds:{x:40,y:40,width:1040,height:680},spawn:{x:250,y:380},walls:[]}}],
   enemies:[...base.enemies,
-    {id:'volkolak',name:'Волколак',art:'wolf',kind:'mob',color:0xb5b39a,maxHp:144,damage:16,speed:122,radius:34,attackRange:150,telegraphSeconds:7/12,telegraphRadius:56,cooldown:1.75},
+    {id:'volkolak',name:'Волколак',art:'wolf',kind:'mob',color:0xb5b39a,maxHp:300,damage:24,speed:144,radius:46,attackRange:150,telegraphSeconds:7/12,telegraphRadius:76,cooldown:1.55},
     {id:'charm-source',name:'Источник чар',art:'source',kind:'object',color:0xb59ae5,maxHp:130,damage:0,speed:0,radius:29,attackRange:1,telegraphSeconds:1,telegraphRadius:1,cooldown:1}],
   encounters:[...base.encounters,...encounters],
   rewards:[...base.rewards,...stages.map(([id])=>({id:'q11-first-'+id,resources:{supplies:0}}))],
