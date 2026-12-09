@@ -63,22 +63,27 @@ async function referenceSquad(){
  await page.locator('#collection-close').click();await until('reference squad committed',s=>s.phase==='world'&&!s.paused);
 }
 async function swapTo(hero){await until('swap ready',s=>s.view.cooldowns.swap===0);await page.locator('#hero-'+hero).click();await until('active '+hero,s=>s.player.heroId===hero);}
+async function referenceRetreat(){
+ const before=await snap(),session=before.progress.session.id;
+ await page.locator('#retreat').click();
+ const done=await until('reference retreat committed',s=>s.result?.kind==='retreat'&&s.result.committed);
+ assert.equal(done.progress.attemptLedger[session].spent,done.progress.attemptLedger[session].cost);
+ assert.deepEqual(done.progress.restoredIds,before.progress.restoredIds);assert.deepEqual(done.progress.rewardedIds,before.progress.rewardedIds);
+ await returnWorld();
+}
+async function lead(hero){await until('world leader ready',s=>s.phase==='world');await page.locator('#hero-'+hero).click();await until('world leader '+hero,s=>s.progress.checkpoint.activeHeroId===hero);}
 async function probeKits(){
  await page.locator('#ability2').click();await until('real personal shield',s=>s.heroCombat.vanguard.shield?.hp===30);await record('vanguard real shield');
- await swapTo('ivan');await move({x:360,y:380},false,false);
+ await referenceRetreat();await lead('ivan');await enter('q11-s1');
+ // Start at the real spawn, at ranged distance. Do not walk into the enemy's
+ // strike before testing a released projectile; interruptions retain their tests.
  await page.locator('#ability1').click();
  const marked=await until('released arrows actually mark',s=>s.enemies.some(e=>e.hp>0&&e.status?.markUntil>s.tick));
  const victim=marked.enemies.find(e=>e.hp>0&&e.status?.markUntil>marked.tick);
  await page.locator('#ability2').click();
  await until('precision consumes existing mark at contact',s=>s.enemies.some(e=>e.id===victim.id&&e.hp<victim.hp&&e.status?.markUntil===0));
  await record('Ivan real mark and precision reaction');
- await swapTo('yaga');await until('swap cooldown clears before placed circle',s=>s.view.cooldowns.swap===0);
- // A sampled warning window can expire while the browser is dispatching a
- // native tap. Kite with the real stick before testing the released circle;
- // damage interruption is tested separately and must remain enabled.
- await move({x:120,y:120},false,false);
- await until('out of current strike and warning areas',s=>s.enemies.every(e=>e.hp<=0||Math.hypot(e.x-s.player.x,e.y-s.player.y)>300&&(!e.telegraph||Math.hypot(e.telegraph.x-s.player.x,e.telegraph.y-s.player.y)>e.telegraph.radius+s.player.radius+24)));
- await record('Yaga cast position outside incoming attacks');
+ await referenceRetreat();await lead('yaga');await enter('q11-s1');
  await page.locator('#ability2').click();await until('real placed circle',s=>s.tactics.zones.some(z=>z.owner==='yaga'));
  await swapTo('vanguard');await until('circle survives real swap',s=>s.tactics.zones.some(z=>z.owner==='yaga'));
  await record('Yaga real circle retains original owner after swap');tacticalProbed=true;
