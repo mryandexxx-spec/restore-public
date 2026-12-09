@@ -7,7 +7,7 @@ import {DEFAULT_CONTENT,getWorldZone} from '../test-build/content.js';
 import {navigationPath} from '../test-build/map-navigation.js';
 import {measureUploads} from './gl-allocation-probe.mjs';
 import {waitForControlledBoot} from './controlled-boot.mjs';
-import {openParty} from './ui-actions.mjs';
+import {openParty,openHero} from './ui-actions.mjs';
 const build=JSON.parse(readFileSync('public/build-info.json'));
 const content=grayboxContent(DEFAULT_CONTENT),rows=[],errors=[],started=Date.now();
 const browser=await chromium.launch(process.env.RESTORE_RESOURCE_BROWSER_PATH?{executablePath:process.env.RESTORE_RESOURCE_BROWSER_PATH,args:['--use-angle=swiftshader','--enable-unsafe-swiftshader']}:{});
@@ -59,6 +59,7 @@ async function referenceSquad(){
   await page.locator('[data-ui="slot:'+slot+'"]').click();await page.locator('[data-ui="assign:'+hero+'"]').click();
   await until('reference squad '+hero,s=>s.progress.checkpoint.squadIds[slot]===hero);
  }
+ await openHero(page,'ivan');assert.match(await page.locator('.skill-list').textContent(),/Прицельный выстрел/);assert.match(await page.locator('.hero-attributes').textContent(),/Следопыт/);
  await page.locator('#collection-close').click();await until('reference squad committed',s=>s.phase==='world'&&!s.paused);
 }
 async function swapTo(hero){await until('swap ready',s=>s.view.cooldowns.swap===0);await page.locator('#hero-'+hero).click();await until('active '+hero,s=>s.player.heroId===hero);}
@@ -72,6 +73,7 @@ async function probeKits(){
  await until('precision consumes existing mark at contact',s=>s.enemies.some(e=>e.id===victim.id&&e.hp<victim.hp&&e.status?.markUntil===0));
  await record('Ivan real mark and precision reaction');
  await swapTo('yaga');await until('swap cooldown clears before placed circle',s=>s.view.cooldowns.swap===0);
+ await until('uninterrupted circle window',s=>s.enemies.every(e=>e.hp<=0||(e.telegraph?e.telegraph.remaining>.45:e.attackCooldown>.45)));
  await page.locator('#ability2').click();await until('real placed circle',s=>s.tactics.zones.some(z=>z.owner==='yaga'));
  await swapTo('vanguard');await until('circle survives real swap',s=>s.tactics.zones.some(z=>z.owner==='yaga'));
  await record('Yaga real circle retains original owner after swap');tacticalProbed=true;
@@ -136,9 +138,11 @@ try{
   if(order==='S3-S4')await page.setViewportSize({width:956,height:440});
   if(order==='S3-S4')await referenceSquad();
   await shortStage('s1','outskirts');
-  if(order==='S3-S4'){await shortStage('s3','barricade');await adventure('upper');await adventure('lower');}
+  if(order==='S3-S4'){
+   await goWorld('bath');await enter('q11-s2');assert.equal(last.enemies.find(e=>e.id.endsWith(':source')).kind,'object');await fight(true);await until('S2 target result committed',s=>s.result?.committed);await record('S2 real source objective');await returnWorld();
+   await shortStage('s3','barricade');await adventure('upper');await adventure('lower');}
   else{await adventure('middle');await shortStage('s3','barricade');}
-  await goWorld('lair');assert.equal(await page.locator('#objective').textContent(),'Путь к логову открыт');await record('final physically reached '+order);assert.ok(last.progress.restoredIds.includes('q11-r3')&&last.progress.restoredIds.includes('q11-r4'));assert.equal(last.progress.restoredIds.includes('q11-r2'),false);assert.equal(last.progress.restoredIds.includes('q11-r5'),false);
+  await goWorld('lair');assert.equal(await page.locator('#objective').textContent(),'Путь к логову открыт');await record('final physically reached '+order);assert.ok(last.progress.restoredIds.includes('q11-r3')&&last.progress.restoredIds.includes('q11-r4'));assert.equal(last.progress.restoredIds.includes('q11-r2'),order==='S3-S4');assert.equal(last.progress.restoredIds.includes('q11-r5'),false);
   await capture('final-'+order);await context.setOffline(true);await page.reload();await waitForControlledBoot(page,65000);await until('offline map checkpoint',s=>s.regionId===WORLD_MAP.id);await record('offline durable map '+order);
   const saved=await snap();await goWorld('village');await page.locator('#map-open').click();const t2=Date.now();await page.locator('#map-travel').click();await until('legacy returned and sections freed',s=>s.regionId==='borderland'&&!s.renderer.art.sections);await record('all map sections freed '+order,{transitionMs:Date.now()-t2});
   assert.deepEqual(last.renderer.art.mapSurfaceKeys,[]);assert.deepEqual(last.progress.restoredIds,saved.progress.restoredIds);assert.deepEqual(last.progress.heroes,saved.progress.heroes);await context.close();

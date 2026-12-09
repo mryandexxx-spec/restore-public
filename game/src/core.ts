@@ -134,6 +134,11 @@ export function tacticalEnabled(s: GameState): boolean { return getEncounter(s)?
 export function getAbility(s: GameState, which: AimSkill): SkillDef {
   const hero = getActiveHero(s), base = hero.skills[which];
   if (!tacticalEnabled(s)) return base;
+  return referenceAbility(hero,which);
+}
+/** Shared ability identity for scouting/collection and the actual reference battle. */
+export function referenceAbility(hero: HeroDef, which: AimSkill): SkillDef {
+  const base=hero.skills[which];
   if (hero.id === 'vanguard' && which === 'ability2') return {...base, damage:0, heal:0, name:'Круг защиты'};
   if (hero.id === 'ivan' && which === 'ability2') return {...base, damage:36, heal:0, range:400, name:'Прицельный выстрел'};
   if (hero.id === 'yaga' && which === 'ability2') return {...base, damage:32, heal:0, range:250, name:'Ведьмин круг'};
