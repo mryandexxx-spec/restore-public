@@ -4,13 +4,15 @@ import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
 import {watchUpdates} from '../test-build/pwa-updates.js';
 const script=readFileSync(new URL('../public/pwa-updates.js',import.meta.url),'utf8');
-async function workerCase({busy=false,legacy=false,failCheckpoint=false,changed=false,outside=false}={}){
+async function workerCase({busy=false,legacy=false,failCheckpoint=false,changed=false,outside=false,reference=false,referenceOnly=false,referenceTag=true,oldReference=false,badReferencePath=false}={}){
  const messages=[],events={},scope='https://game.test/restore-public/game/';let skips=0,enumerations=0;
  function client(id,can=true){return{id,url:scope+'?'+id,postMessage(data,ports){messages.push({id,...data});if(data.type==='RESTORE_UPDATE_PROBE'&&legacy&&id==='b')return;if(!ports)return;ports[0].postMessage({type:'RESTORE_UPDATE_READY',buildId:'new-build',token:data.token,ready:data.type==='RESTORE_UPDATE_PROBE'?can:!failCheckpoint});ports[0].close();}};}
  const a=client('a'),b=client('b',!busy),alien={id:'observer',url:'https://game.test/restore-public/observer.html'};
- const self={location:{origin:'https://game.test'},RESTORE_GAME_BUILD_ID:'new-build',registration:{waiting:{}},clients:{async matchAll(){enumerations++;return[a,b,alien,...(changed&&enumerations>1?[client('c')]:[])];}},async skipWaiting(){skips++;},addEventListener(type,fn){events[type]=fn;}};
+ const ref=client('reference');ref.url=scope+'creatures.html'+(badReferencePath?'.untrusted':'');
+ const oldRef={id:'old-reference',url:scope+'creatures.html?legacy',postMessage(){throw Error('Legacy stateless document must not vote on durable checkpoints');}};
+ const self={location:{origin:'https://game.test'},RESTORE_GAME_BUILD_ID:'new-build',registration:{waiting:{}},clients:{async matchAll(){enumerations++;return[...(referenceOnly?[]:[a,b]),alien,...(reference?[ref]:[]),...(oldReference?[oldRef]:[]),...(changed&&enumerations>1?[client('c')]:[])];}},async skipWaiting(){skips++;},addEventListener(type,fn){events[type]=fn;}};
  vm.runInNewContext(script,{self,URL,MessageChannel,setTimeout,clearTimeout,crypto});
- let done,reply;events.message({data:{type:'RESTORE_REQUEST_UPDATE',buildId:'new-build'},source:outside?alien:a,ports:[{postMessage:d=>{reply=d;},close(){}}],waitUntil:p=>{done=p;}});
+ let done,reply;events.message({data:{type:'RESTORE_REQUEST_UPDATE',buildId:'new-build',...(reference&&referenceTag?{statelessReference:true}:{})},source:outside?alien:reference?ref:a,ports:[{postMessage:d=>{reply=d;},close(){}}],waitUntil:p=>{done=p;}});
  if(done)await done;
  return{skips,messages,reply};
 }
@@ -23,6 +25,16 @@ test('busy or legacy client vetoes before any cooperating page freezes; no uncon
 });
 test('failed checkpoint or changed client roster cancels every prepared window',async()=>{
  for(const c of [{failCheckpoint:true},{changed:true}]){const r=await workerCase(c);assert.equal(r.skips,0);assert.equal(r.reply.updating,false);assert.equal(r.messages.filter(m=>m.type==='RESTORE_UPDATE_CANCEL').length,2);}
+});
+test('explicit stateless reference can update alone or with every durable root checkpoint; legacy references do not veto roots',async()=>{
+ const alone=await workerCase({reference:true,referenceOnly:true});assert.equal(alone.skips,1);assert.deepEqual(alone.messages.filter(m=>m.type==='RESTORE_PREPARE_UPDATE').map(m=>m.id),['reference']);
+ const shared=await workerCase({reference:true,oldReference:true});assert.equal(shared.skips,1);assert.deepEqual(shared.messages.filter(m=>m.type==='RESTORE_PREPARE_UPDATE').map(m=>m.id),['a','b','reference']);
+ const ordinary=await workerCase({oldReference:true});assert.equal(ordinary.skips,1);assert.equal(ordinary.messages.filter(m=>m.type==='RESTORE_PREPARE_UPDATE').length,2);
+});
+test('reference entry cannot bypass busy/silent roots, failed durable saves, changed roster, explicit tag or exact URL',async()=>{
+ for(const c of [{busy:true},{legacy:true},{failCheckpoint:true},{changed:true},{referenceTag:false},{badReferencePath:true},{outside:true}]){
+  const result=await workerCase({reference:true,...c});assert.equal(result.skips,0,JSON.stringify(c));
+ }
 });
 function pageFixture({safe=true}={}){
  const sw=new EventTarget(),doc=new EventTarget(),win=new EventTarget(),registration=new EventTarget();doc.hidden=true;
