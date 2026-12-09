@@ -65,8 +65,9 @@ function invalidBattleRecovery(raw: unknown, content: Content, config: LedgerCon
   save.balances[config.attempts.resourceId]! += reservation.cost;
   reservation.status = 'released'; reservation.spent = 0; reservation.fault = 'invalid-battle-checkpoint';
   save.session = null; save.revision++; save.savedAt = Math.max(save.savedAt, now);
-  // No regeneration or rewards during repair. Held energy never exceeded the cap.
-  save.energyAt = Math.max(save.energyAt!, save.savedAt);
+  // No income/rewards during repair. Preserve earned recovery time below cap;
+  // the next ordinary quote/action applies it under the usual monotone policy.
+  if(save.balances[config.attempts.resourceId]===config.attempts.capacity)save.energyAt=Math.max(save.energyAt!,save.savedAt);
   validateSave(save, content, config);
   const receipt: Receipt = { id:'attempt-fault:' + raw.revision, payload:canonical({type:'invalid-battle-checkpoint',sessionId}), revision:save.revision, outcome:'attempt-reserve-released', committedAt:save.savedAt };
   return {save, receipt, sessionId};

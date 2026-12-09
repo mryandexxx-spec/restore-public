@@ -363,3 +363,15 @@ test('Q2 fault repair refuses restorable close, future checkpoint, permanent cor
   await db.put('control',{activeBuildId:'newer-build'},'current');await assert.rejects(f.store.load(2000),code('stale-build'));
   assert.deepEqual(await db.get('state','current'),broken);
 });
+
+test('Q2 fault release preserves already earned regeneration time below the cap',async t=>{
+  const f=await fixture(t,q2Options),db=await rawConnection(t,f.dbName),low=structuredClone(f.save);
+  low.balances.energy=2;await db.put('state',low,'current');
+  const entry=await q2Entry(f,'low-fault','q2-window-a',low),broken=structuredClone(entry.save);
+  broken.session.attempt.resume.player.x=-500;await db.put('state',broken,'current');
+  const at=low.energyAt+600000,recovered=await f.store.load(at);
+  assert.equal(recovered.balances.energy,2);assert.equal(recovered.energyAt,low.energyAt);
+  assert.equal(attemptQuote(recovered,Q2_LEDGER,at).available,4);
+  const next=await f.store.execute(op('after-low-fault',recovered,{type:'settings',settings:recovered.settings}),at);
+  assert.equal(next.save.balances.energy,4);assert.equal(next.save.energyAt,at);
+});
