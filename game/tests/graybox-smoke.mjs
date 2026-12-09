@@ -58,9 +58,22 @@ async function adventure(route){
  assert.equal(before.renderer.art.sections.mapId,ADVENTURE_MAP.id);assert.ok(before.renderer.art.sections.resident<=16);assert.equal(before.renderer.art.creatureResidency.resident.length,2);assert.equal(before.enemies.find(e=>e.id.endsWith(':source')).kind,'object');
  await page.locator('#map-open').click();assert.equal(await page.locator('#map-places [data-place=secret]').count(),0,'Undiscovered secret leaked on map');await capture('adventure-map-'+route);await page.locator('#map-close').click();
  const pathIds=route==='upper'?['entry-fork','upper-a','upper-b','upper-c','last-a','last-b']:route==='lower'?['entry-fork','lower-a','lower-b','ruins-path','ruins-path','lower-c','last-a','last-b']:['entry-fork','middle-a','secret-path','secret-path','middle-b','last-a','last-b'];
- let reverse=false;
+ let reverse=false,reloaded=false;
  for(const id of pathIds){const path=ADVENTURE_MAP.paths.find(p=>p.id===id),points=pathPoints(ADVENTURE_MAP,path);if(id==='secret-path'||id==='ruins-path'){if(reverse)points.reverse();reverse=!reverse;}
   for(const p of points.slice(1))await move(p);
+  if(route==='upper'&&!reloaded&&id==='entry-fork'){
+   const ack=await until('durable attempt checkpoint',s=>s.progress.session?.attempt?.resume.tick>0);
+   const held=ack.progress.attemptLedger[ack.progress.session.id];assert.equal(held.status,'reserved');
+   await context.setOffline(true);await page.reload();await waitForControlledBoot(page,65000);
+   const resumed=await until('same attempt reopened offline and paused',s=>s.phase==='arena'&&s.paused&&s.renderer.activeScene==='game-arena',30000);
+   assert.equal(resumed.progress.session.id,ack.progress.session.id);assert.notEqual(resumed.progress.session.attempt.runId,ack.progress.session.attempt.runId);
+   assert.deepEqual(resumed.progress.attemptLedger[ack.progress.session.id],held);
+   const durable=resumed.progress.session.attempt.resume;assert.ok(durable.tick>=ack.progress.session.attempt.resume.tick);
+   assert.deepEqual(resumed.heroHp,durable.heroHp);assert.deepEqual(resumed.visitedPlaces,durable.visitedPlaces);
+   assert.ok(Math.hypot(resumed.player.x-durable.player.x,resumed.player.y-durable.player.y)<1);
+   await record('same S4 attempt resumed offline',{sessionId:ack.progress.session.id,tick:durable.tick});
+   await context.setOffline(false);await page.locator('#resume').click();await until('resume released',s=>!s.paused);reloaded=true;
+  }
  }
  if(route==='middle'){await page.locator('#map-open').click();assert.equal(await page.locator('#map-places [data-place=secret]').count(),1,'Discovered secret missing from map');await page.locator('#map-close').click();}
  await capture('source-'+route);await fight(true);await until('source result',s=>s.result?.committed);

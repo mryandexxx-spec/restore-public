@@ -4,10 +4,14 @@ import 'fake-indexeddb/auto';
 import { IDBObjectStore } from 'fake-indexeddb';
 import { openDB, deleteDB } from 'idb';
 import { DEFAULT_CONTENT,canStand,getWorldZone } from '../test-build/content.js';
-import { DEMO_LEDGER, initialSave, ProgressionError } from '../test-build/progression.js';
+import { DEMO_LEDGER, Q2_LEDGER, initialSave, ProgressionError, toProgressView, attemptQuote, migrateSave, validateSave } from '../test-build/progression.js';
 import { openPersistence, DATABASE_NAME, DATABASE_VERSION } from '../test-build/persistence.js';
 import { createMockCommerce } from '../test-build/mock-commerce.js';
 import { createCommercialCommerce } from '../test-build/commerce.js';
+import { grayboxContent } from '../test-build/graybox-content.js';
+import { WORLD_MAP } from '../test-build/graybox-layout.js';
+import { captureBattle,restoreBattle } from '../test-build/battle-resume.js';
+import { command,step } from '../test-build/core.js';
 
 let sequence = 0;
 // Node-only synthetic identities exercise the storage contract, not actual worker verification.
@@ -259,4 +263,69 @@ test('concurrent windows adopt one verified new build without mutating progressi
  assert.equal((await second.readControl()).activeBuildId,'build-b');assert.deepEqual(await second.load(),f.save);
  await assert.rejects(f.store.adoptActivatedBuild('build-a',proof('build-a')),code('stale-build'));
  await assert.rejects(f.store.execute(op('late-old-after-update',f.save,{type:'settings',settings:{fps:30,sound:false}})),code('stale-build'));
+});
+
+// Qualification-only battle state fixtures. Synthetic enemy/HP changes exercise the
+// transaction contract; real input, contacts and navigation are checked by graybox smoke.
+const q2Content=grayboxContent(DEFAULT_CONTENT);
+const q2Options={content:q2Content,config:Q2_LEDGER};
+async function q2Entry(f,sessionId='q2-attempt',runId='q2-window-a',current=f.save,now=1001){
+  const spot=WORLD_MAP.places.find(p=>p.id==='outskirts');
+  const checkpoint={...current.checkpoint,regionId:WORLD_MAP.id,point:{x:spot.x,y:spot.y}};
+  return f.store.execute(op(sessionId+'-entry',current,{type:'begin-encounter',sessionId,runId,encounterId:'q11-s1',checkpoint}),now);
+}
+function battle(save){return restoreBattle(q2Content,toProgressView(save),save.session.attempt.resume);}
+function clearWave(s){for(const enemy of s.enemies){enemy.hp=0;enemy.telegraph=null;}step(s,{x:0,y:0});}
+test('Q2 migration grants only the explicitly versioned starter energy once and preserves existing ownership',()=>{
+  const old=initialSave(q2Content,DEMO_LEDGER,1000);old.balances.supplies=13;old.restoredIds=['old-bridge'];old.rewardedIds=['first-crossing'];
+  const first=migrateSave(old,q2Content,Q2_LEDGER);assert.equal(first.migrated,true);assert.equal(first.save.revision,1);assert.equal(first.save.balances.energy,20);
+  for(const key of ['heroes','items','equipment','restoredIds','rewardedIds','checkpoint','settings'])assert.deepEqual(first.save[key],old[key]);
+  assert.equal(first.save.balances.supplies,13);assert.equal(old.balances.energy,undefined);assert.deepEqual(migrateSave(first.save,q2Content,Q2_LEDGER),{save:first.save,migrated:false});
+});
+test('Q2 entry reserve, same-attempt reopen, old-window fencing and checkpoint idempotency',async t=>{
+  const f=await fixture(t,q2Options),entry=await q2Entry(f),s=battle(entry.save);
+  assert.equal(entry.save.balances.energy,18);assert.equal(entry.save.attemptLedger['q2-attempt'].status,'reserved');
+  assert.equal(attemptQuote(entry.save,Q2_LEDGER,1001+30000000).available,18);
+  clearWave(s);assert.equal(s.waveIndex,1);assert.equal(s.result,null);
+  s.player.hp=50;s.heroHp[s.activeHeroId]=50;s.heroCombat[s.activeHeroId].ultimate=40;
+  const resume=captureBattle(s),req=op('q2-wave-checkpoint',entry.save,{type:'checkpoint-battle',sessionId:'q2-attempt',runId:'q2-window-a',resume});
+  const stored=await f.store.execute(req,1002);assert.equal(stored.save.balances.energy,18);assert.match(stored.receipt.payload,/^sha256:[a-f0-9]{64}$/);
+  f.store.close();const other=await f.connect(),loaded=await other.load(5000);assert.deepEqual(loaded,stored.save);
+  const claimed=await other.execute(op('q2-claim',loaded,{type:'resume-encounter',sessionId:'q2-attempt',runId:'q2-window-b'}),5001);
+  assert.deepEqual(captureBattle(battle(claimed.save)),resume);assert.equal(claimed.save.balances.energy,18);
+  assert.equal((await other.execute(req,5002)).duplicate,true);
+  await assert.rejects(other.execute(op('old-window',claimed.save,{...req.action}),5003),code('session'));
+  await assert.rejects(other.execute(op('q2-stale',claimed.save,{...req.action,runId:'q2-window-b',resume:entry.save.session.attempt.resume}),5004),code('session'));
+  await assert.rejects(other.execute(op('q2-interrupted',claimed.save,{type:'finish-encounter',sessionId:'q2-attempt',runId:'q2-window-b',outcome:'interrupted'}),5005),code('session'));
+  assert.deepEqual(await other.load(),claimed.save);
+});
+test('Q2 first clear settles reserve and restoration atomically; failed receipt and retry cannot duplicate',async t=>{
+  const f=await fixture(t,q2Options),entry=await q2Entry(f),s=battle(entry.save);clearWave(s);clearWave(s);assert.equal(s.result.kind,'victory');
+  const req=op('q2-victory',entry.save,{type:'finish-encounter',sessionId:'q2-attempt',runId:'q2-window-a',outcome:'victory',proof:captureBattle(s)});
+  const original=IDBObjectStore.prototype.add;
+  IDBObjectStore.prototype.add=function(...args){if(this.name==='receipts')throw new DOMException('Injected quota failure','QuotaExceededError');return original.apply(this,args);};
+  try{await assert.rejects(f.store.execute(req,1002),code('storage'));}finally{IDBObjectStore.prototype.add=original;}
+  assert.deepEqual(await f.store.load(),entry.save);
+  const win=await f.store.execute(req,1002);assert.equal(win.save.session,null);assert.equal(win.save.balances.energy,18);
+  assert.equal(win.save.attemptLedger['q2-attempt'].spent,2);assert.equal(win.save.attemptLedger['q2-attempt'].outcome,'victory');
+  assert.deepEqual(win.save.restoredIds,['q11-r1']);assert.deepEqual(win.save.rewardedIds,['q11-first-s1']);
+  assert.equal((await f.store.execute(req,1003)).duplicate,true);
+  await assert.rejects(f.store.execute(op('q2-double-win',win.save,req.action),1004),code('session'));
+  await assert.rejects(q2Entry(f,'q2-attempt','q2-window-b',win.save,1004),code('mismatch'));
+  const replay=await q2Entry(f,'q2-attempt','q2-window-a',win.save,1004);assert.equal(replay.duplicate,true);
+  assert.equal(attemptQuote(win.save,Q2_LEDGER,1002+300000).available,19);assert.equal(attemptQuote(win.save,Q2_LEDGER,0).available,18);
+});
+test('Q2 retreat spends full cost, defeat spends partial cost, invalid victory and generic refunds are rejected',async t=>{
+  const f=await fixture(t,q2Options),entry=await q2Entry(f),s=battle(entry.save);
+  const fake=captureBattle(s);fake.outcome='victory';
+  await assert.rejects(f.store.execute(op('q2-false-win',entry.save,{type:'finish-encounter',sessionId:'q2-attempt',runId:'q2-window-a',outcome:'victory',proof:fake}),1002),code('invalid'));
+  await assert.rejects(f.store.execute(op('q2-bypass',entry.save,{type:'reserve',reservationId:'bypass',resourceId:'energy',amount:1}),1002));
+  assert.ok(command(s,{type:'retreat'}));const ret=await f.store.execute(op('q2-retreat',entry.save,{type:'finish-encounter',sessionId:'q2-attempt',runId:'q2-window-a',outcome:'retreat',proof:captureBattle(s)}),1002);
+  assert.equal(ret.save.balances.energy,18);assert.equal(ret.save.attemptLedger['q2-attempt'].spent,2);assert.deepEqual(ret.save.restoredIds,[]);
+  const next=await q2Entry(f,'q2-defeat','q2-window-a',ret.save,1003),d=battle(next.save);
+  // Synthetic terminal loss; this is deliberately not the real combat input test.
+  for(const hero of Object.keys(d.heroHp))d.heroHp[hero]=0;d.player.hp=0;d.phase='result';d.result={kind:'defeat'};
+  const loss=await f.store.execute(op('q2-loss',next.save,{type:'finish-encounter',sessionId:'q2-defeat',runId:'q2-window-a',outcome:'defeat',proof:captureBattle(d)}),1004);
+  assert.equal(loss.save.balances.energy,17);assert.equal(loss.save.attemptLedger['q2-defeat'].spent,1);assert.deepEqual(loss.save.rewardedIds,[]);
+  const bad=structuredClone(loss.save);bad.reservations.bypass={resourceId:'energy',amount:1,status:'reserved'};assert.throws(()=>validateSave(bad,q2Content,Q2_LEDGER),code('corrupt'));
 });

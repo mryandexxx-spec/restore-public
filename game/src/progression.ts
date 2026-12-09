@@ -163,6 +163,7 @@ export function validateSave(value: unknown, content: Content = DEFAULT_CONTENT,
   for (const [id, reservation] of Object.entries(value.reservations)) {
     if (!validId(id) || !record(reservation) || typeof reservation.resourceId !== 'string' || !config.resources.some(resource => resource.id === reservation.resourceId) || !positiveInteger(reservation.amount) || !['reserved', 'committed', 'refunded'].includes(String(reservation.status))) fail('corrupt', 'Invalid resource reservation');
   }
+  if(config.attempts&&Object.values(save.reservations).some(r=>r.resourceId===config.attempts!.resourceId))fail('corrupt','Attempt energy cannot use generic reservations');
   if(config.attempts&&save.configVersion>=2)validateAttemptLedger(save,content,config.attempts);
   else if(value.energyAt!==undefined||value.attemptLedger!==undefined)fail('content-mismatch','Attempt ledger requires its configuration');
   if (value.session !== null) {

@@ -257,7 +257,7 @@ function swap(heroId: string): void {
   if (!state || (userPaused && modal !== 'collection')) return;
   if (canQueueHero()) { if (state.progress.squad.includes(heroId)) queuedHeroId = heroId; return; }
   if (!canAct()) return;
-  if (state.phase === 'arena') { command(state, { type: 'swap', id: heroId }); updateUI(); return; }
+  if (state.phase === 'arena') { if(command(state, { type: 'swap', id: heroId }))controls.clear(); updateUI(); return; }
   if (state.phase === 'world' || state.phase === 'scout') {
     perform({ type: 'checkpoint', checkpoint: { ...getCheckpoint(state), activeHeroId: heroId } });
   }
@@ -291,11 +291,11 @@ async function loadCurrent(): Promise<void> {
 }
 async function resumeExisting():Promise<void>{
   if(!save?.session?.attempt||!store||!renderer)return;
-  const session=save.session;userPaused=true;resetInputs();
+  const session=save.session,attempt=session.attempt!;userPaused=true;resetInputs();
   // Verify a recoverable snapshot and all needed textures before taking ownership.
-  restoreBattle(gameContent,toProgressView(save),session.attempt.resume);
-  await renderer.prepareEncounter(session.encounterId);
+  restoreBattle(gameContent,toProgressView(save),attempt.resume);
   try{
+    await renderer.prepareEncounter(session.encounterId);
     if(disposed)return;
     const result=await store.execute({id:id(),expectedRevision:save.revision,action:{type:'resume-encounter',sessionId:session.id,runId}});
     if(result.save.session?.attempt?.runId!==runId)throw new ProgressionError('session','Attempt resume lost ownership');
