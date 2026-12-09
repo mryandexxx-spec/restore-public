@@ -8,11 +8,13 @@ import {initialSave,toProgressView} from '../test-build/progression.js';
 import {createState,command,step,getZone,getView,charmPlacement} from '../test-build/core.js';
 const idle={x:0,y:0};
 function fixture(active='ivan',mob=false){
- const c=grayboxContent(unifiedContent(DEFAULT_CONTENT));
+ // Each fixture owns its definitions; changing an ordinary enemy must not
+ // mutate the shared sentinel used by the later boss immunity case.
+ const c=structuredClone(grayboxContent(unifiedContent(DEFAULT_CONTENT)));
  const encounter=c.encounters.find(e=>e.id==='q11-s1');
  delete encounter.waveSpawnIds;encounter.enemySpawns=[{id:'one',enemyId:'sentinel',x:700,y:380}];
  c.enemies.find(e=>e.id==='sentinel').maxHp=5000;
- if(mob)c.enemies.find(e=>e.id==='sentinel').kind='mob';
+ c.enemies.find(e=>e.id==='sentinel').kind=mob?'mob':'boss';
  const save=initialSave(c),p=toProgressView(save),at=WORLD_MAP.places.find(p=>p.id==='outskirts');
  p.regionId=WORLD_MAP.id;p.point={x:at.x,y:at.y};p.squad=['vanguard','ivan','yaga'];p.activeHeroId=active;
  const s=createState(c,p);assert.ok(command(s,{type:'scout',id:encounter.id}));assert.ok(command(s,{type:'enter'}));
@@ -73,7 +75,7 @@ test('Ivan focus only follows resolution of a real warning, not empty dodge; nex
 test('ultimate controls ordinary enemies but not bosses and never generates charge',()=>{
  const mob=fixture('yaga',true);mob.heroCombat.yaga.ultimate=100;use(mob,'ultimate');ticks(mob,8);
  assert.ok(mob.enemies[0].status.stunUntil>mob.tick);assert.equal(mob.heroCombat.yaga.ultimate,0);
- const boss=fixture('yaga');boss.heroCombat.yaga.ultimate=100;use(boss,'ultimate');ticks(boss,8);
+ const boss=fixture('yaga');assert.equal(boss.enemies[0].kind,'boss');boss.heroCombat.yaga.ultimate=100;use(boss,'ultimate');ticks(boss,8);
  assert.equal(boss.enemies[0].status.stunUntil,0);
  const v=fixture('vanguard',true);near(v);v.heroCombat.vanguard.ultimate=100;const old=v.enemies[0].x;use(v,'ultimate');ticks(v,8);
  assert.ok(v.enemies[0].x>old);assert.equal(v.heroCombat.vanguard.ultimate,0);const zone=getZone(v);assert.ok(canStand(v.enemies[0],v.enemies[0].radius,zone.walls,zone.bounds));
