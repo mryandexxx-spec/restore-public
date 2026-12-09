@@ -36,7 +36,7 @@ export interface GameState {
   phase: 'world' | 'scout' | 'arena' | 'result'; tick: number; time: number; content: Content; progress: ProgressView; regionId: string;
   player: Actor; enemies: Enemy[]; effects: Effect[]; events: GameEvent[]; eventSerial: number; effectSerial: number;
   activeHeroId: string; selectedWeaponId: string; heroHp: Record<string, number>; heroCombat: Record<string, HeroCombatState>;
-  visitedPlaces?: string[]; encounterId: string | null; returnPoint: Vec2 | null; result: Result | null;
+  visitedPlaces?: string[]; waveIndex?: number; encounterId: string | null; returnPoint: Vec2 | null; result: Result | null;
   targetId: string | null; aim: Aim | null; pendingHits: PendingHit[]; projectiles: Projectile[]; projectileSerial: number; attackSerial: number;
   dodgeCharges: number; dodgeRechargeRemaining: number; dodgeRemaining: number; dodgeDirection: Vec2; invulnerableFor: number; swapCooldown: number;
   message: string; movementCalls: number; movementMode: 'reference' | 'adapter';
@@ -139,13 +139,14 @@ function nearby(s: GameState): EncounterDef | null {
   return s.content.encounters.filter(e => e.regionId === s.regionId && canApproachEncounter(s.player, e) && encounterUnlocked(e,s.progress.restoredIds)).sort((a, b) => distance(s.player, a) - distance(s.player, b))[0] ?? null;
 }
 export function getView(s: GameState) {
-  const boss = s.enemies.find(e => e.kind === 'boss') ?? null, combat = s.heroCombat[s.activeHeroId]!;
+  const boss = s.enemies.find(e => e.kind === 'boss' && e.hp > 0) ?? s.enemies.find(e => e.kind === 'boss') ?? null, combat = s.heroCombat[s.activeHeroId]!;
   const encounter = getEncounter(s) ?? nearby(s), hero = getActiveHero(s), weapon = getWeapon(s);
   const cooldowns: Cooldowns = { ...combat.cooldowns, swap: s.swapCooldown, dodge: s.dodgeCharges > 0 ? 0 : s.dodgeRechargeRemaining };
   const service = s.content.restorations.find(r => r.regionId === s.regionId && r.kind === 'workshop' && s.progress.restoredIds.includes(r.id) && distance(s.player, r.point) <= 165) ?? null;
   return {
     phase: s.phase, hero, weapon, hp: s.player.hp, maxHp: s.player.maxHp, boss, bossHp: boss?.hp ?? 0, maxBossHp: boss?.maxHp ?? 0,
     encounter, cooldowns, ultimate: combat.ultimate, ultimateMax: s.content.combat.ultimateMax,
+    wave: encounter?.waveSpawnIds && s.waveIndex !== undefined ? { current: s.waveIndex + 1, total: encounter.waveSpawnIds.length } : null,
     dodgeCharges: s.dodgeCharges, maxDodgeCharges: s.content.combat.dodgeCharges, dodgeRechargeRemaining: s.dodgeRechargeRemaining,
     weaponLevel: s.progress.items[s.progress.equipment[s.activeHeroId]!]!.level,
     targetId: s.phase === 'arena' ? targetFor(s, weapon.range)?.id ?? null : null, manualTargetId: s.targetId,
@@ -215,6 +216,36 @@ function finish(s: GameState, kind: Result['kind']): void {
   event(s, 'result');
 }
 
+function spawnWave(s: GameState, encounter: EncounterDef, index: number): Enemy[] {
+  const ids = encounter.waveSpawnIds?.[index];
+  if (encounter.waveSpawnIds && !ids) throw new Error('Invalid wave index');
+  return encounter.enemySpawns.filter(spawn => !ids || ids.includes(spawn.id)).map(spawn => {
+    const def = getDefinition(s.content.enemies, spawn.enemyId);
+    return { id: 'enemy:' + encounter.id + ':' + spawn.id, definitionId: def.id, x: spawn.x, y: spawn.y, radius: def.radius, hp: def.maxHp, maxHp: def.maxHp, facing: { x: -1, y: 0 }, pose: 'idle' as const, poseTime: 0, poseRemaining: 0, kind: def.kind, color: def.color, damage: def.damage, attackCooldown: 1, telegraph: null };
+  });
+}
+/** A single authoritative objective transition per tick. No rewards or combat reset between waves. */
+function advanceObjective(s: GameState): boolean {
+  const encounter = getEncounter(s);
+  if (!encounter || s.phase !== 'arena') return false;
+  const waves = encounter.waveSpawnIds, index = s.waveIndex ?? 0;
+  const last = !waves || index === waves.length - 1;
+  const ids = last && encounter.objectiveSpawnIds ? encounter.objectiveSpawnIds : waves?.[index];
+  // Every named target must exist and be defeated; a missing target is never a victory.
+  const cleared = ids ? ids.length > 0 && ids.every(id => s.enemies.some(e => e.id === 'enemy:' + encounter.id + ':' + id && e.hp <= 0))
+    : s.enemies.length > 0 && s.enemies.every(e => e.hp <= 0);
+  if (!cleared) return false;
+  if (waves && !last) {
+    // Retain defeated actors for existing death presentation. All living combat state,
+    // projectile and cooldown clocks remain in this same fixed-step session.
+    s.waveIndex = index + 1;
+    s.enemies.push(...spawnWave(s, encounter, s.waveIndex));
+    s.targetId = null;
+    s.message = 'Волна ' + (s.waveIndex + 1) + ' из ' + waves.length;
+  } else finish(s, 'victory');
+  return true;
+}
+
 export function command(s: GameState, action: Command): boolean {
   if (action.type === 'scout') {
     if (s.phase !== 'world') return false;
@@ -233,10 +264,8 @@ export function command(s: GameState, action: Command): boolean {
     s.returnPoint = { x: s.player.x, y: s.player.y };
     const arena = getDefinition(s.content.arenas, encounter.arenaId).zone;
     resetCombat(s); s.player.x = arena.spawn.x; s.player.y = arena.spawn.y; s.player.facing = { x: 1, y: 0 }; pose(s.player, 'idle', 0);
-    s.enemies = encounter.enemySpawns.map(spawn => {
-      const def = getDefinition(s.content.enemies, spawn.enemyId);
-      return { id: 'enemy:' + encounter.id + ':' + spawn.id, definitionId: def.id, x: spawn.x, y: spawn.y, radius: def.radius, hp: def.maxHp, maxHp: def.maxHp, facing: { x: -1, y: 0 }, pose: 'idle' as const, poseTime: 0, poseRemaining: 0, kind: def.kind, color: def.color, damage: def.damage, attackCooldown: 1, telegraph: null };
-    });
+    if (encounter.waveSpawnIds) s.waveIndex = 0; else delete s.waveIndex;
+    s.enemies = spawnWave(s, encounter, 0);
     s.phase = 'arena'; s.result = null; s.effects = [];
     if(getMap(encounter.arenaId))s.visitedPlaces=[];else delete s.visitedPlaces;
     s.message = 'Автоатака в пределах дальности. Двигайтесь, используйте навыки и уклонение.';
@@ -245,7 +274,7 @@ export function command(s: GameState, action: Command): boolean {
   if (action.type === 'retreat') { if (s.phase !== 'arena') return false; finish(s, 'retreat'); return true; }
   if (action.type === 'return') {
     if (s.phase !== 'result' || !s.returnPoint || !s.result?.committed) return false;
-    s.player.x = s.returnPoint.x; s.player.y = s.returnPoint.y; s.phase = 'world'; delete s.visitedPlaces; s.enemies = []; s.effects = []; s.result = null; s.encounterId = null; s.returnPoint = null;
+    s.player.x = s.returnPoint.x; s.player.y = s.returnPoint.y; s.phase = 'world'; delete s.visitedPlaces; delete s.waveIndex; s.enemies = []; s.effects = []; s.result = null; s.encounterId = null; s.returnPoint = null;
     resetCombat(s); pose(s.player, 'idle', 0); s.message = 'Вы вернулись к месту входа.'; event(s, 'return'); return true;
   }
   if (action.type === 'swap') {
@@ -521,9 +550,7 @@ export function step(s: GameState, input: Input, dt: number = FIXED_DT, movement
     if (getWeapon(s).kind === 'blade' && hit.kind !== 'ward') cue.melee = true;
   }
   flyProjectiles(s, dt);
-  const objectiveIds=getEncounter(s)?.objectiveSpawnIds;
-  const objectives=objectiveIds?s.enemies.filter(e=>objectiveIds.some(id=>e.id==='enemy:'+s.encounterId+':'+id)):s.enemies;
-  if (objectives.length && objectives.every(e => e.hp <= 0)) { finish(s, 'victory'); return; }
+  if (advanceObjective(s)) return;
   const weapon = getWeapon(s), combat = s.heroCombat[s.activeHeroId]!;
   if (combat.cooldowns.auto <= 0 && s.dodgeRemaining <= 0 && s.player.pose !== 'skill' && s.player.pose !== 'hit' && !s.aim) {
     const target = targetFor(s, weapon.range);

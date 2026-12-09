@@ -19,11 +19,12 @@ export function grayboxContent(base:Content):Content {
     {id:'upper',enemyId:'sentinel',x:1840,y:560},{id:'middle',enemyId:'sentinel',x:2000,y:1520},
     {id:'lower',enemyId:'forge-keeper',x:1520,y:2480},{id:'ruins',enemyId:'sentinel',x:2400,y:3040},
     {id:'source',enemyId:'forge-keeper',x:4160,y:1520}
-   ]:[{id:'guardian',enemyId:'sentinel',x:700,y:380}],
+   ]:id==='s1'?[{id:'guardian',enemyId:'sentinel',x:700,y:380},{id:'guardian-next',enemyId:'sentinel',x:900,y:380}]:[{id:'guardian',enemyId:'sentinel',x:700,y:380}],
+   ...(id==='s1'?{waveSpawnIds:[['guardian'],['guardian-next']]}:{}),
    ...(id==='s4'?{objectiveSpawnIds:['source'],activationRange:520}:{}),
    rewardId:'q11-first-'+id,restorationId:'q11-r'+n,
-   threat:id==='s4'?'Верх — длинная открытая тропа; центр — ближе, но со стражем; низ — обход между скалами. HP, навыки и заряд сохраняются на всём маршруте.':'Существующий страж проверяет подход и возвращение. Это graybox, новый бестиарий ещё не включён.',
-   objective:id==='s4'?'Найдите источник на востоке и победите его стража. Остальных можно обойти. Тайник и руины необязательны.':description!};
+   threat:id==='s4'?'Верх — длинная открытая тропа; центр — ближе, но со стражем; низ — обход между скалами. HP, навыки и заряд сохраняются на всём маршруте.':id==='s1'?'Две последовательные группы. Здоровье, заряд и перезарядка сохраняются. Пока используются прежние стражи для проверки механики.':'Существующий страж проверяет подход и возвращение. Это graybox, новый бестиарий ещё не включён.',
+   objective:id==='s4'?'Найдите источник на востоке и победите его стража. Остальных можно обойти. Тайник и руины необязательны.':id==='s1'?'Победите обе волны, чтобы вернуть жителей.':description!};
  });
  return{...base,configVersion:base.configVersion+1,regions:[...base.regions,{id:regionId,epicId:'slavic',name:WORLD_MAP.name,zone:mapZone(WORLD_MAP),gates:WORLD_MAP.paths.filter(p=>p.requires).map(p=>({id:'q11-'+p.id,restorationId:p.requires!,wall:pathGate(WORLD_MAP,p)}))}],
   arenas:[...base.arenas,{id:ADVENTURE_MAP.id,name:ADVENTURE_MAP.name,zone:mapZone(ADVENTURE_MAP)},{id:'q11-clearing',name:'Поляна · graybox',zone:{bounds:{x:40,y:40,width:1040,height:680},spawn:{x:250,y:380},walls:[]}}],

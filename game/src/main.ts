@@ -326,7 +326,7 @@ function updateUI(): void {
   const next=destination?gameContent.encounters.find(e=>e.id===destination.encounterId)??null:view.nextEncounter;
   text('objective',next?next.name:destination?'Путь к логову открыт':'Долина оживает');
   text('objective-hint',destination&&!next?'Идите к востоку от Обзорного холма. Баня и двор остаются добровольными.':destination&&state.progress.restoredIds.includes('q11-r1')&&!state.progress.restoredIds.includes('q11-r3')&&!state.progress.restoredIds.includes('q11-r4')?'Выберите засеку или чащу — порядок свободный. Баня и двор необязательны.':next?(view.canScout&&view.encounter?.id===next.id?'Разведайте угрозу и решите, готовы ли войти.':next.objective):'Используйте мастерскую и попробуйте другой стиль боя.');
-  show('journey', !combat && state.phase !== 'result'); show('battle-top', combat); text('battle-name', view.encounter?.name ?? '');
+  show('journey', !combat && state.phase !== 'result'); show('battle-top', combat); text('battle-name', (view.encounter?.name ?? '') + (view.wave ? ' · '+view.wave.current+'/'+view.wave.total : ''));
   show('combat-actions', combat); show('world-help', !combat); show('explore', state.phase === 'world' && (view.canScout || !view.service));
   button('explore').disabled = !view.canScout || !(canAct()||canQueueScout()) || userPaused || !!modal;
   text('explore', view.canScout ? 'Разведать' + (state.progress.rewardedIds.includes(view.encounter!.rewardId) ? ' · повтор' : '') : 'Подойдите к цели');
