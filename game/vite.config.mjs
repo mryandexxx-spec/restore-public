@@ -60,7 +60,8 @@ export default defineConfig({
       },
     },
   ],
-  build: { target: 'es2022', sourcemap: false, assetsInlineLimit: 0, reportCompressedSize: true },
+  build: { target: 'es2022', sourcemap: false, assetsInlineLimit: 0, reportCompressedSize: true,
+    rollupOptions: { input: { game: resolve('index.html'), creatures: resolve('creatures.html') } } },
   server: { host: '127.0.0.1', port: 4173, strictPort: true },
   preview: { host: '127.0.0.1', port: 4173, strictPort: true },
 });

@@ -1,0 +1,12 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#18372f"><title>RESTORE — Образцы существ</title></head>
+<body><main id="creature-app">
+  <header><div><b>RESTORE · Образцы существ</b><small>2D-эталон · не сюжетный бой</small></div><a href="./">В игру</a></header>
+  <nav aria-label="Образец"><button id="wolf" aria-pressed="true">Волколак</button><button id="dragon" aria-pressed="false">Горыныч</button><button id="pause">Пауза</button><button id="release">Выгрузить</button></nav>
+  <div id="sample-stage" aria-label="Игровая сцена образца"></div>
+  <div id="sample-status" role="status">Готовим образец…</div>
+  <div id="head-targets" aria-label="Приоритетная голова" hidden><button data-head="0">I</button><button data-head="1">II</button><button data-head="2">III</button></div>
+  <div class="controls"><div class="roles"><button data-role="melee" aria-pressed="true">Клинок</button><button data-role="bow" aria-pressed="false">Лук</button><button data-role="magic" aria-pressed="false">Магия</button></div><button id="attack">Атаковать</button><button id="reset">Заново</button></div>
+  <details id="sample-tools"><summary>Движения и подсказка</summary><div id="poses"><button data-pose="idle">Стойка</button><button data-pose="walk">Ходьба</button><button data-pose="attack">Выпад</button><button data-pose="hit">Реакция</button><button data-pose="death">Падение</button><button id="mirror">Отразить</button><button id="contact">Контуры</button></div><p>Касание земли — подойти. Касание существа или кнопка I/II/III — выбрать цель. «Атаковать» подводит героя на нужную дистанцию. Головы предупреждают перед ударом; отойдите из зоны. «Заново» возвращает здоровье. Образец не меняет игровой прогресс.</p></details>
+  <div id="sample-load" hidden><span>Готовим набор…</span><button id="cancel-load">Отменить</button></div>
+</main><script type="module" src="/src/creature-reference.ts"></script></body></html>

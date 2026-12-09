@@ -2,9 +2,10 @@ import assert from 'node:assert/strict';
 import { existsSync, lstatSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { execFileSync } from 'node:child_process';
-import { encodeWalkReviews } from './review-video.mjs';
+import { encodeWalkReviews, encodeCreatureReviews } from './review-video.mjs';
 
 await encodeWalkReviews();
+await encodeCreatureReviews();
 
 let bytes = 0;
 let files = 0;
