@@ -73,7 +73,12 @@ async function probeKits(){
  await until('precision consumes existing mark at contact',s=>s.enemies.some(e=>e.id===victim.id&&e.hp<victim.hp&&e.status?.markUntil===0));
  await record('Ivan real mark and precision reaction');
  await swapTo('yaga');await until('swap cooldown clears before placed circle',s=>s.view.cooldowns.swap===0);
- await until('uninterrupted circle window',s=>s.enemies.every(e=>e.hp<=0||(e.telegraph?e.telegraph.remaining>.45:e.attackCooldown>.45)));
+ // A sampled warning window can expire while the browser is dispatching a
+ // native tap. Kite with the real stick before testing the released circle;
+ // damage interruption is tested separately and must remain enabled.
+ await move({x:120,y:120},false,false);
+ await until('out of current strike and warning areas',s=>s.enemies.every(e=>e.hp<=0||Math.hypot(e.x-s.player.x,e.y-s.player.y)>300&&(!e.telegraph||Math.hypot(e.telegraph.x-s.player.x,e.telegraph.y-s.player.y)>e.telegraph.radius+s.player.radius+24)));
+ await record('Yaga cast position outside incoming attacks');
  await page.locator('#ability2').click();await until('real placed circle',s=>s.tactics.zones.some(z=>z.owner==='yaga'));
  await swapTo('vanguard');await until('circle survives real swap',s=>s.tactics.zones.some(z=>z.owner==='yaga'));
  await record('Yaga real circle retains original owner after swap');tacticalProbed=true;
