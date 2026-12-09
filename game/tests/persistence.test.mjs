@@ -329,3 +329,37 @@ test('Q2 retreat spends full cost, defeat spends partial cost, invalid victory a
   assert.equal(loss.save.balances.energy,17);assert.equal(loss.save.attemptLedger['q2-defeat'].spent,1);assert.deepEqual(loss.save.rewardedIds,[]);
   const bad=structuredClone(loss.save);bad.reservations.bypass={resourceId:'energy',amount:1,status:'reserved'};assert.throws(()=>validateSave(bad,q2Content,Q2_LEDGER),code('corrupt'));
 });
+
+test('Q2 confirmed damaged battle releases reserve once atomically, archives the original and allows a new real attempt',async t=>{
+  const f=await fixture(t,q2Options),entry=await q2Entry(f),db=await rawConnection(t,f.dbName);
+  const broken=structuredClone(entry.save);broken.session.attempt.resume.player.x=-500;
+  await db.put('state',broken,'current');
+  const original=IDBObjectStore.prototype.add;
+  IDBObjectStore.prototype.add=function(...args){if(this.name==='receipts')throw new DOMException('Injected repair quota failure','QuotaExceededError');return original.apply(this,args);};
+  try{await assert.rejects(f.store.load(2000),code('storage'));}finally{IDBObjectStore.prototype.add=original;}
+  assert.deepEqual(await db.get('state','current'),broken);assert.equal(await db.get('state','failed-attempt-fault:'+broken.revision),undefined);
+  const recovered=await f.store.load(2000);
+  assert.equal(recovered.balances.energy,20);assert.equal(recovered.session,null);assert.equal(recovered.revision,broken.revision+1);
+  assert.deepEqual(recovered.attemptLedger['q2-attempt'],{...entry.save.attemptLedger['q2-attempt'],status:'released',spent:0,fault:'invalid-battle-checkpoint'});
+  for(const key of ['heroes','items','equipment','settings','checkpoint','restoredIds','rewardedIds','counters','reservations'])assert.deepEqual(recovered[key],entry.save[key]);
+  const receipt=await db.get('receipts','attempt-fault:'+broken.revision);assert.equal(receipt.outcome,'attempt-reserve-released');
+  assert.deepEqual((await db.get('state','failed-'+receipt.id)).raw,broken);
+  const other=await f.connect();assert.deepEqual(await other.load(3000),recovered);assert.deepEqual(await f.store.load(4000),recovered);
+  await assert.rejects(f.store.execute(op('fault-stale-finish',recovered,{type:'finish-encounter',sessionId:'q2-attempt',runId:'q2-window-a',outcome:'retreat'})),code('session'));
+  const next=await q2Entry(f,'after-fault','q2-window-c',recovered,4001);assert.equal(next.save.balances.energy,18);assert.ok(battle(next.save));
+});
+
+test('Q2 fault repair refuses restorable close, future checkpoint, permanent corruption and incompatible or stale builds',async t=>{
+  const f=await fixture(t,q2Options),entry=await q2Entry(f),db=await rawConnection(t,f.dbName);
+  assert.deepEqual(await f.store.load(10000000),entry.save,'ordinary close must retain the attempt and reserve');
+  const future=structuredClone(entry.save);future.session.attempt.resume.version=2;
+  const permanent=structuredClone(entry.save);permanent.session.attempt.resume.player.x=-500;permanent.balances.supplies=-1;
+  const incompatible=structuredClone(entry.save);incompatible.contentVersion++;incompatible.session.attempt.resume.player.x=-500;
+  const terminal=structuredClone(entry.save);terminal.session.attempt.resume.outcome='victory';
+  for(const invalid of [future,permanent,incompatible,terminal]){
+    await db.put('state',invalid,'current');await assert.rejects(f.store.load(2000));assert.deepEqual(await db.get('state','current'),invalid);
+  }
+  const broken=structuredClone(entry.save);broken.session.attempt.resume.player.x=-500;await db.put('state',broken,'current');
+  await db.put('control',{activeBuildId:'newer-build'},'current');await assert.rejects(f.store.load(2000),code('stale-build'));
+  assert.deepEqual(await db.get('state','current'),broken);
+});

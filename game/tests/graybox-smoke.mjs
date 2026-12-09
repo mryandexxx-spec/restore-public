@@ -7,10 +7,11 @@ import {DEFAULT_CONTENT,getWorldZone} from '../test-build/content.js';
 import {navigationPath} from '../test-build/map-navigation.js';
 import {measureUploads} from './gl-allocation-probe.mjs';
 import {waitForControlledBoot} from './controlled-boot.mjs';
+import {openParty} from './ui-actions.mjs';
 const build=JSON.parse(readFileSync('public/build-info.json'));
 const content=grayboxContent(DEFAULT_CONTENT),rows=[],errors=[],started=Date.now();
 const browser=await chromium.launch(process.env.RESTORE_RESOURCE_BROWSER_PATH?{executablePath:process.env.RESTORE_RESOURCE_BROWSER_PATH,args:['--use-angle=swiftshader','--enable-unsafe-swiftshader']}:{});
-let page,context,last;
+let page,context,last,tacticalProbed=false,faultInjected=false;
 const snap=async()=>{last=await page.evaluate(()=>window.restoreGame?.snapshot());assert.equal(last?.error,null);if(last?.ready)assert.equal(last.buildId,build.pwaBuildId);assert.ok(Date.now()-started<560000,'Graybox smoke deadline');return last;};
 const until=async(label,check,ms=20000)=>{const end=Date.now()+ms;while(Date.now()<end){const s=await snap();if(s?.ready&&!s.saving&&check(s))return s;await page.waitForTimeout(70);}throw Error(label+': '+JSON.stringify(last));};
 async function record(name,extra={}){const s=await snap();rows.push({name,elapsedMs:Date.now()-started,phase:s.phase,regionId:s.regionId,player:{x:s.player.x,y:s.player.y},restored:s.progress.restoredIds,visited:s.visitedPlaces,gl:await page.evaluate(()=>window.glSample()),sections:s.renderer.art.sections,textureCount:s.renderer.textureCount,...extra});console.log('PASS '+name);}
@@ -22,7 +23,7 @@ async function capture(name){
 
  await page.screenshot({path:'evidence/q11-'+name+'.jpg',type:'jpeg',quality:68});}
 async function stop(){await page.mouse.up();}
-async function move(to,allowResult=false){
+async function move(to,allowResult=false,useSkills=true){
  const box=await page.locator('#joystick').boundingBox(),x=box.x+box.width/2,y=box.y+box.height/2;
  await page.mouse.move(x,y);await page.mouse.down();let previous=null,stuck=0;
  try{for(let i=0;i<500;i++){
@@ -32,7 +33,7 @@ async function move(to,allowResult=false){
   assert.ok(stuck<18,'Blocked route to '+JSON.stringify(to));previous=s.player;
   const sx=(dx-dy)*.72,sy=(dx+dy)*.36,length=Math.hypot(sx,sy)||1;
   await page.mouse.move(x+sx/length*box.width*.36,y+sy/length*box.width*.36);
-  if(s.phase==='arena'){await page.keyboard.press('1');await page.keyboard.press('2');if(s.view.canUltimate)await page.keyboard.press('3');}
+  if(s.phase==='arena'&&useSkills){await page.keyboard.press('1');await page.keyboard.press('2');if(s.view.canUltimate)await page.keyboard.press('3');}
   await page.waitForTimeout(Math.min(180,Math.max(45,distance/(s.phase==='world'?260:175)*650)));
  }throw Error('Travel iteration cap');}finally{await stop();}
 }
@@ -52,7 +53,30 @@ async function fight(source=false){
  }throw Error('Combat deadline');
 }
 async function returnWorld(){await until('result committed',s=>s.result?.committed);await page.locator('#return').waitFor({state:'visible'});const t=Date.now();await page.locator('#return').click();await until('world returned',s=>s.phase==='world'&&s.renderer.activeScene==='game-world');await record('return world',{transitionMs:Date.now()-t});}
-async function shortStage(stage,place){await goWorld(place);await enter('q11-'+stage);if(stage==='s1'){const entry=await snap();assert.equal(entry.view.wave.current,1);assert.equal(entry.renderer.art.creatureResidency.resident.length,2);}await move({x:630,y:380},true);await fight();if(stage==='s1'){const complete=await snap();assert.equal(complete.view.wave.current,2);assert.ok(complete.enemies.some(e=>e.definitionId==='volkolak'&&e.hp===0));}await returnWorld();await until('encounter packs released',s=>!s.renderer.art.creatureResidency?.resident.length);}
+async function referenceSquad(){
+ await openParty(page);
+ for(const [slot,hero] of [[1,'ivan'],[2,'yaga']]){
+  await page.locator('[data-ui="slot:'+slot+'"]').click();await page.locator('[data-ui="assign:'+hero+'"]').click();
+  await until('reference squad '+hero,s=>s.progress.checkpoint.squadIds[slot]===hero);
+ }
+ await page.locator('#collection-close').click();await until('reference squad committed',s=>s.phase==='world'&&!s.paused);
+}
+async function swapTo(hero){await until('swap ready',s=>s.view.cooldowns.swap===0);await page.locator('#hero-'+hero).click();await until('active '+hero,s=>s.player.heroId===hero);}
+async function probeKits(){
+ await page.locator('#ability2').click();await until('real personal shield',s=>s.heroCombat.vanguard.shield?.hp===30);await record('vanguard real shield');
+ await swapTo('ivan');await move({x:360,y:380},false,false);
+ await page.locator('#ability1').click();
+ const marked=await until('released arrows actually mark',s=>s.enemies.some(e=>e.hp>0&&e.status?.markUntil>s.tick));
+ const victim=marked.enemies.find(e=>e.hp>0&&e.status?.markUntil>marked.tick);
+ await page.locator('#ability2').click();
+ await until('precision consumes existing mark at contact',s=>s.enemies.some(e=>e.id===victim.id&&e.hp<victim.hp&&e.status?.markUntil===0));
+ await record('Ivan real mark and precision reaction');
+ await swapTo('yaga');await until('swap cooldown clears before placed circle',s=>s.view.cooldowns.swap===0);
+ await page.locator('#ability2').click();await until('real placed circle',s=>s.tactics.zones.some(z=>z.owner==='yaga'));
+ await swapTo('vanguard');await until('circle survives real swap',s=>s.tactics.zones.some(z=>z.owner==='yaga'));
+ await record('Yaga real circle retains original owner after swap');tacticalProbed=true;
+}
+async function shortStage(stage,place){await goWorld(place);await enter('q11-'+stage);if(stage==='s1'){const entry=await snap();assert.equal(entry.view.wave.current,1);assert.equal(entry.renderer.art.creatureResidency.resident.length,2);}if(stage==='s1'&&!tacticalProbed&&last.progress.checkpoint.squadIds.includes('ivan'))await probeKits();await move({x:630,y:380},true);await fight();if(stage==='s1'){const complete=await snap();assert.equal(complete.view.wave.current,2);assert.ok(complete.enemies.some(e=>e.definitionId==='volkolak'&&e.hp===0));}await returnWorld();await until('encounter packs released',s=>!s.renderer.art.creatureResidency?.resident.length);}
 async function adventure(route){
  await goWorld('thicket');await enter('q11-s4');const before=await snap(),returnPoint=before.progress.session.checkpoint.point;
  assert.equal(before.renderer.art.sections.mapId,ADVENTURE_MAP.id);assert.ok(before.renderer.art.sections.resident<=16);assert.equal(before.renderer.art.creatureResidency.resident.length,2);assert.equal(before.enemies.find(e=>e.id.endsWith(':source')).kind,'object');
@@ -72,6 +96,25 @@ async function adventure(route){
    assert.deepEqual(resumed.heroHp,durable.heroHp);assert.deepEqual(resumed.visitedPlaces,durable.visitedPlaces);
    assert.ok(Math.hypot(resumed.player.x-durable.player.x,resumed.player.y-durable.player.y)<1);
    await record('same S4 attempt resumed offline',{sessionId:ack.progress.session.id,tick:durable.tick});
+   if(!faultInjected){
+    // Deliberate storage-fault injection, NOT a debug win or normal app closure.
+    // The following route is replayed with ordinary input after recovery.
+    faultInjected=true;await context.setOffline(false);
+    const prior=await snap(),sessionId=prior.progress.session.id;
+    await page.evaluate(async()=>{
+     const db=await new Promise((resolve,reject)=>{const r=indexedDB.open('restore-game');r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);});
+     await new Promise((resolve,reject)=>{const tx=db.transaction('state','readwrite'),st=tx.objectStore('state'),r=st.get('current');
+      r.onsuccess=()=>{const save=r.result;save.session.attempt.resume.player.x=-500;st.put(save,'current');};tx.oncomplete=resolve;tx.onabort=()=>reject(tx.error);});db.close();
+    });
+    await page.reload();await waitForControlledBoot(page,65000);
+    const recovered=await until('confirmed fault returned once to world',s=>s.phase==='world'&&s.progress.attemptLedger?.[sessionId]?.status==='released');
+    assert.equal(recovered.progress.session,null);assert.equal(recovered.progress.balances.energy,prior.progress.balances.energy+held.cost);
+    for(const key of ['heroes','items','equipment','rewardedIds','restoredIds','checkpoint'])assert.deepEqual(recovered.progress[key],prior.progress[key]);
+    assert.equal(await page.locator('#notice').textContent(),'Повреждённую точку боя восстановить нельзя. Резерв энергии возвращён один раз; постоянный прогресс сохранён.');
+    await page.reload();await waitForControlledBoot(page,65000);const again=await until('fault reload stays released',s=>s.phase==='world');
+    assert.equal(again.progress.balances.energy,recovered.progress.balances.energy);assert.deepEqual(again.progress.attemptLedger,recovered.progress.attemptLedger);
+    await record('injected unrecoverable checkpoint released reserve exactly once');return adventure(route);
+   }
    await context.setOffline(false);await page.locator('#resume').click();await until('resume released',s=>!s.paused);reloaded=true;
   }
  }
@@ -91,6 +134,7 @@ try{
   await capture('world-landscape');await page.setViewportSize({width:430,height:932});await page.waitForTimeout(300);await capture('world-portrait');
   await page.locator('#map-open').click();await capture('world-map-portrait');await page.locator('#map-close').click();
   if(order==='S3-S4')await page.setViewportSize({width:956,height:440});
+  if(order==='S3-S4')await referenceSquad();
   await shortStage('s1','outskirts');
   if(order==='S3-S4'){await shortStage('s3','barricade');await adventure('upper');await adventure('lower');}
   else{await adventure('middle');await shortStage('s3','barricade');}

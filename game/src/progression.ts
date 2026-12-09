@@ -13,7 +13,7 @@ export interface Settings { fps: 30 | 60; sound: boolean; directClips?: boolean 
 export interface OwnedHero { level: number }
 export interface OwnedItem { definitionId: string; level: number }
 export interface Reservation { resourceId: string; amount: number; status: 'reserved' | 'committed' | 'refunded' }
-export interface AttemptRecord { encounterId:string; cost:number; defeatCost:number; status:'reserved'|'settled'; spent?:number; outcome?:'victory'|'defeat'|'retreat' }
+export interface AttemptRecord { encounterId:string; cost:number; defeatCost:number; status:'reserved'|'settled'|'released'; spent?:number; outcome?:'victory'|'defeat'|'retreat'; fault?:'invalid-battle-checkpoint' }
 export interface AttemptState { runId:string; resume:BattleResume }
 export interface EncounterSession { id: string; encounterId: string; checkpoint: Checkpoint; attempt?:AttemptState }
 export interface AttemptPolicy { resourceId:string; capacity:number; startingGrant:number; recoveryMs:number; cost:number; defeatCost:number }
@@ -210,10 +210,12 @@ function validateAttemptLedger(save:SaveSnapshot,content:Content,policy:AttemptP
  for(const [id,a] of Object.entries(save.attemptLedger)){
   if(!validId(id)||!record(a)||!content.encounters.some(e=>e.id===a.encounterId&&e.tacticalRules==='reference-v1')||!positiveInteger(a.cost)||a.cost>policy.capacity||!positiveInteger(a.defeatCost)||a.defeatCost>=a.cost)fail('corrupt','Malformed attempt');
   if(a.status==='reserved'){
-   if(save.session?.id!==id||!save.session.attempt||save.session.encounterId!==a.encounterId||a.spent!==undefined||a.outcome!==undefined)fail('corrupt','Orphan attempt reserve');
+   if(save.session?.id!==id||!save.session.attempt||save.session.encounterId!==a.encounterId||a.spent!==undefined||a.outcome!==undefined||a.fault!==undefined)fail('corrupt','Orphan attempt reserve');
    held+=a.cost;
   }else if(a.status==='settled'){
-   if(!['victory','defeat','retreat'].includes(a.outcome??'')||a.spent!==(a.outcome==='defeat'?a.defeatCost:a.cost)||save.session?.id===id)fail('corrupt','Malformed settled attempt');
+   if(!['victory','defeat','retreat'].includes(a.outcome??'')||a.spent!==(a.outcome==='defeat'?a.defeatCost:a.cost)||save.session?.id===id||a.fault!==undefined)fail('corrupt','Malformed settled attempt');
+  }else if(a.status==='released'){
+   if(a.spent!==0||a.outcome!==undefined||a.fault!=='invalid-battle-checkpoint'||save.session?.id===id)fail('corrupt','Malformed released attempt');
   }else fail('corrupt','Unknown attempt status');
  }
  if(save.session?.attempt&&save.attemptLedger[save.session.id]?.status!=='reserved')fail('corrupt','Missing attempt reservation');

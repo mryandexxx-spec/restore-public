@@ -64,7 +64,10 @@ async function enter() {
   await wait('voluntary encounter', v => v.view.canScout && !v.saving);
   await click('#explore'); await wait('scouting', v => v.phase === 'scout');
   await click('#enter'); await wait('arena', v => v.phase === 'arena' && !v.saving && !v.paused);
-  await moveTo({x:555,y:380},30);
+  // Keep a real flight corridor. At the old close position the approaching
+  // guardian could overlap the release point: contact removed the arrow in the
+  // same tick, so polling live flights misdiagnosed a successful hit as no shot.
+  await moveTo({x:400,y:380},30);
 }
 async function retreat() {
   const current = await snapshot(); if(current.phase === 'arena') await click('#retreat');

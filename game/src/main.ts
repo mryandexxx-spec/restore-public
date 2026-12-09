@@ -47,6 +47,7 @@ let state: GameState | null = null, save: SaveSnapshot | null = null, store: Gam
 let renderer: RendererHandle | null = null, platform: PlatformHandle | null = null, commerce: CommercePort | null = null;
 let ready = false, disposed = false, saving = false, userPaused = false, modal: Modal = null;
 let preparingEncounter=false;
+let activeAttemptId:string|null=null;
 let pending: Pending | null = null, error: { code: string; message: string } | null = null;
 let queuedHeroId: string | null = null;
 let queuedScoutAction: 'scout' | 'decline' | null = null;
@@ -217,6 +218,7 @@ function startEncounter(): void {
   if(attempt&&attemptQuote(save!,Q2_LEDGER,Date.now())!.available<Q2_LEDGER.attempts!.cost){notice('Недостаточно энергии. Восстановление бесплатное.');return;}
   perform({ type: 'begin-encounter', sessionId, encounterId, checkpoint: getCheckpoint(state),...(attempt?{runId}:{}) }, result => {
     if (!state || result.save.session?.id !== sessionId || result.save.session.encounterId !== encounterId) throw new ProgressionError('session', 'Encounter changed before entry acknowledgement');
+    activeAttemptId=result.save.session.attempt?sessionId:null;
     if(result.save.session.attempt)state=restoreBattle(gameContent,toProgressView(result.save),result.save.session.attempt.resume);
     else{applyProgress(state,toProgressView(result.save));if(!command(state,{type:'enter'}))throw new ProgressionError('session','Committed encounter could not be entered');}
     mapUI.reset();
@@ -283,6 +285,7 @@ async function loadCurrent(): Promise<void> {
     await adoptIfNeeded(); save = await store.load();
   }
   await adoptIfNeeded();
+  if(store.diagnostics().recoveredAttemptId)notice('Повреждённую точку боя восстановить нельзя. Резерв энергии возвращён один раз; постоянный прогресс сохранён.');
   if (save.session && !save.session.attempt) {
     const recovery = await store.execute({ id: id(), expectedRevision: save.revision, action: { type: 'finish-encounter', sessionId: save.session.id, outcome: 'interrupted' } });
     save = recovery.save; lastCommit = { id: recovery.receipt.id, outcome: recovery.receipt.outcome, duplicate: recovery.duplicate };
@@ -300,6 +303,7 @@ async function resumeExisting():Promise<void>{
     const result=await store.execute({id:id(),expectedRevision:save.revision,action:{type:'resume-encounter',sessionId:session.id,runId}});
     if(result.save.session?.attempt?.runId!==runId)throw new ProgressionError('session','Attempt resume lost ownership');
     save=result.save;lastCommit={id:result.receipt.id,outcome:result.receipt.outcome,duplicate:result.duplicate};
+    activeAttemptId=session.id;
     state=restoreBattle(gameContent,toProgressView(save),save.session!.attempt!.resume);mapUI.reset();combatCues.reset(state);clock.reset();
     text('pause-text','Та же попытка восстановлена из последней подтверждённой точки. Продолжите бой.');
   }finally{renderer.releaseEncounterPreparation();}
@@ -412,10 +416,10 @@ function updateUI(): void {
     const partyKey=save.checkpoint.squadIds.join('|');
     if(element('scout-party').dataset.signature!==partyKey){element('scout-party').dataset.signature=partyKey;element('scout-party').innerHTML=save.checkpoint.squadIds.map(id=>'<div>'+portrait(id,getDefinition(gameContent.heroes,id).name)+'<span>'+getDefinition(gameContent.heroes,id).name+'</span></div>').join('');} text('scout-enemies', 'Противники: ' + encounter.enemySpawns.map(e => getDefinition(gameContent.enemies, e.enemyId).name).join(', '));
     text('scout-threat', encounter.threat); text('scout-objective', encounter.objective);
-    text('scout-reward', save.rewardedIds.includes(encounter.rewardId) ? 'Повторный бой без награды первого освобождения.' : 'Первое освобождение: +' + (reward.resources.supplies ?? 0) + ' припасов и восстановление места.');
+    text('scout-reward', save.rewardedIds.includes(encounter.rewardId) ? 'Повторный бой без награды первого освобождения.' : (reward.resources.supplies??0)>0?'Первое освобождение: +' + reward.resources.supplies + ' припасов и восстановление места.':'Первое освобождение: восстановление места и открытие пути.');
     const quote=encounter.tacticalRules==='reference-v1'?attemptQuote(save,Q2_LEDGER,Date.now()):null;
     show('scout-cost',!!quote);
-    if(quote)text('scout-cost','Энергия: '+quote.available+'/'+quote.capacity+' · вход '+quote.cost+' · поражение '+quote.defeatCost+(quote.available<quote.cost?' · +1 через '+Math.max(1,Math.ceil((quote.nextAt-Date.now())/60000))+' мин':'')+'.');
+    if(quote)text('scout-cost','Энергия: '+quote.available+'/'+quote.capacity+' · вход и отступление '+quote.cost+' · поражение '+quote.defeatCost+(quote.available<quote.cost?' · +1 через '+Math.max(1,Math.ceil((quote.nextAt-Date.now())/60000))+' мин':'')+'. После закрытия продолжается та же попытка.');
     text('enter',quote?'Войти · '+quote.cost+' энергии':'Войти на арену');
     button('enter').disabled = !(canAct()||canQueueScout())||!!quote&&quote.available<quote.cost; button('decline').disabled = !(canAct()||canQueueScout()||preparingEncounter); button('scout-prepare').disabled = !canAct();
   }
@@ -426,7 +430,10 @@ function updateUI(): void {
     text('result-kicker',result.committed?'ЛЕТОПИСЬ · ПОДТВЕРЖДЕНО':'ЛЕТОПИСЬ · СОХРАНЕНИЕ');
     text('result-title', result.kind === 'victory' ? result.committed ? 'Место снова живёт' : 'Победа — сохраняем результат' : result.kind === 'retreat' ? 'Возвращение к дороге' : 'Отряд отступил');
     text('result-text', result.kind === 'victory' ? result.committed ? restored.description : 'Подтверждаем награду и восстановление на устройстве.' : 'Награда за этот бой не начислена. Прежние достижения остались с вами.');
-    text('result-reward', result.committed ? result.kind === 'victory' ? result.firstClear ? 'Получено ' + getDefinition(gameContent.rewards, result.rewardId).resources.supplies + ' припасов. Восстановление сохранено.' : 'Первая награда уже получена. Сохранённое восстановление осталось с вами.' : 'Результат сохранён. Следующий обычный бой начнётся с полным здоровьем.' : 'Записываем результат на устройство…');
+    const supplies=getDefinition(gameContent.rewards,result.rewardId).resources.supplies??0;
+    const attempt=activeAttemptId?save.attemptLedger?.[activeAttemptId]:null;
+    const energy=attempt?.status==='settled'?' Энергия списана: '+attempt.spent+'.'+(attempt.spent!<attempt.cost?' Остаток резерва возвращён.':''):'';
+    text('result-reward', (result.committed ? result.kind === 'victory' ? result.firstClear ? (supplies>0?'Получено '+supplies+' припасов. ':'')+'Восстановление сохранено.' : 'Первая награда уже получена. Сохранённое восстановление осталось с вами.' : 'Результат сохранён. Следующий обычный бой начнётся с полным здоровьем.' : 'Записываем результат на устройство…')+energy);
     text('return', result.committed ? 'Вернуться в мир' : 'Сохраняем…'); button('return').disabled = !view.canReturn || !canAct();
   }
   show('map-panel',modal==='map'&&!currentError);
@@ -531,7 +538,7 @@ window.addEventListener('pagehide', event => { if (!event.persisted) clearInterv
 Object.defineProperty(window, 'restoreGame', { configurable: false, value: Object.freeze({ snapshot: () => structuredClone({
   ready, buildId: __PWA_BUILD_ID__, buildInfo: __BUILD_INFO__, phase: state?.phase ?? 'loading', paused: paused(), saving, error,
   player: state?.player ?? null, enemies: state?.enemies ?? [], progress: save, view: state ? getView(state) : null,
-  visitedPlaces:state?.visitedPlaces??[], regionId:state?.regionId, tactics:state?.tactics??null,
+  tick:state?.tick??0, visitedPlaces:state?.visitedPlaces??[], regionId:state?.regionId, tactics:state?.tactics??null,
   heroCombat: state?.heroCombat ?? {}, heroHp: state?.heroHp ?? {}, result: state?.result ?? null,
   projectiles: state?.projectiles ?? [], pendingAttacks: state?.pendingHits ?? [], events: state?.events ?? [],
   renderer: renderer?.diagnostics() ?? null, controls: controls.diagnostics(), storage: store?.diagnostics() ?? null,
