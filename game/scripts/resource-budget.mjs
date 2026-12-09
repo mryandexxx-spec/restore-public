@@ -15,7 +15,7 @@ export function resourceInventory(root, onInventory = () => {}) {
     }
   }
   visit();
-  const optional = file => /^actors\/factory-[a-z-]+-[a-f0-9]{16}\.webp$/.test(file);
+  const optional = file => /^(?:actors\/factory-[a-z-]+|creatures\/creature-[a-z-]+)-[a-f0-9]{16}\.webp$/.test(file);
   const precached = file => (pwaOptions.workbox.globPatterns.some(pattern => matchesGlob(file, pattern)) &&
     !pwaOptions.workbox.globIgnores.some(pattern => matchesGlob(file, pattern))) || file === 'build-info-sw.js';
   const sum = group => group.reduce((n, file) => n + file.bytes, 0);
