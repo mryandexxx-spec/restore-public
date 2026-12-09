@@ -15,6 +15,7 @@ export function grayboxContent(base:Content):Content {
   const at=WORLD_MAP.places.find(p=>p.id===node)!,n=id!.slice(1);
   return{id:'q11-'+id,regionId,arenaId:id==='s4'?ADVENTURE_MAP.id:'q11-clearing',name:name!+' · проба маршрута',x:at.x,y:at.y,radius:100,
    requiredRestoredIds:id==='s1'?[]:['q11-r1'],
+   ...(['s1','s2','s4'].includes(id!)?{tacticalRules:'reference-v1' as const}:{}),
    enemySpawns:id==='s4'?[
     {id:'upper',enemyId:'sentinel',x:1840,y:560},{id:'middle',enemyId:'sentinel',x:2000,y:1520},
     {id:'lower',enemyId:'forge-keeper',x:1520,y:2480},{id:'ruins',enemyId:'sentinel',x:2400,y:3040},

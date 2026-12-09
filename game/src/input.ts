@@ -1,17 +1,19 @@
-import type { Input, Vec2 } from './core.js';
+import type { Input, Vec2, AimSkill } from './core.js';
 import { screenToWorldInput } from './assets.js';
 export type ActionKey = 'ability1' | 'ability2' | 'ultimate' | 'dodge';
-type AimKey = 'ability1' | 'ultimate';
+type AimKey = AimSkill;
 export class Controls {
   private pointer: number | null = null;
   private x = 0; private y = 0;
   private keys = new Set<string>();
   private pending: Partial<Record<ActionKey, boolean>> = {};
   private pendingAim: Vec2 | undefined;
-  private aiming: { pointer: number; key: AimKey; origin: Vec2; direction?: Vec2; button: HTMLElement } | null = null;
+  private pendingAimKey: AimKey | undefined;
+  private pendingAimFraction: number | undefined;
+  private aiming: { pointer: number; key: AimKey; origin: Vec2; direction?: Vec2; fraction?: number; button: HTMLElement } | null = null;
   private cleanups: Array<() => void> = [];
   private destroyed = false;
-  constructor(private joystick: HTMLElement, private thumb: HTMLElement, private enabled: () => boolean, private preview: (key: AimKey | null, direction?: Vec2) => void) {
+  constructor(private joystick: HTMLElement, private thumb: HTMLElement, private enabled: () => boolean, private preview: (key: AimKey | null, direction?: Vec2, fraction?: number) => void, private secondAim:()=>boolean=()=>false) {
     this.listen(joystick, 'pointerdown', event => {
       const e = event as PointerEvent;
       if (!this.enabled() || this.pointer !== null || (e.pointerType === 'mouse' && e.button !== 0)) return;
@@ -36,8 +38,8 @@ export class Controls {
     target.addEventListener(name, listener, { passive: false }); this.cleanups.push(() => target.removeEventListener(name, listener));
   }
   bindAction(button: HTMLButtonElement, key: ActionKey): void {
-    const directional = key === 'ability1' || key === 'ultimate';
     this.listen(button, 'pointerdown', event => {
+      const directional=key==='ability1'||key==='ultimate'||key==='ability2'&&this.secondAim();
       if (!this.enabled() || button.disabled) return;
       const e = event as PointerEvent; if (e.pointerType === 'mouse' && e.button !== 0) return;
       e.preventDefault();
@@ -48,13 +50,13 @@ export class Controls {
     this.listen(button, 'pointermove', event => {
       const e = event as PointerEvent, aim = this.aiming; if (!aim || aim.pointer !== e.pointerId || !this.enabled()) return;
       const dx = e.clientX - aim.origin.x, dy = e.clientY - aim.origin.y;
-      if (Math.hypot(dx, dy) >= 14) { aim.direction = screenToWorldInput(dx, dy); this.preview(aim.key, aim.direction); }
+      if (Math.hypot(dx, dy) >= 14) { aim.direction=screenToWorldInput(dx,dy);aim.fraction=aim.key==='ability2'?Math.min(1,Math.hypot(dx,dy)/110):undefined;this.preview(aim.key,aim.direction,aim.fraction); }
       e.preventDefault();
     });
     this.listen(button, 'pointerup', event => {
       const e = event as PointerEvent, aim = this.aiming; if (!aim || aim.pointer !== e.pointerId) return;
       this.aiming = null;
-      if (this.enabled() && !button.disabled && Math.hypot(e.clientX - aim.origin.x, e.clientY - aim.origin.y) < 180) { this.pending[key] = true; this.pendingAim = aim.direction; }
+      if (this.enabled() && !button.disabled && Math.hypot(e.clientX - aim.origin.x, e.clientY - aim.origin.y) < 180) { this.pending[key]=true;this.pendingAim=aim.direction;this.pendingAimKey=aim.key;this.pendingAimFraction=aim.fraction; }
       else this.preview(null);
       try { if (button.hasPointerCapture(e.pointerId)) button.releasePointerCapture(e.pointerId); } catch {}
       e.preventDefault();
@@ -64,7 +66,7 @@ export class Controls {
   }
   queue(key: ActionKey): void { if (this.enabled()) this.pending[key] = true; }
   cancelAim(): void {
-    const aim = this.aiming; this.aiming = null; this.pendingAim = undefined; this.preview(null);
+    const aim = this.aiming; this.aiming=null;this.pendingAim=undefined;this.pendingAimKey=undefined;this.pendingAimFraction=undefined;this.preview(null);
     if (aim) try { if (aim.button.hasPointerCapture(aim.pointer)) aim.button.releasePointerCapture(aim.pointer); } catch {}
   }
   private move(e: PointerEvent): void {
@@ -84,8 +86,8 @@ export class Controls {
     const x = this.x + (this.keys.has('d') || this.keys.has('arrowright') ? 1 : 0) - (this.keys.has('a') || this.keys.has('arrowleft') ? 1 : 0);
     const y = this.y + (this.keys.has('s') || this.keys.has('arrowdown') ? 1 : 0) - (this.keys.has('w') || this.keys.has('arrowup') ? 1 : 0);
     const move = screenToWorldInput(x, y), sample: Input = { ...move, ...this.pending };
-    if (this.pendingAim) sample.aim = this.pendingAim;
-    this.pending = {}; this.pendingAim = undefined; return sample;
+    if(this.pendingAim){sample.aim=this.pendingAim;sample.aimSkill=this.pendingAimKey;sample.aimFraction=this.pendingAimFraction;}
+    this.pending={};this.pendingAim=undefined;this.pendingAimKey=undefined;this.pendingAimFraction=undefined;return sample;
   }
   diagnostics() { return { pointerActive: this.pointer !== null, keys: this.keys.size, pending: Object.keys(this.pending).length, aiming: !!this.aiming, listeners: this.cleanups.length, destroyed: this.destroyed }; }
   destroy(): void { if (this.destroyed) return; this.clear(); this.cleanups.forEach(cleanup => cleanup()); this.cleanups = []; this.destroyed = true; }

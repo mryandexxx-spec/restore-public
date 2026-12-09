@@ -30,6 +30,8 @@ export interface EncounterDef extends Vec2 {
   requiredRestoredIds?: string[]; objectiveSpawnIds?: string[]; activationRange?: number;
   /** Ordered, nonempty groups of unique spawn IDs. All earlier waves must be cleared; a final-wave objective may name a subset. */
   waveSpawnIds?: string[][];
+  /** Opt-in rule set for the new playable encounter, not a migration of legacy encounters. */
+  tacticalRules?: 'reference-v1';
   id: string; regionId: string; arenaId: string; name: string; radius: number; enemySpawns: EnemySpawn[];
   rewardId: string; restorationId: string; threat: string; objective: string;
 }
@@ -206,6 +208,7 @@ export function validateContent(c: Content): void {
     const region = getDefinition(c.regions, encounter.regionId), arena = getDefinition(c.arenas, encounter.arenaId);
     if (encounter.requiredRestoredIds && (new Set(encounter.requiredRestoredIds).size !== encounter.requiredRestoredIds.length || encounter.requiredRestoredIds.some(id=>!c.restorations.some(r=>r.id===id)))) throw new Error('Invalid encounter prerequisites');
     if (encounter.activationRange !== undefined && !positive(encounter.activationRange)) throw new Error('Invalid activation range');
+    if (encounter.tacticalRules !== undefined && encounter.tacticalRules !== 'reference-v1') throw new Error('Unknown tactical rule set');
     if (encounter.objectiveSpawnIds && (!encounter.objectiveSpawnIds.length || new Set(encounter.objectiveSpawnIds).size !== encounter.objectiveSpawnIds.length || encounter.objectiveSpawnIds.some(id=>!encounter.enemySpawns.some(spawn=>spawn.id===id)))) throw new Error('Invalid objective spawns');
     if (encounter.waveSpawnIds !== undefined) {
       const waves = encounter.waveSpawnIds;

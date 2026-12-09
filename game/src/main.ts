@@ -9,7 +9,7 @@ import { CollectionUI, installUIFactory, icon, portrait, skillIcons, skillLabels
 installUIFactory();
 import { factoryContent, unifiedContent } from './factory-content.js';
 import { DEFAULT_CONTENT, getDefinition } from './content.js';
-import { createState, applyProgress, command, getCheckpoint, getView, step, type GameState } from './core.js';
+import { createState, applyProgress, command, getCheckpoint, getView, step, getAbility, canAimSecond, type GameState } from './core.js';
 import { DEMO_LEDGER, ProgressionError, applyAction, canonical, getUpgradeQuote, toProgressView, type CommitResult, type Operation, type SaveAction, type SaveSnapshot } from './progression.js';
 import { openPersistence, type GameStore } from './persistence.js';
 import { createMockCommerce } from './mock-commerce.js';
@@ -64,9 +64,9 @@ let commitTask:Promise<void> = Promise.resolve();
 function backgroundCheckpoint(): boolean { return saving && pending?.operation.action.type === 'checkpoint' && state?.phase === 'world'; }
 function paused(): boolean { return updateHold || userPaused || !!modal || document.hidden || !ready || !!error || (saving && !backgroundCheckpoint()) || disposed; }
 function inputEnabled(): boolean { return !paused() && !!state && (state.phase === 'world' || state.phase === 'arena'); }
-const controls = new Controls(element('joystick'), element('thumb'), inputEnabled, (skill, direction) => {
-  if (!state) return; if (skill && direction) command(state, { type: 'aim', skill, direction }); else command(state, { type: 'cancel-aim' });
-});
+const controls = new Controls(element('joystick'), element('thumb'), inputEnabled, (skill,direction,fraction) => {
+  if(!state)return;if(skill&&direction)command(state,{type:'aim',skill,direction,fraction});else command(state,{type:'cancel-aim'});
+},()=>!!state&&canAimSecond(state));
 controls.bindAction(button('ability1'), 'ability1'); controls.bindAction(button('ability2'), 'ability2'); controls.bindAction(button('ultimate'), 'ultimate'); controls.bindAction(button('dodge'), 'dodge');
 
 function notice(message: string): void {
@@ -342,13 +342,15 @@ function updateUI(): void {
     if(use.getAttribute('href')!==href)use.setAttribute('href',href);
     const progress=key==='ultimate'?view.ultimate/view.ultimateMax:1-view.cooldowns[key]/Math.max(.001,view.hero.skills[key].cooldown);
     const fill=Math.max(0,Math.min(1,progress))*100+'%';if(control.style.getPropertyValue('--progress')!==fill)control.style.setProperty('--progress',fill);
-    const label=skillLabels[view.hero.id]?.[j]??view.hero.skills[key].name;if(control.querySelector('span')!.textContent!==label)control.querySelector('span')!.textContent=label;
-    control.setAttribute('aria-label',view.hero.skills[key].name+(key==='ultimate'?' · заряд '+Math.floor(progress*100)+'%':view.cooldowns[key]>0?' · готовность через '+view.cooldowns[key].toFixed(1)+' с':' · готово'));
+    const ability=getAbility(state,key);
+    const label=view.tactical&&key==='ability2'&&view.hero.id==='ivan'?'Точный выстрел':skillLabels[view.hero.id]?.[j]??ability.name;
+    if(control.querySelector('span')!.textContent!==label)control.querySelector('span')!.textContent=label;
+    control.setAttribute('aria-label',ability.name+(key==='ultimate'?' · заряд '+Math.floor(progress*100)+'%':view.cooldowns[key]>0?' · готовность через '+view.cooldowns[key].toFixed(1)+' с':' · готово'));
   }
   button('ability1').querySelector('small')!.textContent = view.cooldowns.ability1 > 0 ? view.cooldowns.ability1.toFixed(1) : 'I';
   button('ability2').querySelector('small')!.textContent = view.cooldowns.ability2 > 0 ? view.cooldowns.ability2.toFixed(1) : 'II';
   button('ultimate').querySelector('small')!.textContent = Math.floor(view.ultimate / view.ultimateMax * 100) + '%';
-  text('dodge-count', String(view.dodgeCharges)); text('hp-label', Math.ceil(view.hp) + ' / ' + view.maxHp);
+  text('dodge-count', String(view.dodgeCharges)); text('hp-label', Math.ceil(view.hp) + ' / ' + view.maxHp + (view.tactical?.shield?' · Щит '+Math.ceil(view.tactical.shield):view.tactical?.focus?' · Прицел':''));
   updateSquad();
   show('scout-panel', state.phase === 'scout' && !modal && !currentError && !userPaused);
   if (state.phase === 'scout' && view.encounter) {
@@ -476,7 +478,7 @@ window.addEventListener('pagehide', event => { if (!event.persisted) clearInterv
 Object.defineProperty(window, 'restoreGame', { configurable: false, value: Object.freeze({ snapshot: () => structuredClone({
   ready, buildId: __PWA_BUILD_ID__, buildInfo: __BUILD_INFO__, phase: state?.phase ?? 'loading', paused: paused(), saving, error,
   player: state?.player ?? null, enemies: state?.enemies ?? [], progress: save, view: state ? getView(state) : null,
-  visitedPlaces:state?.visitedPlaces??[], regionId:state?.regionId,
+  visitedPlaces:state?.visitedPlaces??[], regionId:state?.regionId, tactics:state?.tactics??null,
   heroCombat: state?.heroCombat ?? {}, heroHp: state?.heroHp ?? {}, result: state?.result ?? null,
   projectiles: state?.projectiles ?? [], pendingAttacks: state?.pendingHits ?? [], events: state?.events ?? [],
   renderer: renderer?.diagnostics() ?? null, controls: controls.diagnostics(), storage: store?.diagnostics() ?? null,

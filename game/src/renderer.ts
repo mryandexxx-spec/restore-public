@@ -3,7 +3,7 @@ import { CameraImpulse } from './combat-cues.js';
 import { isFactoryHero } from './factory-content.js';
 import { FOREST_FLOOR_COLOR } from './landscape-edge.js';
 import Phaser from 'phaser';
-import { getZone, getWeapon, getView, getSkillRange, type Actor, type GameState, type MovementPort, type Rect, type Vec2 } from './core.js';
+import { getZone, getWeapon, getView, getSkillRange, charmPlacement, CHARM_RADIUS, type Actor, type GameState, type MovementPort, type Rect, type Vec2 } from './core.js';
 import { getDefinition } from './content.js';
 import { BODY_ATLAS, BODY_SCALE, BODY_HANDS, BODY_FOOT_Y, BODY_FRAME_HEIGHT, ISO_X, ISO_Y, preloadActors, project, screenToWorldInput, bodyFrame } from './assets.js';
 import { WORLD_ASSETS, preloadWorldAssets, worldAssetsReady } from './world-assets.js';
@@ -331,12 +331,31 @@ export function createRenderer(host: HTMLElement, options: RendererOptions): Ren
       else for(const effect of s.effects){if(effect.kind==='dodge-dust'||!feedbackBaseline&&(effect.kind==='telegraph'||effect.kind==='slash'||effect.kind==='hit'||effect.melee))continue;if(effect.kind==='projectile-expire'||effect.projectile&&!projectileBaseline)continue;const p=project(effect.x,effect.y),alpha=Math.min(1,Math.max(0,effect.ttl/effect.maxTtl)),w=effect.radius*2*ISO_X*Math.SQRT2,h=effect.radius*2*ISO_Y*Math.SQRT2;
         this.effects.fillStyle(effect.color,effect.kind==='telegraph'?.13+.2*(1-alpha):alpha*.18).fillEllipse(p.x,p.y,w,h).lineStyle(effect.kind==='slash'?5:2.5,effect.color,.85*alpha+.1).strokeEllipse(p.x,p.y,w,h);
       }
+      if(s.phase==='arena'&&s.tactics){
+        const ring=(x:number,y:number,r:number,color:number,alpha:number)=>{const p=project(x,y);this.effects.fillStyle(color,alpha*.2).fillEllipse(p.x,p.y,r*2*ISO_X*Math.SQRT2,r*2*ISO_Y*Math.SQRT2).lineStyle(2.5,color,alpha).strokeEllipse(p.x,p.y,r*2*ISO_X*Math.SQRT2,r*2*ISO_Y*Math.SQRT2);};
+        for(const z of s.tactics.zones)ring(z.x,z.y,z.radius,0xc0a1f2,.8);
+        const combat=s.heroCombat[s.activeHeroId]!;
+        if(combat.shield&&combat.shield.hp>0&&combat.shield.until>s.tick)ring(s.player.x,s.player.y,32,0x88e0bf,.9);
+        if((combat.focusUntil??0)>s.tick)ring(s.player.x,s.player.y,23,0xffdca0,.8);
+        for(const enemy of s.enemies){
+          const st=enemy.status;if(!st||enemy.hp<=0)continue;
+          if(st.slowUntil>s.tick||st.stunUntil>s.tick)ring(enemy.x,enemy.y,enemy.radius+9,0x99c6ff,.82);
+          const p=project(enemy.x,enemy.y);
+          if(st.markUntil>s.tick)this.effects.fillStyle(0xffd16b,.95).fillTriangle(p.x,p.y-104,p.x-8,p.y-117,p.x+8,p.y-117);
+          if(st.exposeUntil>s.tick)this.effects.lineStyle(3,0xf58d93,.95).strokeCircle(p.x+14,p.y-112,6);
+        }
+      }
       this.projectileFeel.update(this.effects, s);
       if (!feedbackBaseline) { drawFeedback(this.feedbackInk, this.feedback, reducedMotion.matches, fpsLimit); drawWarnings(this.warningInk, s); }
       const targetId=getView(s).targetId,target=s.enemies.find(e=>e.id===targetId&&e.hp>0);
       if(target){const p=project(target.x,target.y);this.effects.lineStyle(3,0xffdb9c,.95).strokeEllipse(p.x,p.y,95,46);}
       const p=project(s.player.x,s.player.y);
-      if(s.aim){const range=getSkillRange(s,s.aim.skill),end=project(s.player.x+s.aim.direction.x*range,s.player.y+s.aim.direction.y*range);this.effects.lineStyle(7,0xd1f8d7,.6).lineBetween(p.x,p.y,end.x,end.y).fillStyle(0xd1f8d7,.7).fillCircle(end.x,end.y,7);}
+      if(s.aim){
+        const range=getSkillRange(s,s.aim.skill),charm=s.aim.skill==='ability2'&&s.activeHeroId==='yaga'&&!!s.tactics;
+        const point=charm?charmPlacement(s,s.aim.direction,s.aim.fraction):{x:s.player.x+s.aim.direction.x*range,y:s.player.y+s.aim.direction.y*range};
+        const end=project(point.x,point.y);this.effects.lineStyle(7,0xd1f8d7,.6).lineBetween(p.x,p.y,end.x,end.y).fillStyle(0xd1f8d7,.7).fillCircle(end.x,end.y,7);
+        if(charm)this.effects.lineStyle(3,0xc0a1f2,.9).strokeEllipse(end.x,end.y,CHARM_RADIUS*2*ISO_X*Math.SQRT2,CHARM_RADIUS*2*ISO_Y*Math.SQRT2);
+      }
       const focus=this.cameraTarget(s);
       if(!this.focus)this.focus={...focus};
       const t=delta>0?1-Math.exp(-delta/160):1;this.focus.x+=(focus.x-this.focus.x)*t;this.focus.y+=(focus.y-this.focus.y)*t;
