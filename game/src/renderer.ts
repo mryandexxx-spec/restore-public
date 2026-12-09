@@ -106,7 +106,7 @@ export function createRenderer(host: HTMLElement, options: RendererOptions): Ren
   class PlayScene extends Phaser.Scene {
     private views = new Map<string, ActorView>();
     private paintedViews = new Map<string, PaintedActor | DirectActor | FactoryActor>();
-    private wolfViews=new Map<string,{body:Phaser.GameObjects.Image;health:Phaser.GameObjects.Graphics}>();
+    private wolfViews=new Map<string,{body:Phaser.GameObjects.Image;health:Phaser.GameObjects.Graphics;deathAge:number}>();
     private sourceViews=new Map<string,{body:Phaser.GameObjects.Graphics;health:Phaser.GameObjects.Graphics}>();
     private bodies = new Map<string, Phaser.Physics.Arcade.Body>();
     private wallBodies: Phaser.Physics.Arcade.StaticBody[] = [];
@@ -289,15 +289,17 @@ export function createRenderer(host: HTMLElement, options: RendererOptions): Ren
       zone.walls.forEach(wall => this.wall(wall, this.location === 'world' ? 0x6a8072 : 0x7d8c87));
       this.fitCamera();
     }
-    private specialActor(enemy:Enemy):boolean {
+    private specialActor(enemy:Enemy,delta:number):boolean {
       if(!enemy.art)return false;
       const p=project(enemy.x,enemy.y),accent=this.feedback.accent(enemy,reducedMotion.matches);
       const health=(g:Phaser.GameObjects.Graphics)=>{g.clear();if(enemy.hp>0)g.fillStyle(0x152b2a,.9).fillRoundedRect(p.x-34,p.y-136,68,9,4).fillStyle(enemy.color).fillRoundedRect(p.x-31,p.y-133,62*enemy.hp/enemy.maxHp,3,1).setDepth(p.y+2);};
       if(enemy.art==='wolf'){
-        const id=wolfFrame(enemy),f=creatureData.frames[id]!;
-        if(!this.textures.exists(f.key))throw Error('Creature pack not prepared');
         let v=this.wolfViews.get(enemy.id);
-        if(!v){v={body:this.add.image(p.x,p.y,f.key,String(id)).setOrigin(.5,WOLF_ORIGIN_Y/256),health:this.add.graphics()};this.wolfViews.set(enemy.id,v);}
+        const deathAge=enemy.hp<=0?Math.min(1,(v?.deathAge??0)+Math.max(0,delta)/1000):0;
+        const id=wolfFrame(enemy.hp<=0?{...enemy,poseTime:Math.max(enemy.poseTime,deathAge)}:enemy),f=creatureData.frames[id]!;
+        if(!this.textures.exists(f.key))throw Error('Creature pack not prepared');
+        if(!v){v={body:this.add.image(p.x,p.y,f.key,String(id)).setOrigin(.5,WOLF_ORIGIN_Y/256),health:this.add.graphics(),deathAge};this.wolfViews.set(enemy.id,v);}
+        v.deathAge=deathAge;
         v.body.setTexture(f.key,String(id)).setPosition(p.x+accent.x,p.y+accent.y).setScale(wolfMirror(enemy)*WOLF_SCALE,WOLF_SCALE).setDepth(p.y+.5).setTint(accent.warmth>.3?0xff8a8a:0xffffff);
         health(v.health);
       }else{
@@ -314,8 +316,8 @@ export function createRenderer(host: HTMLElement, options: RendererOptions): Ren
       }
       return true;
     }
-    private actor(actor: Actor, s: GameState, player: boolean): void {
-      if(!player&&this.specialActor(actor as Enemy))return;
+    private actor(actor: Actor, s: GameState, player: boolean,delta:number): void {
+      if(!player&&this.specialActor(actor as Enemy,delta))return;
       if (artPilot) {
         let painted = this.paintedViews.get(actor.id);
         const direct = player && !!s.content.heroes.find(hero => hero.id === s.activeHeroId)?.costumes && (directMode || getWeapon(s).kind === 'bow' || s.progress.costumes?.[s.activeHeroId] === 'scarlet');
@@ -359,7 +361,7 @@ export function createRenderer(host: HTMLElement, options: RendererOptions): Ren
       this.worldArt?.update(s);
       this.arenaArt?.update(s);
       const actors:Actor[]=[s.player,...(this.location==='arena'?s.enemies:[])],ids=new Set(actors.map(a=>a.id));
-      actors.forEach(a=>this.actor(a,s,a===s.player));
+      actors.forEach(a=>this.actor(a,s,a===s.player,delta));
       for(const [id,view]of this.views)if(!ids.has(id)){view.container.destroy(true);view.health.destroy();this.views.delete(id);}
       for(const [id,view]of this.paintedViews)if(!ids.has(id)){view.destroy();this.paintedViews.delete(id);}
       for(const [id,v]of this.wolfViews)if(!ids.has(id)){v.body.destroy();v.health.destroy();this.wolfViews.delete(id);}

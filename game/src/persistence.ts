@@ -91,7 +91,11 @@ export class GameStore {
     if (!record(operation)) fail('invalid', 'Invalid operation envelope');
     checkId(operation.id);
     if (!integer(operation.expectedRevision)) fail('invalid', 'Invalid expected revision');
-    const payload = canonical(operation.action), tx = this.transaction();
+    const rawPayload=canonical(operation.action);
+    // Combat snapshots can be large. Keep a cryptographic identity, not a second full copy in the journal.
+    const compact=operation.action.type==='checkpoint-battle'||operation.action.type==='finish-encounter'&&operation.action.proof!==undefined;
+    const payload=compact?'sha256:'+Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(rawPayload))),b=>b.toString(16).padStart(2,'0')).join(''):rawPayload;
+    const tx=this.transaction();
     try {
       const stateStore = tx.objectStore('state'), receiptStore = tx.objectStore('receipts');
       const control = await tx.objectStore('control').get('current'); validateControl(control); writable(control, this.options.buildId);
@@ -104,7 +108,7 @@ export class GameStore {
       }
       if (current.revision !== operation.expectedRevision) fail('conflict', 'Progress changed in another window; reload the latest revision');
       if (current.revision === Number.MAX_SAFE_INTEGER) fail('invalid', 'Save revision overflow');
-      const { save, outcome } = applyAction(current, operation.action, this.content, this.config, this.options.allowMockCommerce === true);
+      const { save, outcome } = applyAction(current, operation.action, this.content, this.config, this.options.allowMockCommerce === true,now);
       save.revision += 1; save.savedAt = Math.max(current.savedAt, now); validateSave(save, this.content, this.config);
       const receipt: Receipt = { id: operation.id, payload, revision: save.revision, outcome, committedAt: save.savedAt };
       await stateStore.put(save, 'current'); await receiptStore.add(receipt, operation.id);

@@ -27,7 +27,7 @@ export function grayboxContent(base:Content):Content {
    threat:id==='s4'?'Верх — длинная открытая тропа; центр — ближе, но со стражем; низ — обход между скалами. HP, навыки и заряд сохраняются на всём маршруте.':id==='s1'?'Две волны: страж и волколак. Волколак преследует и предупреждает перед броском. Здоровье, заряд и перезарядка сохраняются.':id==='s2'?'Разрушьте светящийся источник проклятия; стража можно обойти.':'Существующий страж проверяет подход и возвращение. Остальной бестиарий пока не включён.',
    objective:id==='s4'?'Найдите и разрушьте источник чар на востоке. Остальных можно обойти. Тайник и руины необязательны.':id==='s1'?'Победите обе волны, чтобы вернуть жителей.':id==='s2'?'Разрушьте источник проклятия. Зачистка стража необязательна.':description!};
  });
- return{...base,configVersion:base.configVersion+1,regions:[...base.regions,{id:regionId,epicId:'slavic',name:WORLD_MAP.name,zone:mapZone(WORLD_MAP),gates:WORLD_MAP.paths.filter(p=>p.requires).map(p=>({id:'q11-'+p.id,restorationId:p.requires!,wall:pathGate(WORLD_MAP,p)}))}],
+ return{...base,configVersion:base.configVersion+2,regions:[...base.regions,{id:regionId,epicId:'slavic',name:WORLD_MAP.name,zone:mapZone(WORLD_MAP),gates:WORLD_MAP.paths.filter(p=>p.requires).map(p=>({id:'q11-'+p.id,restorationId:p.requires!,wall:pathGate(WORLD_MAP,p)}))}],
   arenas:[...base.arenas,{id:ADVENTURE_MAP.id,name:ADVENTURE_MAP.name,zone:mapZone(ADVENTURE_MAP)},{id:'q11-clearing',name:'Поляна · graybox',zone:{bounds:{x:40,y:40,width:1040,height:680},spawn:{x:250,y:380},walls:[]}}],
   enemies:[...base.enemies,
     {id:'volkolak',name:'Волколак',art:'wolf',kind:'mob',color:0xb5b39a,maxHp:144,damage:16,speed:122,radius:34,attackRange:150,telegraphSeconds:7/12,telegraphRadius:56,cooldown:1.75},

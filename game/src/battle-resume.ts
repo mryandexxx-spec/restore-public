@@ -1,0 +1,126 @@
+import type {Content,ProgressView,Vec2} from './content.js';
+import {canStand,getDefinition} from './content.js';
+import {getMap} from './graybox-layout.js';
+import {createState,command,getZone,FIXED_DT,CHARM_RADIUS,type Actor,type GameState,type Result,type Enemy} from './core.js';
+export const BATTLE_RESUME_VERSION=1;
+type Outcome=Result['kind'];
+/** Only gameplay data; content, inventory, entitlement, effects, aim and input are not persisted here. */
+export interface BattleResume {
+ version:1; encounterId:string; tick:number; outcome:Outcome|null;
+ player:GameState['player']; enemies:GameState['enemies']; activeHeroId:string; selectedWeaponId:string;
+ heroHp:GameState['heroHp']; heroCombat:GameState['heroCombat']; waveIndex:number|null; visitedPlaces:string[];
+ targetId:string|null; pendingHits:GameState['pendingHits']; projectiles:GameState['projectiles']; projectileSerial:number; attackSerial:number;
+ dodgeCharges:number; dodgeRechargeRemaining:number; dodgeRemaining:number; dodgeDirection:Vec2; invulnerableFor:number; swapCooldown:number;
+ tactics:NonNullable<GameState['tactics']>;
+}
+const assert=(ok:unknown,message:string)=>{if(!ok)throw Error('Battle checkpoint: '+message);};
+const rec=(v:unknown):v is Record<string,unknown>=>!!v&&typeof v==='object'&&!Array.isArray(v);
+const num=(n:unknown,min=0,max=Number.MAX_SAFE_INTEGER):n is number=>typeof n==='number'&&Number.isFinite(n)&&n>=min&&n<=max;
+const int=(n:unknown,min=0,max=Number.MAX_SAFE_INTEGER):n is number=>num(n,min,max)&&Number.isSafeInteger(n);
+const vec=(v:unknown):v is Vec2=>rec(v)&&num(v.x,-1e7,1e7)&&num(v.y,-1e7,1e7);
+const dir=(v:unknown):boolean=>vec(v)&&Math.hypot(v.x,v.y)<=1.00001;
+const tags=['heavy','mark','precision','snare','knockback','vortex'];
+function safeJson(v:unknown,depth=0):boolean{
+ if(depth>16)return false;
+ if(v===null||typeof v==='boolean'||typeof v==='string'&&v.length<1024)return true;
+ if(typeof v==='number')return Number.isFinite(v);
+ if(Array.isArray(v))return v.length<=256&&v.every(x=>safeJson(x,depth+1));
+ return rec(v)&&Object.keys(v).length<=256&&Object.values(v).every(x=>safeJson(x,depth+1));
+}
+function actor(a:Actor,zone:ReturnType<typeof getZone>){
+ assert(rec(a)&&vec(a)&&num(a.radius,1,512)&&num(a.maxHp,1)&&num(a.hp,0,a.maxHp)&&dir(a.facing)&&['idle','walk','attack','skill','dodge','hit','dead'].includes(a.pose)&&num(a.poseTime)&&num(a.poseRemaining,0,1000),'actor fields');
+ assert(canStand(a,a.radius,zone.walls,zone.bounds),'actor outside walkable geometry');
+ if(a.action)assert(['bow','cast'].includes(a.action.clip)&&num(a.action.windup,0,10)&&num(a.action.cycle,0,10)&&num(a.action.duration,0,30)&&dir(a.action.direction),'gesture');
+}
+function projectileSpec(v:unknown){
+ assert(rec(v)&&['arrow','ice','fire'].includes(String(v.visual))&&num(v.speed,1,10000)&&num(v.radius,1,100),'projectile spec');
+}
+export function captureBattle(s:GameState):BattleResume{
+ if(!s.tactics||!s.encounterId||!['arena','result'].includes(s.phase))throw Error('No resumable battle');
+ const result:BattleResume={
+  version:1,encounterId:s.encounterId,tick:s.tick,outcome:s.phase==='result'?s.result!.kind:null,
+  player:s.player,enemies:s.enemies,activeHeroId:s.activeHeroId,selectedWeaponId:s.selectedWeaponId,heroHp:s.heroHp,heroCombat:s.heroCombat,
+  waveIndex:s.waveIndex??null,visitedPlaces:s.visitedPlaces??[],targetId:s.targetId,pendingHits:s.pendingHits,projectiles:s.projectiles,
+  projectileSerial:s.projectileSerial,attackSerial:s.attackSerial,dodgeCharges:s.dodgeCharges,dodgeRechargeRemaining:s.dodgeRechargeRemaining,
+  dodgeRemaining:s.dodgeRemaining,dodgeDirection:s.dodgeDirection,invulnerableFor:s.invulnerableFor,swapCooldown:s.swapCooldown,tactics:s.tactics
+ };
+ // Undefined optional fields are not canonical JSON. The durable copy never keeps object aliases.
+ return JSON.parse(JSON.stringify(result)) as BattleResume;
+}
+export function initialBattle(content:Content,progress:ProgressView,encounterId:string):BattleResume{
+ const s=createState(content,progress);
+ if(!command(s,{type:'scout',id:encounterId})||!command(s,{type:'enter'})||!s.tactics)throw Error('Encounter is not resumable');
+ return captureBattle(s);
+}
+/** Validate against committed content and squad, not caller-supplied reward or ownership data. */
+export function restoreBattle(content:Content,progress:ProgressView,raw:unknown,expectedOutcome:Outcome|null=null):GameState{
+ assert(rec(raw)&&safeJson(raw)&&JSON.stringify(raw).length<=131072,'bounded finite JSON');
+ const b=raw as unknown as BattleResume;
+ assert(b.version===BATTLE_RESUME_VERSION&&typeof b.encounterId==='string'&&int(b.tick)&&b.outcome===expectedOutcome,'version, tick or outcome');
+ const s=createState(content,progress),encounter=getDefinition(content.encounters,b.encounterId);
+ assert(command(s,{type:'scout',id:b.encounterId})&&command(s,{type:'enter'})&&!!s.tactics,'entry mismatch');
+ const waves=encounter.waveSpawnIds;
+ assert(waves?int(b.waveIndex,0,waves.length-1):b.waveIndex===null,'wave index');
+ const map=getMap(encounter.arenaId);
+ assert(Array.isArray(b.visitedPlaces)&&new Set(b.visitedPlaces).size===b.visitedPlaces.length&&b.visitedPlaces.every(id=>map?.places.some(p=>p.id===id)),'visited places');
+ if(map)s.visitedPlaces=[...b.visitedPlaces];else delete s.visitedPlaces;
+ const zone=getZone(s),squad=progress.squad;
+ assert(squad.includes(b.activeHeroId)&&rec(b.heroHp)&&rec(b.heroCombat)&&Object.keys(b.heroHp).length===squad.length&&Object.keys(b.heroCombat).length===squad.length,'squad state');
+ for(const id of squad){
+  assert(num(b.heroHp[id],0,s.heroHp[id]!), 'hero HP');
+  const h=b.heroCombat[id]!;
+  assert(rec(h)&&rec(h.cooldowns)&&['auto','ability1','ability2'].every(k=>num(h.cooldowns[k as keyof typeof h.cooldowns],0,3600))&&num(h.ultimate,0,content.combat.ultimateMax),'hero combat');
+  if(h.shield)assert(id==='vanguard'&&num(h.shield.hp,0,30)&&int(h.shield.until,0,b.tick+180)&&num(h.shield.chargeLeft,0,content.combat.ultimateGainPerHit),'personal shield');
+  if(h.focusUntil!==undefined)assert(id==='ivan'&&int(h.focusUntil,0,b.tick+240),'focus');
+ }
+ const weapon=progress.items[progress.equipment[b.activeHeroId]!]!.definitionId;
+ actor(b.player,zone);
+ assert(b.player.id==='player'&&b.player.radius===18&&b.player.heroId===b.activeHeroId&&b.player.weaponId===weapon&&b.selectedWeaponId===weapon&&b.player.maxHp===s.heroHp[b.activeHeroId]&&b.player.hp===b.heroHp[b.activeHeroId],'active hero identity');
+ assert(expectedOutcome==='defeat'?squad.every(id=>b.heroHp[id]===0):b.player.hp>0,'living squad');
+ const spawnIds=waves?waves.slice(0,b.waveIndex!+1).flat():encounter.enemySpawns.map(e=>e.id);
+ assert(Array.isArray(b.enemies)&&b.enemies.length===spawnIds.length&&new Set(b.enemies.map(e=>e.id)).size===spawnIds.length,'enemy roster');
+ for(const spawnId of spawnIds){
+  const e=b.enemies.find(e=>e.id==='enemy:'+encounter.id+':'+spawnId) as Enemy;
+  const spawn=encounter.enemySpawns.find(p=>p.id===spawnId)!,def=getDefinition(content.enemies,spawn.enemyId);
+  actor(e,zone);
+  assert(e.definitionId===def.id&&e.kind===def.kind&&e.art===def.art&&e.radius===def.radius&&e.maxHp===def.maxHp&&e.damage===def.damage&&e.color===def.color&&num(e.attackCooldown,0,3600),'enemy identity');
+  if(e.kind==='object')assert(e.x===spawn.x&&e.y===spawn.y&&e.telegraph===null,'static target');
+  if(e.telegraph)assert(e.hp>0&&vec(e.telegraph)&&num(e.telegraph.radius,1,512)&&num(e.telegraph.duration,0,10)&&num(e.telegraph.remaining,0,e.telegraph.duration)&&int(e.telegraph.issuedTick,0,b.tick),'warning');
+  if(e.status)assert(['markUntil','slowUntil','slowLockUntil','exposeUntil','stunUntil','controlLockUntil'].every(k=>int(e.status![k as keyof typeof e.status],0,b.tick+600)),'status timers');
+ }
+ const dead=(ids:string[])=>ids.every(id=>b.enemies.some(e=>e.id==='enemy:'+encounter.id+':'+id&&e.hp===0));
+ if(waves)assert(waves.slice(0,b.waveIndex!).every(dead),'earlier wave is not cleared');
+ const isFinal=!waves||b.waveIndex===waves.length-1;
+ const cleared=isFinal&&dead(encounter.objectiveSpawnIds??(waves?waves[waves.length-1]!:spawnIds));
+ assert(expectedOutcome==='victory'?cleared:!cleared||expectedOutcome==='retreat','terminal objective');
+ assert(b.targetId===null||b.enemies.some(e=>e.id===b.targetId&&e.hp>0),'target');
+ assert(int(b.projectileSerial)&&int(b.attackSerial)&&Array.isArray(b.pendingHits)&&b.pendingHits.length<=16&&Array.isArray(b.projectiles)&&b.projectiles.length<=96,'attack bounds');
+ for(const h of b.pendingHits){
+  assert(rec(h)&&h.heroId===b.activeHeroId&&num(h.remaining,0,10)&&num(h.damage,0)&&num(h.range,1,5000)&&dir(h.direction)&&num(h.coneCos,-1,1)&&['blade','bolt','wave','ward','ultimate'].includes(h.kind)&&(!h.contactTag||tags.includes(h.contactTag)),'pending strike');
+  if(h.targetId!==null)assert(b.enemies.some(e=>e.id===h.targetId),'pending target');
+  if(h.zoneAt)assert(h.heroId==='yaga'&&vec(h.zoneAt),'pending charm');
+  if(h.shield)assert(h.heroId==='vanguard','pending shield');
+  if(h.shot){
+   const q=h.shot;projectileSpec(q.spec);
+   assert(int(q.count,1,16)&&int(q.total,1,16)&&int(q.index,0,q.total-1)&&q.count+q.index<=q.total&&['single','parallel','fan'].includes(q.pattern)&&int(q.attackId,1,b.attackSerial)&&int(q.color,0,0xffffff)&&(!q.emitter||vec(q.emitter)),'pending shot');
+  }
+ }
+ assert(new Set(b.projectiles.map(p=>p.id)).size===b.projectiles.length,'projectile IDs');
+ for(const p of b.projectiles){
+  projectileSpec(p.spec);
+  assert(int(p.id,1,b.projectileSerial)&&int(p.attackId,1,b.attackSerial)&&squad.includes(p.heroId)&&vec(p)&&dir(p.direction)&&num(p.damage,0)&&num(p.charge,0,content.combat.ultimateGainPerHit)&&num(p.maximum,1,5000)&&num(p.travelled,0,p.maximum+.000001)&&vec(p.emitter)&&int(p.color,0,0xffffff)&&(!p.contactTag||tags.includes(p.contactTag))&&(p.visualSpan===undefined||num(p.visualSpan,1,p.maximum+.000001)),'released projectile');
+ }
+ assert(int(b.dodgeCharges,0,content.combat.dodgeCharges)&&num(b.dodgeRechargeRemaining,0,content.combat.dodgeRechargeSeconds)&&num(b.dodgeRemaining,0,.16)&&num(b.invulnerableFor,0,.2)&&num(b.swapCooldown,0,content.combat.swapCooldown)&&dir(b.dodgeDirection),'dodge and swap');
+ assert(rec(b.tactics)&&Array.isArray(b.tactics.zones)&&b.tactics.zones.length<=1,'tactical zones');
+ for(const z of b.tactics.zones)assert(z.owner==='yaga'&&squad.includes(z.owner)&&vec(z)&&z.radius===CHARM_RADIUS&&num(z.damage,0)&&int(z.pulses,0,3)&&int(z.nextTick,b.tick+1,b.tick+30)&&canStand(z,6,zone.walls,zone.bounds),'charm state');
+ const evade=b.tactics.evade;
+ if(evade)assert(evade.heroId==='ivan'&&b.activeHeroId==='ivan'&&int(evade.until,b.tick,b.tick+42)&&Array.isArray(evade.threats)&&evade.threats.length<=b.enemies.length&&evade.threats.every(t=>b.enemies.some(e=>e.id===t.enemyId)&&int(t.issuedTick,0,b.tick)),'evade state');
+ const copy=structuredClone(b);
+ Object.assign(s,{tick:copy.tick,time:copy.tick*FIXED_DT,player:copy.player,enemies:copy.enemies,activeHeroId:copy.activeHeroId,selectedWeaponId:copy.selectedWeaponId,
+  heroHp:copy.heroHp,heroCombat:copy.heroCombat,targetId:copy.targetId,pendingHits:copy.pendingHits,projectiles:copy.projectiles,projectileSerial:copy.projectileSerial,attackSerial:copy.attackSerial,
+  dodgeCharges:copy.dodgeCharges,dodgeRechargeRemaining:copy.dodgeRechargeRemaining,dodgeRemaining:copy.dodgeRemaining,dodgeDirection:copy.dodgeDirection,invulnerableFor:copy.invulnerableFor,swapCooldown:copy.swapCooldown,tactics:copy.tactics,
+  aim:null,events:[],effects:[],eventSerial:0,effectSerial:0,message:'Попытка восстановлена.'});
+ if(waves)s.waveIndex=copy.waveIndex!;
+ if(expectedOutcome){s.phase='result';s.result={kind:expectedOutcome,encounterId:encounter.id,rewardId:encounter.rewardId,restorationId:encounter.restorationId,firstClear:expectedOutcome==='victory'&&!progress.rewardedIds.includes(encounter.rewardId),committed:false};}
+ return s;
+}
