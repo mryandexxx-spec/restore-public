@@ -67,6 +67,7 @@ let commitTask:Promise<void> = Promise.resolve();
 
 function backgroundCheckpoint(): boolean { return saving && pending?.operation.action.type === 'checkpoint' && state?.phase === 'world'; }
 function backgroundBattle():boolean{return saving&&pending?.operation.action.type==='checkpoint-battle'&&state?.phase==='arena';}
+function canReadMap():boolean{return ready&&!updateHold&&!error&&!disposed&&(canAct()||backgroundCheckpoint()||backgroundBattle());}
 function paused(): boolean { return updateHold || userPaused || !!modal || document.hidden || !ready || !!error || (saving && !backgroundCheckpoint()&&!backgroundBattle()) || disposed; }
 function inputEnabled(): boolean { return !paused() && !!state && (state.phase === 'world' || state.phase === 'arena'); }
 const controls = new Controls(element('joystick'), element('thumb'), inputEnabled, (skill,direction,fraction) => {
@@ -85,7 +86,8 @@ function syncAudio(): void {
 function canQueueModalClose(): boolean { return ready&&!updateHold&&!error&&!disposed&&saving&&pending?.operation.action.type==='checkpoint'&&!!modal&&!!state&&['world','scout'].includes(state.phase); }
 function openModal(next: Modal): void {
   if(next===null&&canQueueModalClose()){queuedModalClose=modal;return;}
-  if (!ready || saving || error) return;
+  const readingMap=(next==='map'||next===null&&modal==='map')&&canReadMap();
+  if (!ready || saving&&!readingMap || error) return;
   queuedModalClose=null;
   if (next && !modal) modalCaller = document.activeElement as HTMLElement;
   modal = next; resetInputs(); syncAudio(); if (!paused() && save?.settings.sound) void sound.setEnabled(true);
@@ -437,7 +439,7 @@ function updateUI(): void {
     text('return', result.committed ? 'Вернуться в мир' : 'Сохраняем…'); button('return').disabled = !view.canReturn || !canAct();
   }
   show('map-panel',modal==='map'&&!currentError);
-  button('map-open').disabled=!canAct()||state.phase==='result'||state.phase==='scout';
+  button('map-open').disabled=!canReadMap()||state.phase==='result'||state.phase==='scout';
   const inNew=state.regionId===WORLD_MAP.id,atVillage=Math.hypot(state.player.x-WORLD_MAP.spawn.x,state.player.y-WORLD_MAP.spawn.y)<230;
   show('map-travel',state.phase==='world'&&(!inNew||atVillage));
   text('map-travel',inNew?'Вернуться в Забытую долину':'Отправиться в Лесоречье');button('map-travel').disabled=!canAct();
@@ -458,7 +460,7 @@ function updateUI(): void {
   syncDialogFocus();
 }
 
-button('map-open').addEventListener('click',()=>{if(state&&['world','arena'].includes(state.phase))openModal('map');});
+button('map-open').addEventListener('click',()=>{if(state&&canReadMap()&&['world','arena'].includes(state.phase))openModal('map');});
 button('route-compass').addEventListener('click',()=>openModal('map'));
 button('map-close').addEventListener('click',()=>openModal(null));
 button('map-travel').addEventListener('click',()=>{

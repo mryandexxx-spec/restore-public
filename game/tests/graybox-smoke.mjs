@@ -89,6 +89,18 @@ async function probeKits(){
  await record('Yaga real circle retains original owner after swap');tacticalProbed=true;
 }
 async function shortStage(stage,place){await goWorld(place);await enter('q11-'+stage);if(stage==='s1'){const entry=await snap();assert.equal(entry.view.wave.current,1);assert.equal(entry.renderer.art.creatureResidency.resident.length,2);}if(stage==='s1'&&!tacticalProbed&&last.progress.checkpoint.squadIds.includes('ivan'))await probeKits();await move({x:630,y:380},true);await fight();if(stage==='s1'){const complete=await snap();assert.equal(complete.view.wave.current,2);assert.ok(complete.enemies.some(e=>e.definitionId==='volkolak'&&e.hp===0));}await returnWorld();await until('encounter packs released',s=>!s.renderer.art.creatureResidency?.resident.length);}
+async function mapDuringCheckpoint(){
+ await page.evaluate(()=>{window.__holdMapCheckpoint=true;});
+ try{
+  await page.waitForFunction(()=>window.__mapCheckpointHeld&&window.restoreGame?.snapshot().saving,null,{timeout:10000});
+  assert.equal(await page.locator('#map-open').isEnabled(),true,'Read-only map blocked by background save');
+  await page.locator('#map-open').click();await page.locator('#map-panel').waitFor({state:'visible'});
+  assert.equal(await page.locator('#map-places [data-place=secret]').count(),1,'Discovered secret missing from map');
+  const held=await snap();assert.ok(held.saving&&held.paused);await page.waitForTimeout(140);assert.equal((await snap()).tick,held.tick,'Map must pause actual combat');
+ }finally{await page.evaluate(()=>{window.__holdMapCheckpoint=false;});}
+ await until('checkpoint ACK with map open',s=>s.paused);await record('read-only map and discovered secret survive delayed battle ACK');
+ await page.locator('#map-close').click();await until('map returns to real battle',s=>s.phase==='arena'&&!s.paused);
+}
 async function adventure(route){
  await goWorld('thicket');await enter('q11-s4');const before=await snap(),returnPoint=before.progress.session.checkpoint.point;
  assert.equal(before.renderer.art.sections.mapId,ADVENTURE_MAP.id);assert.ok(before.renderer.art.sections.resident<=16);assert.equal(before.renderer.art.creatureResidency.resident.length,2);assert.equal(before.enemies.find(e=>e.id.endsWith(':source')).kind,'object');
@@ -97,6 +109,7 @@ async function adventure(route){
  let reverse=false,reloaded=false;
  for(const id of pathIds){const path=ADVENTURE_MAP.paths.find(p=>p.id===id),points=pathPoints(ADVENTURE_MAP,path);if(id==='secret-path'||id==='ruins-path'){if(reverse)points.reverse();reverse=!reverse;}
   for(const p of points.slice(1))await move(p);
+  if(route==='middle'&&id==='middle-b')await mapDuringCheckpoint();
   if(route==='upper'&&!reloaded&&id==='entry-fork'){
    const ack=await until('durable attempt checkpoint',s=>s.progress.session?.attempt?.resume.tick>0);
    const held=ack.progress.attemptLedger[ack.progress.session.id];assert.equal(held.status,'reserved');
@@ -130,7 +143,7 @@ async function adventure(route){
    await context.setOffline(false);await page.locator('#resume').click();await until('resume released',s=>!s.paused);reloaded=true;
   }
  }
- if(route==='middle'){await page.locator('#map-open').click();assert.equal(await page.locator('#map-places [data-place=secret]').count(),1,'Discovered secret missing from map');await page.locator('#map-close').click();}
+ if(route==='middle'){await page.locator('#map-open').click();await page.locator('#map-panel').waitFor({state:'visible'});assert.equal(await page.locator('#map-places [data-place=secret]').count(),1,'Discovered secret missing from map');await page.locator('#map-close').click();}
  await capture('source-'+route);await fight(true);await until('source result',s=>s.result?.committed);
  const completed=await snap();assert.ok(completed.enemies.some(e=>e.hp>0),'Optional enemies unexpectedly all required');await record('S4 '+route+' source victory',{aliveOptional:completed.enemies.filter(e=>e.hp>0).length});
  await returnWorld();const back=await snap();assert.ok(Math.hypot(back.player.x-returnPoint.x,back.player.y-returnPoint.y)<1);
@@ -139,7 +152,19 @@ async function adventure(route){
 try{
  mkdirSync('evidence',{recursive:true});
  for(const order of ['S3-S4','S4-S3']){
-  context=await browser.newContext({viewport:{width:956,height:440},isMobile:true,hasTouch:true});await context.addInitScript(measureUploads);page=await context.newPage();
+  context=await browser.newContext({viewport:{width:956,height:440},isMobile:true,hasTouch:true});await context.addInitScript(measureUploads);
+  await context.addInitScript(()=>{
+   const put=IDBObjectStore.prototype.put;
+   IDBObjectStore.prototype.put=function(value,...rest){
+    const request=put.call(this,value,...rest);
+    if(this.name==='state'&&value?.session?.attempt&&window.__holdMapCheckpoint&&!window.__mapCheckpointHeld){
+     window.__mapCheckpointHeld=true;const tx=this.transaction;
+     // Extend the real transaction with reads; do not mutate gameplay or fake ACK.
+     const keep=()=>{if(!window.__holdMapCheckpoint)return;const r=tx.objectStore('control').get('current');r.onsuccess=keep;};keep();
+    }
+    return request;
+   };
+  });page=await context.newPage();
   page.on('pageerror',e=>errors.push(e.message));page.on('console',m=>{if(m.type()==='error')errors.push(m.text());});
   const t=Date.now();await page.goto(process.env.GAME_BASE_URL||'http://127.0.0.1:4173/restore-public/game/');await waitForControlledBoot(page,65000);await until('legacy world ready',s=>s.phase==='world');await record('cold legacy '+order,{coldMs:Date.now()-t});
   await page.locator('#map-open').click();const travel=Date.now();await page.locator('#map-travel').click();await until('new world ready',s=>s.regionId===WORLD_MAP.id&&s.renderer.art.sections?.mapId===WORLD_MAP.id);await record('travel new world '+order,{transitionMs:Date.now()-travel});
