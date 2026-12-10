@@ -1,0 +1,96 @@
+name: CI-LEAN-01 PWA origin-off diagnostic
+on:
+  push:
+    branches: ['diagnostic/ci42-pwa-origin']
+    paths: ['.github/workflows/ci42-pwa-origin.yml','game/diagnostics/ci42/pwa-second-update.mjs']
+permissions:
+  contents: read
+defaults:
+  run:
+    shell: bash
+    working-directory: game
+env:
+  GAME_SOURCE_SHA: acfbde4a3653cfe7f6a373ef12725259a764bff8
+  GAME_BASE_SHA: 248e9ad1bafcc73ee96063f9c23307e56454e831
+  GAME_TEST_TARGET_SHA: acfbde4a3653cfe7f6a373ef12725259a764bff8
+  GAME_BUILD_CONTEXT: diagnostic-ci-lean-01
+  GAME_BUILD_MODE: demo
+  GAME_BASE_URL: http://127.0.0.1:4173/restore-public/game/
+  npm_config_registry: https://registry.npmjs.org
+  npm_config_ignore_scripts: 'true'
+  npm_config_audit: 'false'
+  npm_config_fund: 'false'
+  LIBGL_ALWAYS_SOFTWARE: '1'
+  PLAYWRIGHT_BROWSERS_PATH: /ms-playwright
+jobs:
+  diagnose:
+    name: Diagnostic only / ${{ matrix.scenario }}
+    if: github.repository == 'mryandexxx-spec/restore-public' && github.ref == 'refs/heads/diagnostic/ci42-pwa-origin'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 7
+    strategy:
+      fail-fast: false
+      matrix:
+        scenario: [pwa-second-update]
+    container:
+      image: mcr.microsoft.com/playwright:v1.65.2-noble@sha256:d25b33f3d4d72b7cdc149823ebe8ced8df5d9cd2ceb543cfc92e1bfac071d2e5
+      options: --ipc=host
+    steps:
+      - name: Check out the exact failed qualification subject
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: acfbde4a3653cfe7f6a373ef12725259a764bff8
+          fetch-depth: 1
+          persist-credentials: false
+      - name: Use qualified Node
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24.23.0'
+      - name: Bind exact subject and isolated diagnostic harness
+        working-directory: .
+        run: |
+          set -euo pipefail
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          test "$(git rev-parse HEAD)" = "$GAME_SOURCE_SHA"
+          test "$(git rev-parse 'HEAD^{tree}')" = '18756c241d2389c695720d7ba57ea394c5a02b31'
+          git fetch --no-tags --depth=2 origin "$GITHUB_SHA"
+          git fetch --no-tags --depth=1 origin "$GAME_BASE_SHA"
+          test "$(git rev-parse "$GITHUB_SHA^")" = "$GAME_SOURCE_SHA"
+          test "$(git diff --name-only "$GAME_SOURCE_SHA" "$GITHUB_SHA" | sort)" = "$(printf '%s\n' .github/workflows/ci42-pwa-origin.yml game/diagnostics/ci42/pwa-second-update.mjs | sort)"
+          test -z "$(git status --porcelain --untracked-files=all)"
+      - name: Verify and build the unchanged subject
+        run: |
+          set -euo pipefail
+          npm run verify:inputs
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm exec -- tsc -p tsconfig.test.json
+          npm run build
+          git diff --exit-code
+      - name: Run only the origin-off PWA diagnostic
+        env:
+          DIAG_SCENARIO: ${{ matrix.scenario }}
+        run: |
+          set -euo pipefail
+          case "$DIAG_SCENARIO" in
+            pwa-second-update) ;;
+            *) exit 2 ;;
+          esac
+          git show "$GITHUB_SHA:game/diagnostics/ci42/$DIAG_SCENARIO.mjs" > "tests/ci42-$DIAG_SCENARIO.mjs"
+          node --check "tests/ci42-$DIAG_SCENARIO.mjs"
+          mkdir -p evidence
+          printf 'diagnostic only\nsubject=%s\nsubjectTree=%s\nharness=%s\nscenario=%s\nrun=%s\nattempt=%s\n' "$GAME_SOURCE_SHA" "$(git rev-parse 'HEAD^{tree}')" "$GITHUB_SHA" "$DIAG_SCENARIO" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" > evidence/diagnostic-identity.txt
+          sha256sum "tests/ci42-$DIAG_SCENARIO.mjs" >> evidence/diagnostic-identity.txt
+          test "$DIAG_SCENARIO" = pwa-second-update
+          timeout --kill-after=10s 255s node tests/ci42-pwa-second-update.mjs
+      - name: Confirm no tracked subject source was modified
+        if: always()
+        run: git diff --exit-code
+      - name: Preserve diagnostic reports and screenshots even on failure
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: ci42-diagnostic-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.scenario }}
+          path: game/evidence/
+          retention-days: 1
+          if-no-files-found: error
+          compression-level: 6
