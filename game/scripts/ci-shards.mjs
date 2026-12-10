@@ -16,7 +16,7 @@ export const identityFields = ['sourceSha','sourceTree','baseSha','baseTree','ru
 export function expectedChecks(name) {
   const spec = shards[name];
   assert.ok(spec, 'Unknown shard '+name);
-  return ['inputs','install',...(name==='foundation'?['typecheck','unit']:['compile']),'build','browser',...(name==='platform'?[]:['preview']),...spec.scripts,'clean'];
+  return ['inputs','install',...(name==='foundation'?['impact-shadow','typecheck','unit']:['compile']),'build','browser',...(name==='platform'?[]:['preview']),...spec.scripts,'clean'];
 }
 export function validateReceipts(receipts, identity) {
   assert.equal(receipts.length, shardNames.length, 'Incomplete or duplicate shard receipts');
@@ -59,24 +59,4 @@ export function validateMapReports(forward,reverse,identity) {
       assert.ok(names.includes(name),'Missing real map case '+order+'/'+name);
     }
   }
-}
-// Shadow-only: this cannot exempt an actual CI check. Narrow ownership is explicit;
-// runtime/shared/dynamic/renamed/unknown paths need a separate dependency audit.
-export function previewImpact(changes) {
-  const proposed = new Set(['foundation']), reasons=[], unknown=[];
-  for(const path of [...new Set(changes)].sort()) {
-    if(path==='game/README.md'||path.startsWith('game/docs/')) { reasons.push({path,reason:'documentation only'}); continue; }
-    const matches=shardNames.filter(name=>shards[name].scripts.some(script=>path==='game/tests/'+script));
-    // Entry scripts only. Even these are proposals pending independent dependency review.
-    if(matches.length) { for(const name of matches) proposed.add(name); reasons.push({path,reason:'explicit test-entry owner',shards:matches}); continue; }
-    if(path==='.github/workflows/game.yml'||path==='.github/workflows/lab-pages.yml'||/^game\/(?:scripts\/|package(?:-lock)?\.json$|(?:vite|pwa)\.config\.mjs$|tsconfig.*\.json$)/.test(path)) {
-      for(const name of shardNames) proposed.add(name);
-      reasons.push({path,reason:'shared infrastructure/build or gate policy'}); continue;
-    }
-    unknown.push(path);
-  }
-  if(unknown.length||!changes.length) for(const name of shardNames) proposed.add(name);
-  return {schema:1,mode:'shadow-only-no-exclusions',reviewRequired:unknown.length>0||!changes.length,
-    proposed:shardNames.filter(name=>proposed.has(name)),executed:[...shardNames],unknown,reasons,
-    note:'No automatic exclusion is authorized. Review transitive, dynamic, shared asset and test-helper dependencies before enabling selective execution.'};
 }

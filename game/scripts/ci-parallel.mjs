@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { appendFileSync, copyFileSync, cpSync, existsSync, lstatSync, mkdirSync, openSync, closeSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join, resolve, dirname } from 'node:path';
-import { shards, shardNames, identityFields, expectedChecks, validateReceipts, validateMapReports, previewImpact } from './ci-shards.mjs';
+import { shards, shardNames, identityFields, expectedChecks, validateReceipts, validateMapReports } from './ci-shards.mjs';
 
 import { artifactName, describePackage, evidenceKinds, hashFile, inventory as files, inventoryDigest, makeManifest, partitionEvidence, verifyInventory, verifyPackageSet } from './ci-evidence.mjs';
 const read = path=>JSON.parse(readFileSync(path,'utf8'));
@@ -42,13 +42,23 @@ async function runShard(name) {
       assert.equal(id.sourceSha,process.env.GAME_SOURCE_SHA);
       const input=read('evidence/inputs.json');
       for(const key of identityFields.slice(0,4))assert.equal(input[key],id[key]);
-      if(name==='foundation') {
-        const paths=execFileSync('git',['diff','--name-only','--no-renames','-z',id.baseSha,id.sourceSha],{encoding:'utf8'}).split('\0').filter(Boolean);
-        write('evidence/ci-impact-shadow.json',previewImpact(paths));
-      }
+
     });
     await check('install',()=>run('npm',['ci','--ignore-scripts','--no-audit','--no-fund']));
     if(name==='foundation') {
+      // B1 is observational only; graph unavailability cannot suppress any test.
+      await check('impact-shadow',async()=>{
+        try {
+          const {analyzeRepository}=await import('./ci-impact-graph.mjs');
+          write('evidence/ci-impact-shadow.json',analyzeRepository(id.baseSha,id.sourceSha));
+        } catch(error) {
+          write('evidence/ci-impact-shadow.json',{schema:2,mode:'shadow-only-no-exclusions',
+            baseSha:id.baseSha,headSha:id.sourceSha,baseTree:id.baseTree,headTree:id.sourceTree,
+            reviewRequired:true,proposed:[...shardNames],executed:[...shardNames],
+            proposedExclusions:[],reviews:[{path:'(graph)',reason:String(error)}],
+            note:'Analysis unavailable; no selective execution permitted.'});
+        }
+      });
       await check('typecheck',()=>run('npm',['run','typecheck']));
       await check('unit',()=>run('npm',['test']));
     } else await check('compile',()=>run('npm',['exec','--','tsc','-p','tsconfig.test.json']));

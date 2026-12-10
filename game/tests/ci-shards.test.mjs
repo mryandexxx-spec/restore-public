@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {shards,shardNames,identityFields,expectedChecks,validateReceipts,validateMapReports,previewImpact} from '../scripts/ci-shards.mjs';
+import {shards,shardNames,identityFields,expectedChecks,validateReceipts,validateMapReports} from '../scripts/ci-shards.mjs';
 const id=Object.fromEntries(identityFields.map(k=>[k,k+'-fixture']));
 const receipt=name=>({schema:1,shard:name,status:'passed',identity:{...id},distDigest:'a'.repeat(64),
   checks:expectedChecks(name).map(name=>({name,status:'passed',elapsedMs:1})),
@@ -24,15 +24,6 @@ test('aggregate rejects missing, duplicate, skipped or failed shard and incomple
 });
 test('every source/base/tree/run/attempt mismatch blocks',()=>{
   for(const key of identityFields){const b=batch();b[1].identity[key]='stale';assert.throws(()=>validateReceipts(b,id));}
-});
-test('shadow does not skip actual work; renamed/unknown and shared paths remain broad',()=>{
-  assert.deepEqual(previewImpact(['game/tests/graybox-smoke.mjs']).proposed,['foundation','map-forward','map-reverse']);
-  assert.deepEqual(previewImpact(['game/tests/graybox-smoke.mjs']).executed,shardNames);
-  for(const path of ['game/src/new-dynamic-loader.ts','game/tests/ui-actions.mjs','game/public/actors/new.webp']){
-    const plan=previewImpact([path]);assert.equal(plan.reviewRequired,true);assert.deepEqual(plan.proposed,shardNames);
-  }
-  assert.deepEqual(previewImpact(['.github/workflows/game.yml']).proposed,shardNames);
-  assert.deepEqual(previewImpact(['game/tests/creature-smoke.mjs','game/src/unknown.ts']).proposed,shardNames);
 });
 test('real map report must include alternate order, recovery, ACK and every required completion',()=>{
   const common=order=>['cold legacy '+order,'travel new world '+order,'final physically reached '+order,'offline durable map '+order,'all map sections freed '+order];
