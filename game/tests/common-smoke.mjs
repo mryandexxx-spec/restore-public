@@ -185,7 +185,7 @@ async function run(){
     assert.deepEqual(loaded.buildInfo,source);assert.equal(loaded.progress.session,null);
     progressEqual(loaded.progress,returned.progress,['balances','rewardedIds','restoredIds','equipment','items','heroes','settings']);
     samePoint(loaded.player,returned.progress.checkpoint.point);
-    await page.setViewportSize({width:440,height:956});await world();
+    await page.setViewportSize({width:440,height:956});await delay(180);await world();
     report.observations.reopen={sameProfile:true,progressEqual:true,point:point(loaded.player),
       release:await assertReleaseLabel(page,source),layout:await layout(['#joystick','#collection-open','#hero-vanguard','#settings-open'])};
     await picture('reopen');
