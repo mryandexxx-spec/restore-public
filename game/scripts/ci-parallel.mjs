@@ -1,28 +1,17 @@
 import assert from 'node:assert/strict';
-import { createHash } from 'node:crypto';
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
-import { cpSync, existsSync, lstatSync, mkdirSync, openSync, closeSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { appendFileSync, copyFileSync, cpSync, existsSync, lstatSync, mkdirSync, openSync, closeSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join, resolve, dirname } from 'node:path';
 import { shards, shardNames, identityFields, expectedChecks, validateReceipts, validateMapReports, previewImpact } from './ci-shards.mjs';
 
-const sha = bytes=>createHash('sha256').update(bytes).digest('hex');
+import { artifactName, describePackage, evidenceKinds, hashFile, inventory as files, inventoryDigest, makeManifest, partitionEvidence, verifyInventory, verifyPackageSet } from './ci-evidence.mjs';
 const read = path=>JSON.parse(readFileSync(path,'utf8'));
 const write = (path,value)=>{mkdirSync(dirname(path),{recursive:true});writeFileSync(path,JSON.stringify(value,null,2)+'\n');};
 const git = (...args)=>execFileSync('git',args,{encoding:'utf8'}).trim();
 const identity = ()=>({sourceSha:git('rev-parse','HEAD'),sourceTree:git('rev-parse','HEAD^{tree}'),
   baseSha:process.env.GAME_BASE_SHA,baseTree:git('rev-parse',process.env.GAME_BASE_SHA+'^{tree}'),
   runId:process.env.GITHUB_RUN_ID,runAttempt:process.env.GITHUB_RUN_ATTEMPT});
-function files(root) {
-  const map={};
-  function walk(rel) {
-    const path=join(root,rel), stat=lstatSync(path);
-    assert.ok(!stat.isSymbolicLink(),'Unexpected symlink '+path);
-    if(stat.isDirectory()) for(const name of readdirSync(path).sort()) walk(rel?rel+'/'+name:name);
-    else {assert.ok(stat.isFile());const bytes=readFileSync(path);map[rel]={bytes:bytes.length,sha256:sha(bytes)};}
-  }
-  walk(''); return map;
-}
-const digest = root=>sha(JSON.stringify(files(root)));
+const digest = root=>inventoryDigest(files(root));
 function run(command,args,env=process.env) {
   const result=spawnSync(command,args,{stdio:'inherit',env});
   if(result.error)throw result.error;
@@ -110,48 +99,111 @@ async function runShard(name) {
   }
   if(failure)throw failure;
 }
+function stageShard(name,out) {
+  assert.ok(Object.hasOwn(shards,name),'Unknown shard '+name);
+  assert.ok(!existsSync(out),'Artifact staging directory must be fresh');
+  const receiptPath='evidence/ci-shard.json', receipt=read(receiptPath);
+  assert.equal(receipt.shard,name);
+  const observed=files('evidence'), receiptMeta=observed['ci-shard.json'];
+  delete observed['ci-shard.json'];
+  verifyInventory(observed,receipt.files,'local shard '+name);
+  if(receipt.status==='passed') {
+    assertIdentity(receipt.identity,identity());
+    assert.equal(digest('dist'),receipt.distDigest,'Local dist changed');
+    assertRequiredMedia(name,observed);
+  }
+  // The receipt belongs to reports, not the receipt's own self-referential inventory.
+  const parts=partitionEvidence({...observed,'ci-shard.json':receiptMeta});
+  const outputs={build:false,reports:false,screenshots:false,videos:false};
+  for(const kind of evidenceKinds) {
+    if(!Object.keys(parts[kind]).length)continue;
+    for(const [rel,meta] of Object.entries(parts[kind])) {
+      const dest=join(out,kind,rel);
+      mkdirSync(dirname(dest),{recursive:true});
+      copyFileSync(join('evidence',rel),dest);
+      assert.deepEqual(hashFile(dest),meta,'Staging changed '+rel);
+    }
+    verifyInventory(files(join(out,kind)),parts[kind],name+'/'+kind);
+    outputs[kind]=true;
+  }
+  if(name==='foundation'&&receipt.distDigest&&existsSync('dist')&&digest('dist')===receipt.distDigest) {
+    cpSync('dist',join(out,'build'),{recursive:true,errorOnExist:true,force:false});
+    assert.equal(digest(join(out,'build')),receipt.distDigest);
+    outputs.build=true;
+  }
+  assert.ok(outputs.reports,'Missing shard reports');
+  if(name==='foundation'&&receipt.status==='passed')assert.ok(outputs.build,'Missing canonical build');
+  assert.ok(process.env.GITHUB_OUTPUT,'Missing Actions output file');
+  for(const [kind,value] of Object.entries(outputs))appendFileSync(process.env.GITHUB_OUTPUT,kind+'='+value+'\n');
+  console.log('Split artifact groups '+name+': '+JSON.stringify(outputs));
+}
+const requiredVideos = Object.freeze({
+  foundation:['game-motion-guardian-landscape.webm','game-motion-guardian-variant-portrait.webm'],
+  direct:['direct-combat-motion.webm'],
+  factory:['projectile-after.webm','cf2-melee.webm'],
+  creature:['creature-motion-landscape.webm','creature-motion-portrait.webm'],
+});
+function assertRequiredMedia(name,observed) {
+  const parts=partitionEvidence(observed);
+  assert.ok(Object.values(parts.screenshots).some(meta=>meta.bytes>0),'Missing screenshots in '+name);
+  for(const path of requiredVideos[name]||[])assert.ok(parts.videos[path]?.bytes>0,'Missing native motion '+name+'/'+path);
+}
 function mergeShards(inbox) {
   const id=identity(), expected=read('evidence/inputs.json');
   for(const key of identityFields.slice(0,4))assert.equal(expected[key],id[key]);
   assert.equal(process.env.CI_SHARDS_RESULT,'success','One or more actual matrix jobs failed/skipped/cancelled');
-  const names=readdirSync(inbox).sort(), prefix='ci-shard-'+id.runId+'-'+id.runAttempt+'-';
-  assert.deepEqual(names,shardNames.map(name=>prefix+name).sort(),'Missing or unexpected artifact');
-  const items=[];
+  const names=readdirSync(inbox).sort(), expectedNames=[], packages=[], items=[];
   for(const name of shardNames) {
-    const dir=join(inbox,prefix+name), archive=join(dir,'ci-shard.tar.gz'), unpack=join(dir,'unpacked');
-    assert.ok(lstatSync(archive).size<=25000000,'Oversized shard transfer');
-    const listing=execFileSync('tar',['-tzf',archive],{encoding:'utf8'}).split('\n').filter(Boolean);
-    for(const path of listing)assert.ok(/^(evidence|dist)(\/|$)/.test(path)&&!path.split('/').includes('..'),'Unexpected archive path '+path);
-    mkdirSync(unpack);
-    run('tar',['-xzf',archive,'-C',unpack]);
-    const evidence=join(unpack,'evidence'), receipt=read(join(evidence,'ci-shard.json'));
+    const reportName=artifactName(id,'reports',name), reportDir=join(inbox,reportName);
+    const receipt=read(join(reportDir,'ci-shard.json'));
     assert.equal(receipt.shard,name,'Artifact/shard mismatch');
-    const observed=files(evidence);delete observed['ci-shard.json'];
-    assert.deepEqual(observed,receipt.files,'Evidence bytes changed in '+name);
-    assert.equal(existsSync(join(unpack,'dist')),name==='foundation','Unexpected dist copy');
-    items.push({name,unpack,evidence,receipt});
+    assertRequiredMedia(name,receipt.files);
+    const partition=partitionEvidence(receipt.files);
+    const locations={};
+    for(const kind of evidenceKinds) {
+      if(!Object.keys(partition[kind]).length)continue;
+      const artifact=artifactName(id,kind,name), dir=join(inbox,artifact);
+      expectedNames.push(artifact);
+      const observed=files(dir), payload={...observed};
+      if(kind==='reports')delete payload['ci-shard.json'];
+      verifyInventory(payload,partition[kind],artifact);
+      if(kind==='reports')assert.ok(observed['ci-shard.json']?.bytes>0);
+      packages.push(describePackage(artifact,kind,name,observed));
+      for(const path of Object.keys(partition[kind]))locations[path]=join(dir,path);
+    }
+    items.push({name,receipt,locations});
   }
   const receipts=items.map(x=>x.receipt);
   validateReceipts(receipts,id);
+  const buildName=artifactName(id,'build'), buildDir=join(inbox,buildName), buildFiles=files(buildDir);
+  expectedNames.push(buildName);
+  verifyPackageSet(names,expectedNames);
   const foundation=items.find(x=>x.name==='foundation');
-  assert.equal(digest(join(foundation.unpack,'dist')),foundation.receipt.distDigest,'Transferred canonical dist differs');
-  cpSync(join(foundation.unpack,'dist'),'dist',{recursive:true,errorOnExist:true,force:false});
-  assertIdentity(read('dist/build-info.json'),id);
+  assert.equal(inventoryDigest(buildFiles),foundation.receipt.distDigest,'Transferred canonical dist differs');
+  packages.push(describePackage(buildName,'build',undefined,buildFiles));
+  assertIdentity(read(join(buildDir,'build-info.json')),id);
+  // No second upload of build/media. Reconstruct only report paths for the
+  // existing semantic verdict and duplicate-report checks in this job.
+  const seen=new Map();
   for(const item of items) {
     for(const [rel,meta] of Object.entries(item.receipt.files)) {
-      const dest=join('evidence',rel);
-      if(existsSync(dest))assert.equal(sha(readFileSync(dest)),meta.sha256,'Conflicting evidence '+rel);
-      else {mkdirSync(dirname(dest),{recursive:true});cpSync(join(item.evidence,rel),dest,{errorOnExist:true,force:false});}
+      if(seen.has(rel))assert.deepEqual(seen.get(rel),meta,'Conflicting evidence '+rel);
+      else seen.set(rel,meta);
+      if(partitionEvidence({[rel]:meta}).reports[rel]) {
+        const dest=join('evidence',rel);
+        if(existsSync(dest))assert.deepEqual(hashFile(dest),meta,'Conflicting report '+rel);
+        else {mkdirSync(dirname(dest),{recursive:true});copyFileSync(item.locations[rel],dest);}
+      }
     }
-    write(join('evidence','ci-shards',item.name+'.json'),item.receipt);
   }
+  const manifest=makeManifest(id,foundation.receipt.distDigest,packages);
   const forward=read('evidence/q11-graybox-s3-s4.json'),reverse=read('evidence/q11-graybox-s4-s3.json');
   validateMapReports(forward,reverse,id);
   write('evidence/q11-graybox.json',{status:'passed',source:forward.source,orders:[...forward.orders,...reverse.orders],
     elapsedMs:Math.max(forward.elapsedMs,reverse.elapsedMs),serialEquivalentMs:forward.elapsedMs+reverse.elapsedMs,
     rows:[...forward.rows,...reverse.rows],errors:[],limitations:forward.limitations});
   assertIdentity(read('evidence/provenance.json'),id);
-  assert.equal(digest('dist'),foundation.receipt.distDigest);
+  assert.equal(digest(buildDir),foundation.receipt.distDigest);
   clean();
   const env={...process.env};
   for(const key of ['INPUTS','INSTALL','TYPECHECK','UNIT','BUILD','BROWSER','SMOKE','PLATFORM','CLEAN'])env['CHECK_'+key]='success';
@@ -160,9 +212,19 @@ function mergeShards(inbox) {
   assert.equal(result.checksPassed,true);
   result.parallel={schema:1,mode:'all-current-game-checks',distDigest:foundation.receipt.distDigest,
     shards:receipts.map(r=>({name:r.shard,elapsedMs:r.elapsedMs,checks:r.checks})),shadow:read('evidence/ci-impact-shadow.json')};
-  write('evidence/game-result.json',result);
+  result.evidenceLayout='split-evidence';
+  result.artifactManifest='artifact-manifest.json';
+  const verdictDir='evidence/ci-verdict';
+  write(join(verdictDir,'game-result.json'),result);
+  write(join(verdictDir,'artifact-manifest.json'),manifest);
+  // Retain the combined map receipt in addition to the two independently
+  // uploaded original reports; no media or dist is copied into the verdict.
+  copyFileSync('evidence/q11-graybox.json',join(verdictDir,'q11-graybox.json'));
+  if(process.env.GITHUB_STEP_SUMMARY)appendFileSync(process.env.GITHUB_STEP_SUMMARY,'\n## Independent evidence packages\n\n'+manifest.packages.map(p=>'- '+p.name+': '+p.rawBytes+' bytes, '+p.fileCount+' files').join('\n')+'\n\nTotal raw payload: '+manifest.rawBytes+' bytes (not a release gate); retention 7 days.\n');
+  console.log('Split evidence inventory: '+JSON.stringify({packages:manifest.packageCount,rawBytes:manifest.rawBytes,distDigest:manifest.distDigest}));
   console.log('Exact aggregate PASS: '+id.sourceSha+' / '+id.sourceTree+' / '+id.runId+' attempt '+id.runAttempt);
 }
 if(process.argv[2]==='run')await runShard(process.argv[3]);
+else if(process.argv[2]==='stage')stageShard(process.argv[3],resolve(process.argv[4]));
 else if(process.argv[2]==='aggregate')mergeShards(resolve(process.argv[3]));
-else throw Error('Use run <shard> or aggregate <inbox>');
+else throw Error('Use run <shard>, stage <shard> <directory>, or aggregate <inbox>');

@@ -68,27 +68,46 @@ jobs:
         env:
           CI_SHARD: ${{ matrix.shard }}
         run: node scripts/ci-parallel.mjs run "$CI_SHARD"
-      - name: Bound and package the shard evidence
+      - name: Separate exact build, reports, screenshots and native videos
         if: always()
-        id: transfer
+        id: package
         env:
           CI_SHARD: ${{ matrix.shard }}
-        run: |
-          set -euo pipefail
-          test -f evidence/ci-shard.json
-          if [[ "$CI_SHARD" == foundation && -d dist ]]; then
-            tar -czf "$RUNNER_TEMP/ci-shard.tar.gz" evidence dist
-          else
-            tar -czf "$RUNNER_TEMP/ci-shard.tar.gz" evidence
-          fi
-          test "$(stat -c %s "$RUNNER_TEMP/ci-shard.tar.gz")" -le 25000000
-      - name: Transfer exact attempt evidence
-        if: always() && steps.transfer.outcome == 'success'
+        run: node scripts/ci-parallel.mjs stage "$CI_SHARD" "$RUNNER_TEMP/ci-packages"
+      - name: Upload the single canonical build
+        if: always() && steps.package.outcome == 'success' && steps.package.outputs.build == 'true'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: ci-shard-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.shard }}
-          path: ${{ runner.temp }}/ci-shard.tar.gz
-          retention-days: 1
+          name: game-${{ github.run_id }}-${{ github.run_attempt }}-build
+          path: ${{ runner.temp }}/ci-packages/build/
+          retention-days: 7
+          if-no-files-found: error
+          compression-level: 6
+      - name: Upload the shard reports and receipt
+        if: always() && steps.package.outcome == 'success' && steps.package.outputs.reports == 'true'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: game-${{ github.run_id }}-${{ github.run_attempt }}-reports-${{ matrix.shard }}
+          path: ${{ runner.temp }}/ci-packages/reports/
+          retention-days: 7
+          if-no-files-found: error
+          compression-level: 6
+      - name: Upload the shard screenshots
+        if: always() && steps.package.outcome == 'success' && steps.package.outputs.screenshots == 'true'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: game-${{ github.run_id }}-${{ github.run_attempt }}-screenshots-${{ matrix.shard }}
+          path: ${{ runner.temp }}/ci-packages/screenshots/
+          retention-days: 7
+          if-no-files-found: error
+          compression-level: 0
+      - name: Upload the shard native motion videos
+        if: always() && steps.package.outcome == 'success' && steps.package.outputs.videos == 'true'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: game-${{ github.run_id }}-${{ github.run_attempt }}-videos-${{ matrix.shard }}
+          path: ${{ runner.temp }}/ci-packages/videos/
+          retention-days: 7
           if-no-files-found: error
           compression-level: 0
   game:
@@ -121,38 +140,18 @@ jobs:
       - name: Download only this attempt's shard artifacts
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
-          pattern: ci-shard-${{ github.run_id }}-${{ github.run_attempt }}-*
+          pattern: game-${{ github.run_id }}-${{ github.run_attempt }}-*
           path: ${{ runner.temp }}/ci-inbox
           merge-multiple: false
       - name: Verify source-bound complete evidence and aggregate result
         env:
           CI_SHARDS_RESULT: ${{ needs.shards.result }}
         run: node scripts/ci-parallel.mjs aggregate "$RUNNER_TEMP/ci-inbox"
-      - name: Install only the pinned review encoding tool
-        run: |
-          set -euo pipefail
-          npm ci --ignore-scripts --no-audit --no-fund
-          npm exec -- playwright install ffmpeg
-      - name: Bound the complete review artifact
-        id: artifact_limit
-        run: node scripts/artifact-size.mjs
-      - name: Upload source-bound build and evidence
-        if: steps.artifact_limit.outcome == 'success'
+      - name: Upload the small source-bound aggregate verdict
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: game-${{ github.run_id }}-${{ github.run_attempt }}
-          path: |
-            game/review.tar.xz
-            game/evidence/artifact-size.json
+          name: game-${{ github.run_id }}-${{ github.run_attempt }}-verdict
+          path: game/evidence/ci-verdict/
           retention-days: 7
           if-no-files-found: error
-          compression-level: 0
-      - name: Preserve incomplete diagnostics after review overflow
-        if: always() && steps.artifact_limit.outcome == 'failure' && hashFiles('game/diagnostics.tar.xz') != ''
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        with:
-          name: game-overflow-diagnostics-${{ github.run_id }}-${{ github.run_attempt }}
-          path: game/diagnostics.tar.xz
-          retention-days: 7
-          if-no-files-found: error
-          compression-level: 0
+          compression-level: 6

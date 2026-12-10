@@ -1,6 +1,6 @@
 # Resource budgets and optional character packs
 
-OPT1 separates install bytes, runtime image residency and review-transfer size.
+OPT1 separates install bytes and runtime image residency from CI evidence delivery.
 It uses the existing Phaser/Workbox pins and adds no dependencies. Gameplay rules
 and save schemas are unchanged.
 
@@ -41,8 +41,6 @@ guaranteed permanent download library. Native worker waiting/activation remains.
 | Optional image file | 750,000 bytes |
 | Selected squad estimated RGBA | 48 MiB |
 | Optional disk cache | 64 entries |
-| Review working target | 20,000,000 bytes |
-| Review hard transfer cap | 25,000,000 bytes |
 
 The post-PWA Vite build hook follows the resolved output directory, including alternate candidate builds, and keeps normal/candidate budget receipts separate. `resource-budget.mjs` records the size inventory before checking the
 budgets, verifies image fingerprints and excludes optional catalogue files from
@@ -58,9 +56,7 @@ choices and portrait offline reload. Existing game/direct/factory journeys and
 PWA checkpoint-coordinated update smoke remain. A synthetic catalogue expansion checks
 planning scope, not the performance or art quality of a thousand playable heroes.
 
-If the full review archive exceeds 25 MB, CI still fails. A separate, explicitly
-incomplete diagnostic archive preserves size/source/result receipts within a
-4 MB raw receipt budget; it cannot certify the absent full build/captures.
+CI review artifacts use the independent source-bound packages in [CI evidence delivery](ci-parallel.md). The former combined 20/25 MB review-transfer gate is retired; it was not a runtime resource limit. Missing or invalid mandatory evidence still fails CI. Preserve original media and actual storage/retention observations; the game budgets above remain enforced.
 
 
 ## Unified roster
@@ -92,6 +88,4 @@ files directly. The build reports world texture RGBA and checks the per-image
 8 MiB limit. Region area must grow through bounded sections and shared scenery,
 with section transition and eviction checks before shipping new layouts.
 
-The complete review archive uses fast lossless xz and retries dense packing if
-the result approaches the working target. The same file inventory, source
-receipts, videos, capture dimensions and hard transfer guard apply.
+The CI evidence layout preserves original native media and all reports without repacking the entire game and captures into a second archive. The existing per-capture assertions, source identity and completeness checks still apply.
