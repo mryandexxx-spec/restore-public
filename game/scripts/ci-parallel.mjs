@@ -2,7 +2,9 @@ import assert from 'node:assert/strict';
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { appendFileSync, copyFileSync, cpSync, existsSync, lstatSync, mkdirSync, openSync, closeSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join, resolve, dirname } from 'node:path';
-import { shards, shardNames, identityFields, expectedChecks, validateReceipts, validateMapReports, previewImpact } from './ci-shards.mjs';
+import { shards, shardNames, identityFields, expectedChecks, validateReceipts, validateMapReports, validateCommonReport } from './ci-shards.mjs';
+import { validateSnapshotInventory } from './ci-impact-graph.mjs';
+import { validatePwaReport } from '../tests/ci-browser-proof.mjs';
 
 import { artifactName, describePackage, evidenceKinds, hashFile, inventory as files, inventoryDigest, makeManifest, partitionEvidence, verifyInventory, verifyPackageSet } from './ci-evidence.mjs';
 const read = path=>JSON.parse(readFileSync(path,'utf8'));
@@ -42,13 +44,28 @@ async function runShard(name) {
       assert.equal(id.sourceSha,process.env.GAME_SOURCE_SHA);
       const input=read('evidence/inputs.json');
       for(const key of identityFields.slice(0,4))assert.equal(input[key],id[key]);
-      if(name==='foundation') {
-        const paths=execFileSync('git',['diff','--name-only','--no-renames','-z',id.baseSha,id.sourceSha],{encoding:'utf8'}).split('\0').filter(Boolean);
-        write('evidence/ci-impact-shadow.json',previewImpact(paths));
-      }
+
     });
     await check('install',()=>run('npm',['ci','--ignore-scripts','--no-audit','--no-fund']));
     if(name==='foundation') {
+      // B1 is observational only; graph unavailability cannot suppress any test.
+      await check('impact-shadow',async()=>{
+        try {
+          const {analyzeRepository}=await import('./ci-impact-graph.mjs');
+          const audit=analyzeRepository(id.baseSha,id.sourceSha);
+          write('evidence/ci-impact-shadow.json',audit.plan);
+          write('evidence/ci-impact-graph.json',audit.graph);
+          console.log('CI impact graph: '+JSON.stringify({parser:audit.plan.parser,reviewRequired:audit.plan.reviewRequired,proposed:audit.plan.proposed,summary:audit.plan.graphSummary,coverage:audit.plan.coverage,reviews:audit.plan.reviews.slice(0,25)}));
+        } catch(error) {
+          console.warn('CI impact graph unavailable: '+String(error));
+          write('evidence/ci-impact-graph.json',{schema:1,status:'unavailable',baseSha:id.baseSha,headSha:id.sourceSha,error:String(error)});
+          write('evidence/ci-impact-shadow.json',{schema:2,mode:'shadow-only-no-exclusions',
+            baseSha:id.baseSha,headSha:id.sourceSha,baseTree:id.baseTree,headTree:id.sourceTree,
+            reviewRequired:true,proposed:[...shardNames],executed:[...shardNames],
+            proposedExclusions:[],reviews:[{path:'(graph)',reason:String(error)}],
+            note:'Analysis unavailable; no selective execution permitted.'});
+        }
+      });
       await check('typecheck',()=>run('npm',['run','typecheck']));
       await check('unit',()=>run('npm',['test']));
     } else await check('compile',()=>run('npm',['exec','--','tsc','-p','tsconfig.test.json']));
@@ -138,7 +155,7 @@ function stageShard(name,out) {
   console.log('Split artifact groups '+name+': '+JSON.stringify(outputs));
 }
 const requiredVideos = Object.freeze({
-  foundation:['game-motion-guardian-landscape.webm','game-motion-guardian-variant-portrait.webm'],
+  'foundation-full':['game-motion-guardian-landscape.webm','game-motion-guardian-variant-portrait.webm'],
   direct:['direct-combat-motion.webm'],
   factory:['projectile-after.webm','cf2-melee.webm'],
   creature:['creature-motion-landscape.webm','creature-motion-portrait.webm'],
@@ -146,6 +163,7 @@ const requiredVideos = Object.freeze({
 function assertRequiredMedia(name,observed) {
   const parts=partitionEvidence(observed);
   assert.ok(Object.values(parts.screenshots).some(meta=>meta.bytes>0),'Missing screenshots in '+name);
+  if(name==='foundation')for(const path of ['common-boot.jpg','common-victory.jpg','common-reopen.jpg'])assert.ok(parts.screenshots[path]?.bytes>0,'Missing common screenshot '+path);
   for(const path of requiredVideos[name]||[])assert.ok(parts.videos[path]?.bytes>0,'Missing native motion '+name+'/'+path);
 }
 function mergeShards(inbox) {
@@ -197,6 +215,23 @@ function mergeShards(inbox) {
     }
   }
   const manifest=makeManifest(id,foundation.receipt.distDigest,packages);
+  validateCommonReport(read('evidence/common-smoke.json'),id);
+  const offlinePerformance=validatePwaReport(read('evidence/pwa-smoke.json'),id);
+  console.log('Exact PWA functional PASS; performance '+JSON.stringify(offlinePerformance));
+  const shadow=read('evidence/ci-impact-shadow.json'),graph=read('evidence/ci-impact-graph.json');
+  for(const [key,value] of Object.entries({baseSha:id.baseSha,headSha:id.sourceSha,baseTree:id.baseTree,headTree:id.sourceTree}))assert.equal(shadow[key],value,'Wrong shadow '+key);
+  assert.deepEqual(shadow.executed,shardNames);assert.equal(shadow.mode,'shadow-only-no-exclusions');
+  // Qualification must reject an unavailable or empty graph even though the
+  // shadow router never excludes tests. Read the actual Git trees independently.
+  assert.equal(graph.status,'available','Impact graph unavailable: '+(graph.error||'unknown'));
+  assert.equal(graph.base.ref,id.baseSha);assert.equal(graph.head.ref,id.sourceSha);
+  assert.equal(graph.base.tree,id.baseTree);assert.equal(graph.head.tree,id.sourceTree);
+  const graphCoverage={base:validateSnapshotInventory(graph.base,id.baseSha),head:validateSnapshotInventory(graph.head,id.sourceSha)};
+  assert.deepEqual(shadow.coverage,graphCoverage,'Shadow graph coverage differs from actual Git inventory');
+  assert.deepEqual(graph.graphSha256,shadow.graphSha256);
+  assert.equal(inventoryDigest(graph.base.nodes),shadow.graphSha256.base);
+  assert.equal(inventoryDigest(graph.head.nodes),shadow.graphSha256.head);
+  console.log('Exact impact graph coverage: '+JSON.stringify(graphCoverage));
   const forward=read('evidence/q11-graybox-s3-s4.json'),reverse=read('evidence/q11-graybox-s4-s3.json');
   validateMapReports(forward,reverse,id);
   write('evidence/q11-graybox.json',{status:'passed',source:forward.source,orders:[...forward.orders,...reverse.orders],
@@ -212,11 +247,13 @@ function mergeShards(inbox) {
   assert.equal(result.checksPassed,true);
   result.parallel={schema:1,mode:'all-current-game-checks',distDigest:foundation.receipt.distDigest,
     shards:receipts.map(r=>({name:r.shard,elapsedMs:r.elapsedMs,checks:r.checks})),shadow:read('evidence/ci-impact-shadow.json')};
+  result.pwaOffline={functional:'passed',performance:offlinePerformance};
   result.evidenceLayout='split-evidence';
   result.artifactManifest='artifact-manifest.json';
   const verdictDir='evidence/ci-verdict';
   write(join(verdictDir,'game-result.json'),result);
   write(join(verdictDir,'artifact-manifest.json'),manifest);
+  if(process.env.GITHUB_STEP_SUMMARY)appendFileSync(process.env.GITHUB_STEP_SUMMARY,'\n## Offline PWA functional and performance results\n\nFunctional: PASS ('+offlinePerformance.totalMs+' ms / '+offlinePerformance.functionalLimitMs+' ms).\n\nDocument performance: '+offlinePerformance.status+' — DCL '+offlinePerformance.documentMs+' ms, API '+offlinePerformance.apiMs+' ms, target '+offlinePerformance.targetMs+' ms. This separate metric is not a physical-device performance certification.\n');
   // Retain the combined map receipt in addition to the two independently
   // uploaded original reports; no media or dist is copied into the verdict.
   copyFileSync('evidence/q11-graybox.json',join(verdictDir,'q11-graybox.json'));

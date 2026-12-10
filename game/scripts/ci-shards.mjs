@@ -2,7 +2,8 @@
 import assert from 'node:assert/strict';
 
 export const shards = Object.freeze({
-  foundation: { scripts: ['smoke.mjs'], reports: ['game-webkit-smoke.json'], browser: 'webkit' },
+  foundation: { scripts: ['common-smoke.mjs'], reports: ['common-smoke.json','ci-impact-shadow.json','ci-impact-graph.json'], browser: 'webkit' },
+  'foundation-full': { scripts: ['smoke.mjs'], reports: ['game-webkit-smoke.json'], browser: 'webkit' },
   'resource-ui': { scripts: ['resource-cancel-smoke.mjs','resource-smoke.mjs','ui-r5-smoke.mjs'], reports: ['resource-cancellation.json','resource-smoke.json','ui-r5.json'], browser: 'both' },
   direct: { scripts: ['direct-combat-smoke.mjs'], reports: ['direct-combat.json'], browser: 'webkit' },
   factory: { scripts: ['factory-game-smoke.mjs'], reports: ['factory-game-before.json','factory-game-after.json','mixed-roster.json','feedback/report.json'], browser: 'webkit' },
@@ -16,7 +17,7 @@ export const identityFields = ['sourceSha','sourceTree','baseSha','baseTree','ru
 export function expectedChecks(name) {
   const spec = shards[name];
   assert.ok(spec, 'Unknown shard '+name);
-  return ['inputs','install',...(name==='foundation'?['typecheck','unit']:['compile']),'build','browser',...(name==='platform'?[]:['preview']),...spec.scripts,'clean'];
+  return ['inputs','install',...(name==='foundation'?['impact-shadow','typecheck','unit']:['compile']),'build','browser',...(name==='platform'?[]:['preview']),...spec.scripts,'clean'];
 }
 export function validateReceipts(receipts, identity) {
   assert.equal(receipts.length, shardNames.length, 'Incomplete or duplicate shard receipts');
@@ -60,23 +61,20 @@ export function validateMapReports(forward,reverse,identity) {
     }
   }
 }
-// Shadow-only: this cannot exempt an actual CI check. Narrow ownership is explicit;
-// runtime/shared/dynamic/renamed/unknown paths need a separate dependency audit.
-export function previewImpact(changes) {
-  const proposed = new Set(['foundation']), reasons=[], unknown=[];
-  for(const path of [...new Set(changes)].sort()) {
-    if(path==='game/README.md'||path.startsWith('game/docs/')) { reasons.push({path,reason:'documentation only'}); continue; }
-    const matches=shardNames.filter(name=>shards[name].scripts.some(script=>path==='game/tests/'+script));
-    // Entry scripts only. Even these are proposals pending independent dependency review.
-    if(matches.length) { for(const name of matches) proposed.add(name); reasons.push({path,reason:'explicit test-entry owner',shards:matches}); continue; }
-    if(path==='.github/workflows/game.yml'||path==='.github/workflows/lab-pages.yml'||/^game\/(?:scripts\/|package(?:-lock)?\.json$|(?:vite|pwa)\.config\.mjs$|tsconfig.*\.json$)/.test(path)) {
-      for(const name of shardNames) proposed.add(name);
-      reasons.push({path,reason:'shared infrastructure/build or gate policy'}); continue;
-    }
-    unknown.push(path);
-  }
-  if(unknown.length||!changes.length) for(const name of shardNames) proposed.add(name);
-  return {schema:1,mode:'shadow-only-no-exclusions',reviewRequired:unknown.length>0||!changes.length,
-    proposed:shardNames.filter(name=>proposed.has(name)),executed:[...shardNames],unknown,reasons,
-    note:'No automatic exclusion is authorized. Review transitive, dynamic, shared asset and test-helper dependencies before enabling selective execution.'};
+
+export const commonCaseIds=Object.freeze(['controlled-boot','owned-staff','scout-decline','native-enter','real-fight-victory','return-restoration','durable-reopen']);
+export function validateCommonReport(report,identity) {
+  assert.equal(report.schema,1);assert.equal(report.kind,'mandatory-common-native-input');assert.equal(report.status,'passed');
+  for(const key of identityFields)assert.equal(report.source[key],identity[key],'Wrong common '+key);
+  assert.deepEqual(report.errors,[]);assert.deepEqual(report.checks.map(c=>c.id),commonCaseIds);
+  for(const c of report.checks){assert.equal(c.status,'passed');assert.ok(Number.isFinite(c.elapsedMs)&&c.elapsedMs>=0);}
+  for(const file of ['common-boot.jpg','common-victory.jpg','common-reopen.jpg'])assert.ok(report.screenshots.includes(file),'Missing common screenshot '+file);
+  const o=report.observations;
+  assert.equal(o.decline.voluntary,true);assert.equal(o.decline.unchanged,true);
+  assert.equal(o.equipment.item,'spare-staff');assert.equal(o.entry.encounter,'crossing');
+  assert.ok(o.combat.actions>0);for(const key of ['sawHit','sawAuto','physicsAdvanced','firstClear'])assert.equal(o.combat[key],true);
+  assert.equal(o.combat.kind,'victory');assert.equal(o.combat.encounter,'crossing');assert.equal(o.combat.supplies,8);
+  assert.deepEqual(o.combat.rewardedIds,['first-crossing']);assert.deepEqual(o.combat.restoredIds,['old-bridge']);
+  assert.equal(o.return.samePoint,true);assert.equal(o.return.restoredBridge,true);
+  assert.equal(o.reopen.sameProfile,true);assert.equal(o.reopen.progressEqual,true);
 }

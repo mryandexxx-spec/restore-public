@@ -39,7 +39,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [foundation, resource-ui, direct, factory, creature, map-forward, map-reverse, platform]
+        shard: [foundation, foundation-full, resource-ui, direct, factory, creature, map-forward, map-reverse, platform]
     container:
       # Version matches the checked-in Playwright lock. First actual pull and
       # browser launches qualify the candidate; no dependency update or paid runner.
