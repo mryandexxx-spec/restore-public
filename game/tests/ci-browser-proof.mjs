@@ -82,6 +82,29 @@ export function validateNativeSwap(trace,marker,expected,target,limitMs=1000) {
   return {eventId:fresh[0].id,tick:fresh[0].tick,hero:target,handlerElapsedMs:completed.at-trace.armedAt};
 }
 
+// Owner-approved separation: the real 25s end-to-end offline gate stays
+// hard. The former 5s intermediate browser milestone is a measured target,
+// never silently discarded and never a substitute for functional readiness.
+export const OFFLINE_READY_LIMIT_MS=25000;
+export const OFFLINE_DOCUMENT_TARGET_MS=5000;
+export function offlinePerformance(proof) {
+  const d=proof.document,n=d?.navigation;
+  assert.ok(d&&n,'Missing actual navigation timing');
+  assert.equal(d.timeOrigin,proof.afterTimeOrigin,'Timing belongs to another document');
+  assert.equal(n.type,'reload','Not a measured reload');
+  assert.ok(['interactive','complete'].includes(d.readyState),'Document did not complete parsing');
+  const times=[n.responseStart,n.responseEnd,n.domInteractive,n.domContentLoadedEventStart,n.domContentLoadedEventEnd];
+  assert.ok(times.every((ms,i)=>Number.isFinite(ms)&&ms>=0&&(i===0||ms>=times[i-1])),'Invalid navigation milestones');
+  assert.ok(n.domContentLoadedEventStart>0&&n.domContentLoadedEventEnd>0,'Missing completed DOMContentLoaded event');
+  assert.ok(Number.isFinite(n.workerStart)&&n.workerStart>=0&&n.workerStart<=n.responseEnd,'Invalid worker timing');
+  assert.ok(n.domContentLoadedEventEnd<=proof.totalMs,'Browser milestone exceeds whole measured proof');
+  const documentMs=n.domContentLoadedEventStart,apiMs=proof.navigationMs;
+  const documentTargetMet=documentMs<=OFFLINE_DOCUMENT_TARGET_MS,apiTargetMet=apiMs<=OFFLINE_DOCUMENT_TARGET_MS;
+  return {schema:1,policy:'functional-hard-performance-observed',status:documentTargetMet&&apiTargetMet?'target-met':'target-missed',
+    targetMs:OFFLINE_DOCUMENT_TARGET_MS,documentMs,apiMs,documentTargetMet,apiTargetMet,
+    responseEndMs:n.responseEnd,domInteractiveMs:n.domInteractive,domContentLoadedEndMs:n.domContentLoadedEventEnd,
+    totalMs:proof.totalMs,functionalLimitMs:OFFLINE_READY_LIMIT_MS};
+}
 export function validateOfflineReopen(proof,expected) {
   assert.equal(proof.originClosed,true,'Origin still available');
   assert.equal(proof.requestsAfter,proof.requestsBefore,'Offline navigation reached the origin');
@@ -89,11 +112,58 @@ export function validateOfflineReopen(proof,expected) {
   assert.equal(proof.responseStatus,200);assert.equal(proof.fromServiceWorker,true,'Wrong navigation source');
   assert.ok(Number.isFinite(proof.beforeTimeOrigin)&&Number.isFinite(proof.afterTimeOrigin));
   assert.ok(proof.afterTimeOrigin>proof.beforeTimeOrigin,'Not a fresh document');
-  assert.ok(Number.isFinite(proof.navigationMs)&&proof.navigationMs>=0&&proof.navigationMs<=5000,'Original navigation deadline exceeded');
-  assert.ok(Number.isFinite(proof.totalMs)&&proof.totalMs>=proof.navigationMs&&proof.totalMs<=25000,'Original ready deadline exceeded');
+  assert.equal(proof.navigationTargetMs,OFFLINE_DOCUMENT_TARGET_MS);
+  assert.equal(proof.readyLimitMs,OFFLINE_READY_LIMIT_MS);
+  assert.ok(Number.isFinite(proof.navigationMs)&&proof.navigationMs>=0&&proof.navigationMs<=OFFLINE_READY_LIMIT_MS,'Navigation exceeded functional budget');
+  assert.ok(Number.isFinite(proof.totalMs)&&proof.totalMs>=proof.navigationMs&&proof.totalMs<=OFFLINE_READY_LIMIT_MS,'Original ready deadline exceeded');
   assert.equal(proof.ready,true);assert.equal(proof.phase,'world');assert.equal(proof.error,null);assert.equal(proof.saving,false);
   assert.equal(proof.buildId,expected.buildId);
   assert.equal(proof.workers.activeId,expected.buildId);assert.equal(proof.workers.controllerId,expected.buildId);
   assert.equal(proof.workers.activeState,'activated');assert.equal(proof.workers.scope,expected.scope);
   assert.deepEqual(proof.profile,expected.profile,'Durable progress differs');
+  assert.equal(proof.artVerified,true,'Full game art was not verified');
+  const game=proof.document?.game;
+  assert.ok(game,'Missing fresh document game state');
+  assert.equal(game.ready,true);assert.equal(game.phase,'world');assert.equal(game.error,null);assert.equal(game.saving,false);
+  assert.equal(game.buildId,expected.buildId);
+  return offlinePerformance(proof);
+}
+
+// The separate aggregate rechecks the exact same-attempt report, not only
+// the fact that its process exited zero. All eight old PWA stages remain.
+export const pwaStageNames=Object.freeze([
+  'build two consecutive synthetic releases from the exact source',
+  'first install is controlled and saves a real settings choice and demo grant',
+  'prepared fresh offline document and reload preserve progress; unprepared launch fails',
+  'cache scope excludes the historical routes and an independent observer',
+  'failed candidate installation preserves the usable old shell and save',
+  'busy game window vetoes activation and generic SKIP_WAITING stays blocked',
+  'all open game windows checkpoint and reload once to the installed candidate',
+  'foreground check applies a second update with the same profile and no reinstall',
+]);
+export function validatePwaReport(report,identity) {
+  assert.equal(report.schema,1);assert.equal(report.kind,'real-Chromium-game-service-worker-smoke');
+  assert.equal(report.outcome,'passed');
+  for(const key of ['sourceSha','sourceTree','baseSha','baseTree','runId','runAttempt'])
+    assert.equal(report.source[key],identity[key],'Wrong PWA '+key);
+  assert.deepEqual(report.checks.map(c=>c.name),pwaStageNames,'Missing/extra/duplicate PWA stage');
+  for(const c of report.checks){
+    assert.equal(c.outcome,'passed');
+    assert.ok(Number.isFinite(c.elapsedMs)&&c.elapsedMs>=0);
+  }
+  assert.deepEqual(report.pageErrors,[]);
+  // Only the exact literal loopback URL shape emitted by the test server.
+  // Avoid accepting any outside host, userinfo, query or alternate path.
+  const scope=report.baseURL;
+  const match=typeof scope==='string'&&/^http:\/\/127\.0\.0\.1:([1-9][0-9]{0,4})\/restore-public\/game\/$/.exec(scope);
+  assert.ok(match&&Number(match[1])<=65535,'Unexpected test server scope');
+  const buildId=identity.sourceSha+':candidate-a',proof=report.secondOfflineProof,second=report.secondUpdate;
+  assert.equal(proof.outcome,'passed');
+  for(const key of ['automatic','offlineAfterSecondUpdate','originUnavailable','uncachedNegative','navigationFromServiceWorker'])assert.equal(second[key],true);
+  assert.equal(second.offlineReadyMs,proof.totalMs);assert.equal(second.offlineReadyMaximumMs,OFFLINE_READY_LIMIT_MS);
+  assert.deepEqual(second.workers,proof.workers);
+  const measured=validateOfflineReopen(proof,{buildId,scope,profile:second.profile});
+  assert.deepEqual(proof.performance,measured,'False/missing measured performance result');
+  assert.deepEqual(second.performance,measured,'Performance report differs from evidence');
+  return measured;
 }

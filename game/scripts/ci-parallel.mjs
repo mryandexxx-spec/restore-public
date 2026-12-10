@@ -4,6 +4,7 @@ import { appendFileSync, copyFileSync, cpSync, existsSync, lstatSync, mkdirSync,
 import { join, resolve, dirname } from 'node:path';
 import { shards, shardNames, identityFields, expectedChecks, validateReceipts, validateMapReports, validateCommonReport } from './ci-shards.mjs';
 import { validateSnapshotInventory } from './ci-impact-graph.mjs';
+import { validatePwaReport } from '../tests/ci-browser-proof.mjs';
 
 import { artifactName, describePackage, evidenceKinds, hashFile, inventory as files, inventoryDigest, makeManifest, partitionEvidence, verifyInventory, verifyPackageSet } from './ci-evidence.mjs';
 const read = path=>JSON.parse(readFileSync(path,'utf8'));
@@ -215,6 +216,8 @@ function mergeShards(inbox) {
   }
   const manifest=makeManifest(id,foundation.receipt.distDigest,packages);
   validateCommonReport(read('evidence/common-smoke.json'),id);
+  const offlinePerformance=validatePwaReport(read('evidence/pwa-smoke.json'),id);
+  console.log('Exact PWA functional PASS; performance '+JSON.stringify(offlinePerformance));
   const shadow=read('evidence/ci-impact-shadow.json'),graph=read('evidence/ci-impact-graph.json');
   for(const [key,value] of Object.entries({baseSha:id.baseSha,headSha:id.sourceSha,baseTree:id.baseTree,headTree:id.sourceTree}))assert.equal(shadow[key],value,'Wrong shadow '+key);
   assert.deepEqual(shadow.executed,shardNames);assert.equal(shadow.mode,'shadow-only-no-exclusions');
@@ -244,11 +247,13 @@ function mergeShards(inbox) {
   assert.equal(result.checksPassed,true);
   result.parallel={schema:1,mode:'all-current-game-checks',distDigest:foundation.receipt.distDigest,
     shards:receipts.map(r=>({name:r.shard,elapsedMs:r.elapsedMs,checks:r.checks})),shadow:read('evidence/ci-impact-shadow.json')};
+  result.pwaOffline={functional:'passed',performance:offlinePerformance};
   result.evidenceLayout='split-evidence';
   result.artifactManifest='artifact-manifest.json';
   const verdictDir='evidence/ci-verdict';
   write(join(verdictDir,'game-result.json'),result);
   write(join(verdictDir,'artifact-manifest.json'),manifest);
+  if(process.env.GITHUB_STEP_SUMMARY)appendFileSync(process.env.GITHUB_STEP_SUMMARY,'\n## Offline PWA functional and performance results\n\nFunctional: PASS ('+offlinePerformance.totalMs+' ms / '+offlinePerformance.functionalLimitMs+' ms).\n\nDocument performance: '+offlinePerformance.status+' — DCL '+offlinePerformance.documentMs+' ms, API '+offlinePerformance.apiMs+' ms, target '+offlinePerformance.targetMs+' ms. This separate metric is not a physical-device performance certification.\n');
   // Retain the combined map receipt in addition to the two independently
   // uploaded original reports; no media or dist is copied into the verdict.
   copyFileSync('evidence/q11-graybox.json',join(verdictDir,'q11-graybox.json'));
