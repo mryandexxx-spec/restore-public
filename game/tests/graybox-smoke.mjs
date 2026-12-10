@@ -8,13 +8,14 @@ import {navigationPath} from '../test-build/map-navigation.js';
 import {measureUploads} from './gl-allocation-probe.mjs';
 import {waitForControlledBoot} from './controlled-boot.mjs';
 import {openParty,openHero} from './ui-actions.mjs';
+import {armNativeSwap,finishNativeSwap,swapIdentity,validateNativeSwap} from './ci-browser-proof.mjs';
 const selectedOrder=process.env.RESTORE_GRAYBOX_ORDER || '';
 assert.ok(['','S3-S4','S4-S3'].includes(selectedOrder),'Unknown graybox order');
 const orders=selectedOrder?[selectedOrder]:['S3-S4','S4-S3'];
 const prefix='evidence/q11-'+(selectedOrder?selectedOrder.toLowerCase()+'-':'');
 const reportPath='evidence/q11-graybox'+(selectedOrder?'-'+selectedOrder.toLowerCase():'')+'.json';
 const build=JSON.parse(readFileSync('public/build-info.json'));
-const content=grayboxContent(DEFAULT_CONTENT),rows=[],errors=[],started=Date.now();
+const content=grayboxContent(DEFAULT_CONTENT),rows=[],errors=[],swapEvidence=[],started=Date.now();
 const browser=await chromium.launch(process.env.RESTORE_RESOURCE_BROWSER_PATH?{executablePath:process.env.RESTORE_RESOURCE_BROWSER_PATH,args:['--use-angle=swiftshader','--enable-unsafe-swiftshader']}:{});
 let page,context,last,tacticalProbed=false,faultInjected=false,allowTacticalProbe=true;
 const snap=async()=>{last=await page.evaluate(()=>window.restoreGame?.snapshot());assert.equal(last?.error,null);if(last?.ready)assert.equal(last.buildId,build.pwaBuildId);assert.ok(Date.now()-started<560000,'Graybox smoke deadline');return last;};
@@ -60,8 +61,28 @@ async function fight(source=false){
   const current=await snap();if(current.phase==='result'){assert.equal(current.result.kind,'victory');return;}
   if(current.player.hp<32&&current.view.canSwap){
    const alive=current.progress.checkpoint.squadIds.find(id=>id!==current.player.heroId&&current.heroHp[id]>0);
-   if(alive)try{await page.locator('[data-hero="'+alive+'"]').click({timeout:1000});}
-   catch(error){const after=await snap();if(after.phase!=='result')throw error;assert.equal(after.result.kind,'victory');return;}
+   if(alive){
+    const expected=swapIdentity(current);
+    const attempt={expected,target:alive,marker:await armNativeSwap(page),api:'pending'};
+    swapEvidence.push(attempt);
+    let clickError;
+    try{await page.locator('[data-hero="'+alive+'"]').click({timeout:1000});attempt.api='resolved';}
+    catch(error){clickError=error;attempt.api='rejected';attempt.error=String(error);}
+    finally{attempt.trace=await finishNativeSwap(page);}
+    const after=await snap();
+    assert.ok(Date.now()<=end,'Combat deadline after native input');
+    if(clickError&&clickError.name!=='TimeoutError')throw clickError;
+    // Keep the existing asynchronous victory case; a different result or
+    // encounter is not a successful click or a successful battle.
+    if(after.phase==='result'){
+      assert.equal(after.result.kind,'victory');assert.equal(after.result.encounterId,expected.encounterId);
+      attempt.outcome='victory';return;
+    }
+    attempt.proof=validateNativeSwap(attempt.trace,attempt.marker,expected,alive);
+    assert.deepEqual(swapIdentity(after),{...expected,hero:alive},'Applied swap did not remain in the same battle');
+    attempt.outcome=clickError?'verified-delivery-despite-api-timeout':'verified-delivery';
+    if(clickError)console.log('Native swap delivery proved despite locator timeout: '+JSON.stringify(attempt.proof));
+   }
   }
   await page.waitForTimeout(160);
  }throw Error('Combat deadline');
@@ -200,6 +221,6 @@ try{
   const saved=await snap();await goWorld('village');await page.locator('#map-open').click();const t2=Date.now();await page.locator('#map-travel').click();await until('legacy returned and sections freed',s=>s.regionId==='borderland'&&!s.renderer.art.sections);await record('all map sections freed '+order,{transitionMs:Date.now()-t2});
   assert.deepEqual(last.renderer.art.mapSurfaceKeys,[]);assert.deepEqual(last.progress.restoredIds,saved.progress.restoredIds);assert.deepEqual(last.progress.heroes,saved.progress.heroes);await context.close();
  }
- assert.deepEqual(errors,[]);writeFileSync(reportPath,JSON.stringify({status:'passed',source:build,orders,elapsedMs:Date.now()-started,rows,errors,limitations:'Native browser input and headless WebGL; not physical iPhone, sustained FPS, heat, battery. Scoped S1/S4 objectives and integrated creature asset lifetime; no production tuning or physical device result.'},null,2));
-} catch(error){writeFileSync(reportPath,JSON.stringify({status:'failed',source:build,orders,error:String(error),rows,errors,last},null,2));if(page)await capture('failure').catch(()=>{});throw error;}
+ assert.deepEqual(errors,[]);writeFileSync(reportPath,JSON.stringify({status:'passed',source:build,orders,elapsedMs:Date.now()-started,rows,errors,swapEvidence,limitations:'Native browser input and headless WebGL; not physical iPhone, sustained FPS, heat, battery. Scoped S1/S4 objectives and integrated creature asset lifetime; no production tuning or physical device result.'},null,2));
+} catch(error){writeFileSync(reportPath,JSON.stringify({status:'failed',source:build,orders,error:String(error),rows,errors,swapEvidence,last},null,2));if(page)await capture('failure').catch(()=>{});throw error;}
 finally{await browser.close();}
