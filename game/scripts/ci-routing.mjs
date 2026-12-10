@@ -8,6 +8,7 @@ import { dirname, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { analyzeRepository, parseNameStatus, validateSnapshotInventory } from './ci-impact-graph.mjs';
 import { approvalPath, reviewPath, validateApproval, expectedReviewReceipt, expectedReviewProof, protectedPolicyPath, deriveRoute, validateRouteEnvelope, verifyExactRoute } from './ci-routing-policy.mjs';
+import { canonicalDiff, hashJson } from './ci-admission.mjs';
 
 const git=(cwd,...args)=>execFileSync('git',args,{cwd,encoding:'utf8',maxBuffer:16*1024*1024});
 export const routeDigest=plan=>createHash('sha256').update(JSON.stringify(plan)).digest('hex');
@@ -58,8 +59,16 @@ function prepareReviewHistory(base,cwd=process.cwd()){
   if(approval?.enabled&&approval.policyDigest===policyDigest(base,cwd)&&git(cwd,'rev-parse','--is-shallow-repository').trim()==='true')
     git(cwd,'fetch','--no-tags','--unshallow','origin',base);
 }
+function treeLeaves(ref,cwd){
+  assert.match(ref,/^[a-f0-9]{40}$/);
+  return git(cwd,'ls-tree','--full-tree','-r','-z',ref).split('\0').filter(Boolean).map(line=>{
+    const tab=line.indexOf('\t');assert.ok(tab>0);
+    const [mode,type,sha]=line.slice(0,tab).split(' ');
+    return {path:line.slice(tab+1),mode,type,sha};
+  });
+}
 export function exactDiffDigest(base,head,cwd=process.cwd()){
-  return rawHash(git(cwd,'diff','--raw','--no-abbrev','--no-relative','--no-renames','-z',base,head,'--'));
+  return hashJson(canonicalDiff(treeLeaves(base,cwd),treeLeaves(head,cwd)));
 }
 export function recomputeRoute(id,graph,cwd=process.cwd(),env=process.env){
   assert.equal(graph.status,'available','Planner requires complete graph');
@@ -67,9 +76,12 @@ export function recomputeRoute(id,graph,cwd=process.cwd(),env=process.env){
     validateSnapshotInventory(graph[key],ref,cwd);
     assert.equal(routeDigest(graph[key].nodes),graph.graphSha256[key],'Graph content digest differs: '+key);
   }
-  const changes=parseNameStatus(git(cwd,'diff','--no-relative','--name-status','--no-renames','-z',id.baseSha,id.sourceSha,'--'));
+  const gitChanges=parseNameStatus(git(cwd,'diff','--no-relative','--name-status','--no-renames','-z',id.baseSha,id.sourceSha,'--'));
+  const actualChanges=canonicalDiff(treeLeaves(id.baseSha,cwd),treeLeaves(id.sourceSha,cwd));
+  const changes=actualChanges.map(({path,status})=>({status,path}));
+  assert.deepEqual([...gitChanges].sort((a,b)=>a.path<b.path?-1:a.path>b.path?1:0),changes,'Canonical diff disagrees with actual Git diff');
   const approval=readBaseApproval(id.baseSha,cwd);
-  return deriveRoute({id,prNumber:env.GAME_PR_NUMBER,diffDigest:exactDiffDigest(id.baseSha,id.sourceSha,cwd),changes,graph,
+  return deriveRoute({id,prNumber:env.GAME_PR_NUMBER,diffDigest:hashJson(actualChanges),changes,graph,
     basePolicyDigest:policyDigest(id.baseSha,cwd),headPolicyDigest:policyDigest(id.sourceSha,cwd),approval,
     approvalProof:verifyBaseReview(id.baseSha,approval,cwd)});
 }

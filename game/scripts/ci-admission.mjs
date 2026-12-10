@@ -16,6 +16,35 @@ export function gitBlobSha(text){
   const bytes=Buffer.from(text,'utf8');
   return createHash('sha1').update('blob '+bytes.length+'\0').update(bytes).digest('hex');
 }
+// Canonical exact changed leaf objects, usable with git ls-tree or a fresh
+// complete recursive GitHub tree response. Bind path, modes, types and OIDs,
+// including both endpoints of rename/delete. No whitespace diff ambiguity.
+export function canonicalDiff(before,after){
+  function inventory(entries){
+    assert.ok(Array.isArray(entries));
+    const map=new Map();
+    for(const entry of entries){
+      const {path,mode,type,sha:oid}=entry;
+      if(type==='tree')continue;
+      assert.ok(typeof path==='string'&&path.length>0&&!path.includes('\0'),'Invalid Git path');
+      assert.match(mode,/^(100644|100755|120000|160000)$/);
+      assert.equal(type,mode==='160000'?'commit':'blob');
+      assert.match(oid,sha);assert.ok(!map.has(path),'Duplicate Git path');
+      map.set(path,{mode,type,sha:oid});
+    }
+    assert.ok(map.size>0,'Empty Git leaf inventory');return map;
+  }
+  const base=inventory(before),head=inventory(after);
+  const paths=[...new Set([...base.keys(),...head.keys()])].sort(),changes=[];
+  const fileType=x=>x?.mode.slice(0,2);
+  for(const path of paths){
+    const a=base.get(path)??null,b=head.get(path)??null;
+    if(JSON.stringify(a)===JSON.stringify(b))continue;
+    changes.push({path,status:!a?'A':!b?'D':fileType(a)!==fileType(b)?'T':'M',before:a,after:b});
+  }
+  assert.ok(changes.length>0,'Empty exact diff');
+  return changes;
+}
 export function pendingAdmission(route,routeDigest){
   validateRouteEnvelope(route,route.identity);assert.match(routeDigest,hash);
   return {schema:1,status:route.reviewRequired?'review-required':'verification-required',authorized:false,
@@ -35,6 +64,7 @@ export function validateMergeAdmission({route,verdict,live,reviewText,reviewBlob
   assert.deepEqual(verdict.parallel.selected,route.selected);assert.deepEqual(verdict.parallel.excluded,route.excluded);
   assert.equal(verdict.parallel.reviewRequired,route.reviewRequired);
   assert.equal(verdict.parallel.testCoverageReviewRequired,route.testCoverageReviewRequired);
+  assert.equal(verdict.parallel.scopeReviewRequired,route.scopeReviewRequired);
   validateSelected(route.selected);
   assert.equal(live.repository,repository);assert.equal(live.prNumber,route.prNumber);
   assert.equal(live.prState,'open');assert.equal(live.draft,false);assert.equal(live.mergeable,true);
@@ -44,7 +74,12 @@ export function validateMergeAdmission({route,verdict,live,reviewText,reviewBlob
   assert.equal(live.headSha,id.sourceSha);assert.equal(live.headTree,id.sourceTree);
   assert.match(live.mergePreviewSha,sha);assert.equal(live.mergePreviewTree,binding.expectedMergeTree,'Untested merge tree');
   assert.deepEqual(live.mergePreviewParents,[id.baseSha,id.sourceSha],'Wrong merge preview parents');
-  assert.equal(live.diffDigest,route.diffDigest,'Live exact diff differs');
+  for(const [inventory,tree] of [[live.baseInventory,id.baseTree],[live.headInventory,id.sourceTree]]){
+    assert.equal(inventory.sha,tree,'Wrong live Git tree');assert.equal(inventory.truncated,false,'Incomplete live Git tree');
+  }
+  const actualChanges=canonicalDiff(live.baseInventory.tree,live.headInventory.tree);
+  assert.equal(hashJson(actualChanges),route.diffDigest,'Live exact diff differs');
+  assert.deepEqual(actualChanges.map(({path,status})=>({path,status})),route.changes,'Live changed paths differ');
   assert.equal(live.run.id,id.runId);assert.equal(live.run.attempt,id.runAttempt);assert.equal(live.run.head,id.sourceSha);
   assert.equal(live.run.event,'pull_request');assert.equal(live.run.status,'completed');assert.equal(live.run.conclusion,'success');
   const names=['Exact game impact plan',...route.selected.map(n=>'Game shard / '+n),'Foundation, transactions, mobile journey, and offline shell'];
@@ -64,6 +99,8 @@ export function validateMergeAdmission({route,verdict,live,reviewText,reviewBlob
     assert.equal(review.decision,'SUPPORT');assert.deepEqual(review.binding,binding,'Missing/stale exact candidate review');
     assert.equal(review.verdictSha256,live.verdictSha256,'Review did not inspect this exact verdict');
     assert.equal(review.scopeDecision,route.scopeReviewRequired?'reviewed':'not-required');
+    if(route.scopeReviewRequired)assert.ok(typeof review.scopeRationale==='string'&&review.scopeRationale.trim().length>0,'Missing scope review rationale');
+    else assert.equal(review.scopeRationale,null);
     assert.deepEqual(review.unresolvedFindings,[]);
     assert.deepEqual(review.coverage.map(c=>({path:c.path,status:c.status})),expected.coveragePaths,'Incomplete reviewed test diff');
     for(const c of review.coverage){
