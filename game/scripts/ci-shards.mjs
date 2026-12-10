@@ -19,12 +19,20 @@ export function expectedChecks(name) {
   assert.ok(spec, 'Unknown shard '+name);
   return ['inputs','install',...(name==='foundation'?['impact-shadow','typecheck','unit']:['compile']),'build','browser',...(name==='platform'?[]:['preview']),...spec.scripts,'clean'];
 }
-export function validateReceipts(receipts, identity) {
-  assert.equal(receipts.length, shardNames.length, 'Incomplete or duplicate shard receipts');
+export function validateSelected(selected){
+  assert.ok(Array.isArray(selected)&&selected.length>0&&selected.includes('foundation'),'Missing mandatory foundation');
+  assert.deepEqual(selected,shardNames.filter(n=>selected.includes(n)),'Unknown, duplicated or unordered selected shard');
+  assert.equal(selected.includes('map-forward'),selected.includes('map-reverse'),'Both map orders are jointly owned');
+}
+export function validateReceipts(receipts, identity, selected=shardNames, routeDigest=undefined) {
+  validateSelected(selected);
+  if(routeDigest!==undefined)assert.match(routeDigest,/^[a-f0-9]{64}$/);
+  assert.equal(receipts.length, selected.length, 'Incomplete or duplicate shard receipts');
   const seen = new Set();
   for (const receipt of receipts) {
     const name=receipt.shard, spec=shards[name];
-    assert.ok(Object.hasOwn(shards,name), 'Unexpected shard '+name);
+    assert.ok(Object.hasOwn(shards,name)&&selected.includes(name), 'Unexpected/unselected shard '+name);
+    if(routeDigest!==undefined)assert.equal(receipt.routeDigest,routeDigest,'Wrong route binding in '+name);
     assert.ok(!seen.has(name), 'Duplicate shard '+name); seen.add(name);
     assert.equal(receipt.schema,1);
     assert.equal(receipt.status,'passed','Shard did not pass: '+name);
@@ -45,7 +53,7 @@ export function validateReceipts(receipts, identity) {
       assert.ok(receipt.files[report].bytes>0,'Empty report '+report);
     }
   }
-  assert.deepEqual([...seen].sort(),[...shardNames].sort());
+  assert.deepEqual([...seen].sort(),[...selected].sort());
 }
 export function validateMapReports(forward,reverse,identity) {
   const cases=[

@@ -1,0 +1,8 @@
+{
+  "schema": 1,
+  "policyVersion": "b3-leaf-v1",
+  "enabled": false,
+  "policyDigest": null,
+  "reviewRef": null,
+  "reviewedHead": null
+}
