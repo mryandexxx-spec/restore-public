@@ -62,7 +62,7 @@ async function runShard(name) {
     if(name==='foundation') {
       await check('typecheck',()=>run('npm',['run','typecheck']));
       await check('unit',()=>run('npm',['test']));
-    } else await check('compile',()=>run('node',['node_modules/typescript/bin/tsc','-p','tsconfig.test.json']));
+    } else await check('compile',()=>run('npm',['exec','--','tsc','-p','tsconfig.test.json']));
     await check('build',()=>{
       run('npm',['run','build']);assertIdentity(read('dist/build-info.json'),id);
       assertIdentity(read('evidence/provenance.json'),id);
@@ -94,7 +94,15 @@ async function runShard(name) {
     assert.deepEqual(checks.map(x=>x.name),expectedChecks(name));
   } catch(error) {failure=error;console.error(error);}
   finally {
-    if(preview)preview.kill();
+    if(preview&&preview.exitCode===null&&preview.signalCode===null) {
+      // Wait until the writer has closed before hashing/transferring its log.
+      await new Promise((resolve,reject)=>{
+        const timeout=setTimeout(()=>{preview.kill('SIGKILL');},2000);
+        preview.once('close',()=>{clearTimeout(timeout);resolve();});
+        preview.once('error',error=>{clearTimeout(timeout);reject(error);});
+        preview.kill();
+      }).catch(error=>{failure||=error;});
+    }
     mkdirSync('evidence',{recursive:true});
     const receipt={schema:1,shard:name,status:failure?'failed':'passed',identity:id||null,distDigest:initialDigest||null,
       checks,elapsedMs:Date.now()-started,files:files('evidence')};
