@@ -6,6 +6,7 @@ import { shards, shardNames, identityFields, expectedChecks, validateReceipts, v
 import { validateSnapshotInventory } from './ci-impact-graph.mjs';
 import { validatePwaReport, validateRequiredKitSwap } from '../tests/ci-browser-proof.mjs';
 import { checkRoute, routeDigest } from './ci-routing.mjs';
+import { pendingAdmission } from './ci-admission.mjs';
 
 import { artifactName, describePackage, evidenceKinds, hashFile, inventory as files, inventoryDigest, makeManifest, partitionEvidence, verifyInventory, verifyPackageSet } from './ci-evidence.mjs';
 const read = path=>JSON.parse(readFileSync(path,'utf8'));
@@ -269,9 +270,11 @@ function mergeShards(inbox) {
   // may certify planned exclusions; never relabel an unexecuted platform PASS.
   for(const [key,status] of Object.entries(result.checks))
     assert.equal(status,key==='platform'&&!offlinePerformance?'not-selected':'success');
-  result.checksPassed=true;result.checksMeaning='Exact selected checks passed; other active shards have verified positive exclusions.';
+  result.checksPassed=true;result.technicalChecksPassed=true;
+  result.checksMeaning='Exact selected technical checks passed, not merge approval.';
+  result.mergeAdmission=pendingAdmission(route,routeDigest(route));
   result.parallel={schema:2,mode:route.mode,distDigest:foundation.receipt.distDigest,routeDigest:routeDigest(route),
-    selected,excluded:route.excluded,reviewRequired:route.reviewRequired,testCoverageReviewRequired:route.testCoverageReviewRequired,
+    selected,excluded:route.excluded,reviewRequired:route.reviewRequired,scopeReviewRequired:route.scopeReviewRequired,testCoverageReviewRequired:route.testCoverageReviewRequired,
     shards:receipts.map(r=>({name:r.shard,elapsedMs:r.elapsedMs,checks:r.checks})),shadow:read('evidence/ci-impact-shadow.json')};
   result.excluded.push(...route.excluded.map(e=>e.shard+': not selected — '+e.reason));
   result.pwaOffline=offlinePerformance?{functional:'passed',performance:offlinePerformance}:{functional:'not-selected',performance:null};
@@ -282,13 +285,15 @@ function mergeShards(inbox) {
   write(join(verdictDir,'game-result.json'),result);
   write(join(verdictDir,'artifact-manifest.json'),manifest);
   write(join(verdictDir,'route.json'),route);
+  write(join(verdictDir,'merge-admission.json'),result.mergeAdmission);
   if(offlinePerformance&&process.env.GITHUB_STEP_SUMMARY)appendFileSync(process.env.GITHUB_STEP_SUMMARY,'\n## Offline PWA functional and performance results\n\nFunctional: PASS ('+offlinePerformance.totalMs+' ms / '+offlinePerformance.functionalLimitMs+' ms).\n\nDocument performance: '+offlinePerformance.status+' — DCL '+offlinePerformance.documentMs+' ms, API '+offlinePerformance.apiMs+' ms, target '+offlinePerformance.targetMs+' ms. This separate metric is not a physical-device performance certification.\n');
   // Retain the combined map receipt in addition to the two independently
   // uploaded original reports; no media or dist is copied into the verdict.
   if(selected.includes('map-forward'))copyFileSync('evidence/q11-graybox.json',join(verdictDir,'q11-graybox.json'));
-  if(process.env.GITHUB_STEP_SUMMARY)appendFileSync(process.env.GITHUB_STEP_SUMMARY,'\n## Exact CI route\n\nMode: '+route.mode+'; selected: '+selected.join(', ')+'; review required: '+route.reviewRequired+'.\n\n'+route.excluded.map(e=>'- Not selected: '+e.shard+' — '+e.reason).join('\n')+'\n');
+  if(process.env.GITHUB_STEP_SUMMARY)appendFileSync(process.env.GITHUB_STEP_SUMMARY,'\n## Exact CI route\n\nMode: '+route.mode+'; selected: '+selected.join(', ')+'; scope review required: '+route.scopeReviewRequired+'; test coverage review required: '+route.testCoverageReviewRequired+'; merge admission: '+result.mergeAdmission.status+' (not authorized by CI).\n\n'+route.excluded.map(e=>'- Not selected: '+e.shard+' — '+e.reason).join('\n')+'\n');
   if(process.env.GITHUB_STEP_SUMMARY)appendFileSync(process.env.GITHUB_STEP_SUMMARY,'\n## Independent evidence packages\n\n'+manifest.packages.map(p=>'- '+p.name+': '+p.rawBytes+' bytes, '+p.fileCount+' files').join('\n')+'\n\nTotal raw payload: '+manifest.rawBytes+' bytes (not a release gate); retention 7 days.\n');
   console.log('Split evidence inventory: '+JSON.stringify({packages:manifest.packageCount,rawBytes:manifest.rawBytes,distDigest:manifest.distDigest}));
+  console.log('Merge admission pending '+JSON.stringify(result.mergeAdmission));
   console.log('Exact aggregate PASS: '+id.sourceSha+' / '+id.sourceTree+' / '+id.runId+' attempt '+id.runAttempt);
 }
 if(process.argv[2]==='run')await runShard(process.argv[3]);

@@ -3,8 +3,9 @@
 import assert from 'node:assert/strict';
 import { shardNames, validateSelected } from './ci-shards.mjs';
 import { browserRoots, reachable, previewImpact } from './ci-impact-policy.mjs';
-export const policyVersion='b3-leaf-v1';
+export const policyVersion='b3-leaf-v2';
 export const approvalPath='game/scripts/ci-routing-approval.json';
+export const reviewPath='game/scripts/ci-routing-review.json';
 export const leafOwners=Object.freeze({
   'game/tests/smoke.mjs':['foundation-full'],
   'game/tests/resource-cancel-smoke.mjs':['resource-ui'],
@@ -18,33 +19,46 @@ export const leafOwners=Object.freeze({
   'game/tests/pwa-smoke.mjs':['platform'],
 });
 export function protectedPolicyPath(path){
-  return path!==approvalPath&&(
+  return path!==approvalPath&&path!==reviewPath&&(
     path.startsWith('.github/')||path.startsWith('game/scripts/')||
     path.startsWith('game/tests/')&&!Object.hasOwn(leafOwners,path)||
     /^game\/(?:package(?:-lock)?\.json|tsconfig.*\.json|(?:vite|pwa)\.config\.mjs|\.gitignore)$/.test(path)
   );
 }
-const isDocs=path=>path==='game/README.md'||path.startsWith('game/docs/');
 const sha=/^[a-f0-9]{40}$/,hash=/^[a-f0-9]{64}$/;
 export function validateApproval(approval){
   if(approval===null)return;
-  assert.equal(approval.schema,1);assert.equal(approval.policyVersion,policyVersion);
-  assert.deepEqual(Object.keys(approval).sort(),['enabled','policyDigest','policyVersion','reviewRef','reviewedHead','schema'].sort());
+  assert.equal(approval.schema,2);assert.equal(approval.policyVersion,policyVersion);
+  const fields=['policyDigest','reviewRef','reviewedHead','reviewedTree','reviewCommit','receiptSha256'];
+  assert.deepEqual(Object.keys(approval).sort(),['enabled','policyVersion','schema',...fields].sort());
   assert.equal(typeof approval.enabled,'boolean');
   if(approval.enabled){
-    assert.match(approval.policyDigest,hash);assert.match(approval.reviewedHead,sha);
-    assert.ok(typeof approval.reviewRef==='string'&&approval.reviewRef.trim().length>0,'Missing independent review reference');
-  }else{
-    assert.equal(approval.policyDigest,null);assert.equal(approval.reviewRef,null);assert.equal(approval.reviewedHead,null);
-  }
+    assert.match(approval.policyDigest,hash);assert.match(approval.receiptSha256,hash);
+    for(const key of ['reviewedHead','reviewedTree','reviewCommit'])assert.match(approval[key],sha);
+    assert.notEqual(approval.reviewCommit,approval.reviewedHead,'Review must be a separate recorded decision');
+    assert.equal(approval.reviewRef,'git:'+approval.reviewCommit+':'+reviewPath,'Invalid immutable review reference');
+  }else for(const key of fields)assert.equal(approval[key],null);
+}
+export function expectedReviewReceipt(approval){
+  return {schema:1,kind:'independent-routing-review',decision:'SUPPORT',policyVersion,
+    reviewedHead:approval.reviewedHead,reviewedTree:approval.reviewedTree,policyDigest:approval.policyDigest,
+    routingAndAdmissionReviewed:true,unresolvedFindings:[]};
+}
+// Only the Git-backed loader may supply proof; its independent aggregate
+// recomputation reads real objects again, never the candidate's plan.
+export function expectedReviewProof(approval,baseSha){
+  return {status:'verified-git-review',baseSha,reviewedHead:approval.reviewedHead,
+    reviewedTree:approval.reviewedTree,reviewCommit:approval.reviewCommit,
+    policyDigest:approval.policyDigest,reviewRef:approval.reviewRef,receiptSha256:approval.receiptSha256};
 }
 function checkIdentity(id){
   for(const key of ['sourceSha','sourceTree','baseSha','baseTree'])assert.match(id[key],sha);
   for(const key of ['runId','runAttempt'])assert.match(id[key],/^[1-9][0-9]*$/);
 }
 const sameNode=(a,b)=>a&&b&&['modules','assets','opaque','unresolved'].every(k=>JSON.stringify(a[k])===JSON.stringify(b[k]));
-export function deriveRoute({id,changes,graph,basePolicyDigest,headPolicyDigest,approval}){
-  checkIdentity(id);assert.match(basePolicyDigest,hash);assert.match(headPolicyDigest,hash);
+export function deriveRoute({id,prNumber,diffDigest,changes,graph,basePolicyDigest,headPolicyDigest,approval,approvalProof=null}){
+  checkIdentity(id);assert.match(prNumber,/^[1-9][0-9]*$/);assert.match(diffDigest,hash);
+  assert.match(basePolicyDigest,hash);assert.match(headPolicyDigest,hash);
   validateApproval(approval);assert.equal(graph.status,'available');
   assert.equal(graph.base.ref,id.baseSha);assert.equal(graph.head.ref,id.sourceSha);
   assert.equal(graph.base.tree,id.baseTree);assert.equal(graph.head.tree,id.sourceTree);
@@ -66,7 +80,8 @@ export function deriveRoute({id,changes,graph,basePolicyDigest,headPolicyDigest,
     assert.ok(typeof path==='string'&&path.length>0);
     const exists=({A:!oldFiles.has(path)&&newFiles.has(path),D:oldFiles.has(path)&&!newFiles.has(path),M:oldFiles.has(path)&&newFiles.has(path),T:oldFiles.has(path)&&newFiles.has(path)})[status];
     if(!exists)blockers.push('Diff inventory mismatch: '+status+' '+path);
-    if(isDocs(path)){paths.push({path,status,rule:'documentation-only',owners:[]});continue;}
+    // No blanket docs-prefix exemption in the first narrow rollout. Even a
+    // mixed documentation/leaf edit is broad until the new scope is reviewed.
     const owners=Object.hasOwn(leafOwners,path)?leafOwners[path]:null;
     const observed=shardNames.filter(n=>consumers[n].some(s=>s.has(path)));
     if(status!=='M'||!owners){
@@ -85,10 +100,13 @@ export function deriveRoute({id,changes,graph,basePolicyDigest,headPolicyDigest,
   if(shadow.reviewRequired)blockers.push('B1 impact analysis requires review');
   if(shadow.proposed.some(n=>!affected.has(n)))blockers.push('B1 indicates additional affected shards');
   if(basePolicyDigest!==headPolicyDigest)blockers.push('Policy or protected build/test contract changed');
-  if(changes.some(c=>c.path===approvalPath||protectedPolicyPath(c.path)))blockers.push('Policy/approval self-edit cannot authorize exclusions');
+  if(changes.some(c=>c.path===approvalPath||c.path===reviewPath||protectedPolicyPath(c.path)))blockers.push('Policy/approval self-edit cannot authorize exclusions');
   const proposed=blockers.length?[...shardNames]:shardNames.filter(n=>affected.has(n));
   const approvalState=!approval?.enabled?'pending-independent-review':
     approval.policyDigest!==basePolicyDigest?'stale-review':'base-review-bound';
+  if(approvalState==='base-review-bound')
+    assert.deepEqual(approvalProof,expectedReviewProof(approval,id.baseSha),'No exact Git-verified independent SUPPORT receipt');
+  else assert.equal(approvalProof,null,'Unexpected review proof for disabled/stale policy');
   const selected=approvalState==='base-review-bound'&&blockers.length===0?proposed:[...shardNames];
   validateSelected(selected);validateSelected(proposed);
   const excluded=shardNames.filter(n=>!selected.includes(n)).map(shard=>({
@@ -96,18 +114,25 @@ export function deriveRoute({id,changes,graph,basePolicyDigest,headPolicyDigest,
     owners:paths.filter(p=>p.rule==='existing-test-leaf').map(p=>({path:p.path,shards:p.owners})),
     reason:'Only existing owned leaf tests changed; runtime and protected policy unchanged, both graphs confirm no consumer in this shard.',
   }));
-  return {schema:1,policyVersion,identity:{...id},basePolicyDigest,headPolicyDigest,approvalState,
-    reviewRef:approvalState==='base-review-bound'?approval.reviewRef:null,reviewedHead:approvalState==='base-review-bound'?approval.reviewedHead:null,
-    known:[...shardNames],mandatory:['foundation'],changes,graphSha256:{...graph.graphSha256},paths,proposed,selected,excluded,
-    reviewRequired:shadow.reviewRequired||blockers.length>0||approvalState!=='base-review-bound',
-    testCoverageReviewRequired:leafCount>0,blockers,mode:excluded.length?'reviewed-selective':'all-active',
-    note:'Selection is only scope, not approval of changed assertions. Independent review and exact aggregate still govern merge.'};
+  const coveragePaths=changes.filter(c=>c.path.startsWith('game/tests/')).map(c=>({...c}));
+  const scopeReviewRequired=shadow.reviewRequired||blockers.length>0||approvalState!=='base-review-bound';
+  const testCoverageReviewRequired=coveragePaths.length>0;
+  return {schema:2,policyVersion,identity:{...id},prNumber,diffDigest,basePolicyDigest,headPolicyDigest,approvalState,
+    approvalProof,known:[...shardNames],mandatory:['foundation'],changes,graphSha256:{...graph.graphSha256},paths,proposed,selected,excluded,
+    scopeReviewRequired,testCoverageReviewRequired,coveragePaths,
+    reviewRequired:scopeReviewRequired||testCoverageReviewRequired,blockers,mode:excluded.length?'reviewed-selective':'all-active',
+    note:'Technical scope only. The exact candidate still requires guarded merge admission; leaf coverage review is mandatory.'};
 }
 export function validateRouteEnvelope(plan,id){
-  checkIdentity(id);assert.equal(plan.schema,1);assert.equal(plan.policyVersion,policyVersion);
+  checkIdentity(id);assert.equal(plan.schema,2);assert.equal(plan.policyVersion,policyVersion);
+  assert.match(plan.prNumber,/^[1-9][0-9]*$/);assert.match(plan.diffDigest,hash);
   assert.deepEqual(plan.identity,id);
   assert.deepEqual(plan.known,shardNames);assert.deepEqual(plan.mandatory,['foundation']);
   validateSelected(plan.selected);validateSelected(plan.proposed);
+  assert.deepEqual(plan.coveragePaths,plan.changes.filter(c=>c.path.startsWith('game/tests/')));
+  assert.equal(plan.testCoverageReviewRequired,plan.coveragePaths.length>0);
+  assert.equal(typeof plan.scopeReviewRequired,'boolean');
+  assert.equal(plan.reviewRequired,plan.scopeReviewRequired||plan.testCoverageReviewRequired);
   assert.deepEqual(plan.excluded.map(x=>x.shard),shardNames.filter(n=>!plan.selected.includes(n)),'Incomplete/duplicate positive exclusions');
   for(const e of plan.excluded){
     assert.equal(e.rule,'b3-reviewed-existing-leaf-only');assert.ok(e.reason&&e.changedPaths.length&&e.owners.length);
@@ -115,6 +140,9 @@ export function validateRouteEnvelope(plan,id){
   if(plan.excluded.length){
     assert.equal(plan.approvalState,'base-review-bound');assert.equal(plan.mode,'reviewed-selective');
     assert.equal(plan.basePolicyDigest,plan.headPolicyDigest);assert.deepEqual(plan.blockers,[]);
+    assert.equal(plan.approvalProof.status,'verified-git-review');assert.equal(plan.approvalProof.baseSha,id.baseSha);
+    assert.equal(plan.approvalProof.policyDigest,plan.basePolicyDigest);
+    assert.equal(plan.testCoverageReviewRequired,true,'No leaf coverage review');
   }else{assert.equal(plan.mode,'all-active');assert.deepEqual(plan.selected,shardNames);}
   return plan.selected;
 }

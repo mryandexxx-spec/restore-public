@@ -1,8 +1,11 @@
 {
-  "schema": 1,
-  "policyVersion": "b3-leaf-v1",
+  "schema": 2,
+  "policyVersion": "b3-leaf-v2",
   "enabled": false,
   "policyDigest": null,
   "reviewRef": null,
-  "reviewedHead": null
+  "reviewedHead": null,
+  "reviewedTree": null,
+  "reviewCommit": null,
+  "receiptSha256": null
 }
