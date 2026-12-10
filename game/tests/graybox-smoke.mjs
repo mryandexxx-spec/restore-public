@@ -8,10 +8,15 @@ import {navigationPath} from '../test-build/map-navigation.js';
 import {measureUploads} from './gl-allocation-probe.mjs';
 import {waitForControlledBoot} from './controlled-boot.mjs';
 import {openParty,openHero} from './ui-actions.mjs';
+const selectedOrder=process.env.RESTORE_GRAYBOX_ORDER || '';
+assert.ok(['','S3-S4','S4-S3'].includes(selectedOrder),'Unknown graybox order');
+const orders=selectedOrder?[selectedOrder]:['S3-S4','S4-S3'];
+const prefix='evidence/q11-'+(selectedOrder?selectedOrder.toLowerCase()+'-':'');
+const reportPath='evidence/q11-graybox'+(selectedOrder?'-'+selectedOrder.toLowerCase():'')+'.json';
 const build=JSON.parse(readFileSync('public/build-info.json'));
 const content=grayboxContent(DEFAULT_CONTENT),rows=[],errors=[],started=Date.now();
 const browser=await chromium.launch(process.env.RESTORE_RESOURCE_BROWSER_PATH?{executablePath:process.env.RESTORE_RESOURCE_BROWSER_PATH,args:['--use-angle=swiftshader','--enable-unsafe-swiftshader']}:{});
-let page,context,last,tacticalProbed=false,faultInjected=false;
+let page,context,last,tacticalProbed=false,faultInjected=false,allowTacticalProbe=true;
 const snap=async()=>{last=await page.evaluate(()=>window.restoreGame?.snapshot());assert.equal(last?.error,null);if(last?.ready)assert.equal(last.buildId,build.pwaBuildId);assert.ok(Date.now()-started<560000,'Graybox smoke deadline');return last;};
 const until=async(label,check,ms=20000)=>{const end=Date.now()+ms;while(Date.now()<end){const s=await snap();if(s?.ready&&!s.saving&&check(s))return s;await page.waitForTimeout(70);}throw Error(label+': '+JSON.stringify(last));};
 async function record(name,extra={}){const s=await snap();rows.push({name,elapsedMs:Date.now()-started,phase:s.phase,regionId:s.regionId,player:{x:s.player.x,y:s.player.y},restored:s.progress.restoredIds,visited:s.visitedPlaces,gl:await page.evaluate(()=>window.glSample()),sections:s.renderer.art.sections,textureCount:s.renderer.textureCount,...extra});console.log('PASS '+name);}
@@ -21,7 +26,7 @@ async function capture(name){
   const hit=await page.locator('#retreat').evaluate(el=>{const r=el.getBoundingClientRect();return el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));});assert.ok(hit,'Navigation covers retreat '+name);
  }
 
- await page.screenshot({path:'evidence/q11-'+name+'.jpg',type:'jpeg',quality:68});}
+ await page.screenshot({path:prefix+name+'.jpg',type:'jpeg',quality:68});}
 async function stop(){await page.mouse.up();}
 async function move(to,allowResult=false,useSkills=true){
  const box=await page.locator('#joystick').boundingBox(),x=box.x+box.width/2,y=box.y+box.height/2;
@@ -98,7 +103,7 @@ async function probeKits(){
  await swapTo('vanguard');await until('circle survives real swap',s=>s.tactics.zones.some(z=>z.owner==='yaga'));
  await record('Yaga real circle retains original owner after swap');tacticalProbed=true;
 }
-async function shortStage(stage,place){await goWorld(place);await enter('q11-'+stage);if(stage==='s1'){const entry=await snap();assert.equal(entry.view.wave.current,1);assert.equal(entry.renderer.art.creatureResidency.resident.length,2);}if(stage==='s1'&&!tacticalProbed&&last.progress.checkpoint.squadIds.includes('ivan'))await probeKits();await move({x:630,y:380},true);await fight();if(stage==='s1'){const complete=await snap();assert.equal(complete.view.wave.current,2);assert.ok(complete.enemies.some(e=>e.definitionId==='volkolak'&&e.hp===0));}await returnWorld();await until('encounter packs released',s=>!s.renderer.art.creatureResidency?.resident.length);}
+async function shortStage(stage,place){await goWorld(place);await enter('q11-'+stage);if(stage==='s1'){const entry=await snap();assert.equal(entry.view.wave.current,1);assert.equal(entry.renderer.art.creatureResidency.resident.length,2);}if(stage==='s1'&&allowTacticalProbe&&!tacticalProbed&&last.progress.checkpoint.squadIds.includes('ivan'))await probeKits();await move({x:630,y:380},true);await fight();if(stage==='s1'){const complete=await snap();assert.equal(complete.view.wave.current,2);assert.ok(complete.enemies.some(e=>e.definitionId==='volkolak'&&e.hp===0));}await returnWorld();await until('encounter packs released',s=>!s.renderer.art.creatureResidency?.resident.length);}
 async function mapDuringCheckpoint(){
  await page.evaluate(()=>{window.__holdMapCheckpoint=true;});
  try{
@@ -161,7 +166,10 @@ async function adventure(route){
 }
 try{
  mkdirSync('evidence',{recursive:true});
- for(const order of ['S3-S4','S4-S3']){
+ for(const order of orders){
+  // The tactical kit and corrupt-checkpoint cases belong to the forward order.
+  // Each independently runnable order retains its original real input and fresh profile.
+  allowTacticalProbe=order==='S3-S4'; tacticalProbed=false; faultInjected=false;
   context=await browser.newContext({viewport:{width:956,height:440},isMobile:true,hasTouch:true});await context.addInitScript(measureUploads);
   await context.addInitScript(()=>{
    const put=IDBObjectStore.prototype.put;
@@ -192,6 +200,6 @@ try{
   const saved=await snap();await goWorld('village');await page.locator('#map-open').click();const t2=Date.now();await page.locator('#map-travel').click();await until('legacy returned and sections freed',s=>s.regionId==='borderland'&&!s.renderer.art.sections);await record('all map sections freed '+order,{transitionMs:Date.now()-t2});
   assert.deepEqual(last.renderer.art.mapSurfaceKeys,[]);assert.deepEqual(last.progress.restoredIds,saved.progress.restoredIds);assert.deepEqual(last.progress.heroes,saved.progress.heroes);await context.close();
  }
- assert.deepEqual(errors,[]);writeFileSync('evidence/q11-graybox.json',JSON.stringify({status:'passed',source:build,elapsedMs:Date.now()-started,rows,errors,limitations:'Native browser input and headless WebGL; not physical iPhone, sustained FPS, heat, battery. Scoped S1/S4 objectives and integrated creature asset lifetime; no production tuning or physical device result.'},null,2));
-} catch(error){writeFileSync('evidence/q11-graybox.json',JSON.stringify({status:'failed',source:build,error:String(error),rows,errors,last},null,2));if(page)await capture('failure').catch(()=>{});throw error;}
+ assert.deepEqual(errors,[]);writeFileSync(reportPath,JSON.stringify({status:'passed',source:build,orders,elapsedMs:Date.now()-started,rows,errors,limitations:'Native browser input and headless WebGL; not physical iPhone, sustained FPS, heat, battery. Scoped S1/S4 objectives and integrated creature asset lifetime; no production tuning or physical device result.'},null,2));
+} catch(error){writeFileSync(reportPath,JSON.stringify({status:'failed',source:build,orders,error:String(error),rows,errors,last},null,2));if(page)await capture('failure').catch(()=>{});throw error;}
 finally{await browser.close();}
