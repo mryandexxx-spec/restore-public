@@ -51,7 +51,7 @@ export async function finishNativeSwap(page) {
 // A protocol timeout may be reconciled ONLY by one trusted, intended click and
 // the synchronous swap event/hero change in the same battle within the existing
 // 1000ms native-delivery bound. It never certifies the rest of the fight.
-export function validateNativeSwap(trace,marker,expected,target,limitMs=1000) {
+function validateSwapTrace(trace,marker,expected,target,limitMs,measureFromPointerDown) {
   assert.ok(expected.sessionId&&expected.encounterId&&expected.attemptRunId,'Expected exact live battle');
   assert.equal(trace.timeOrigin,marker.timeOrigin,'Wrong document');
   assert.equal(trace.armedAt,marker.armedAt,'Stale observer');
@@ -68,7 +68,18 @@ export function validateNativeSwap(trace,marker,expected,target,limitMs=1000) {
   assert.equal(captured.eventTime,completed.eventTime,'Not the same click event');
   assert.equal(captured.disabled,false,'Click on disabled hero');
   assert.equal(captured.pressed,'false');assert.equal(completed.pressed,'true');
-  assert.ok(completed.at-trace.armedAt<=limitMs,'Native handler did not complete inside original delivery budget');
+  // Required-kit proof measures actual browser input delivery; the conditional
+  // low-HP combat branch still includes all time since the observer was armed.
+  const down=trace.events[0],start=measureFromPointerDown?down.eventTime:trace.armedAt;
+  if(measureFromPointerDown){
+    assert.ok(Number.isFinite(start)&&start>=trace.armedAt&&start<=down.at,'Invalid native pointerdown timestamp');
+    let prior=start;
+    for(const e of trace.events){
+      assert.ok(Number.isFinite(e.eventTime)&&e.eventTime>=prior&&e.eventTime<=e.at,'Invalid input event timestamp');
+      prior=e.eventTime;
+    }
+  }
+  assert.ok(completed.at-start<=limitMs,'Native handler did not complete inside original delivery budget');
   for(const s of [a,b]){
     assert.equal(s.ready,true);assert.equal(s.error,null);assert.equal(s.phase,'arena');assert.equal(s.paused,false);
     for(const key of ['buildId','sessionId','encounterId','attemptRunId'])assert.equal(s[key],expected[key],'Wrong battle '+key);
@@ -79,7 +90,18 @@ export function validateNativeSwap(trace,marker,expected,target,limitMs=1000) {
   const latest=Math.max(0,...a.events.map(e=>e.id)),fresh=b.events.filter(e=>e.id>latest);
   assert.equal(fresh.length,1,'Missing or additional gameplay event during click');
   assert.deepEqual({type:fresh[0].type,tick:fresh[0].tick,sourceId:fresh[0].sourceId},{type:'swap',tick:a.tick,sourceId:'player'});
-  return {eventId:fresh[0].id,tick:fresh[0].tick,hero:target,handlerElapsedMs:completed.at-trace.armedAt};
+  return {eventId:fresh[0].id,tick:fresh[0].tick,hero:target,handlerElapsedMs:completed.at-start};
+}
+export function validateNativeSwap(trace,marker,expected,target,limitMs=1000){
+  return validateSwapTrace(trace,marker,expected,target,limitMs,false);
+}
+export const REQUIRED_KIT_SWAP_LIMIT_MS=20000;
+export function validateKitSwapTrace(trace,marker,expected,target){
+  const checked=validateSwapTrace(trace,marker,expected,target,1000,true);
+  const preparationElapsedMs=trace.events[0].eventTime-trace.armedAt;
+  const totalElapsedMs=trace.events[3].at-trace.armedAt;
+  assert.ok(totalElapsedMs<=REQUIRED_KIT_SWAP_LIMIT_MS,'Required kit swap exceeded readiness window');
+  return {...checked,preparationElapsedMs,totalElapsedMs};
 }
 
 // Owner-approved separation: the real 25s end-to-end offline gate stays
@@ -174,10 +196,13 @@ export function validateRequiredKitSwap(report,identity){
   const a=matches[0];
   assert.equal(a.expected.buildId,identity.sourceSha);
   assert.equal(a.expected.encounterId,'q11-s1');assert.equal(a.expected.hero,'yaga');assert.equal(a.target,'vanguard');
-  assert.ok(['resolved','rejected'].includes(a.api));
-  assert.equal(a.outcome,a.api==='resolved'?'verified-delivery':'verified-delivery-despite-api-timeout');
-  if(a.api==='rejected')assert.match(a.error,/TimeoutError/);
-  const checked=validateNativeSwap(a.trace,a.marker,a.expected,a.target);
+  // This scheduled kit probe is not the conditional low-HP timeout-recovery
+  // branch. It requires the single actual locator click to complete normally.
+  assert.equal(a.api,'resolved');assert.equal(a.outcome,'verified-delivery');
+  assert.equal(a.windowMs,REQUIRED_KIT_SWAP_LIMIT_MS);
+  assert.ok(Number.isFinite(a.elapsedMs)&&a.elapsedMs>=0&&a.elapsedMs<=REQUIRED_KIT_SWAP_LIMIT_MS,'Required kit swap exceeded whole readiness window');
+  const checked=validateKitSwapTrace(a.trace,a.marker,a.expected,a.target);
+  assert.ok(checked.totalElapsedMs<=a.elapsedMs+2,'Native trace exceeds recorded host window');
   assert.deepEqual(a.proof,checked);
   return {status:'passed',...checked};
 }

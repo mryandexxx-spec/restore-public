@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {validateNativeSwap,validateOfflineReopen,validatePwaReport,pwaStageNames,validateRequiredKitSwap} from './ci-browser-proof.mjs';
+import {validateNativeSwap,validateKitSwapTrace,REQUIRED_KIT_SWAP_LIMIT_MS,validateOfflineReopen,validatePwaReport,pwaStageNames,validateRequiredKitSwap} from './ci-browser-proof.mjs';
 
 const expected={buildId:'build',sessionId:'session',encounterId:'q11-s1',attemptRunId:'run',hero:'vanguard'};
 const target='ivan',marker={timeOrigin:1000,armedAt:200};
@@ -95,12 +95,34 @@ test('required forward kit swap has one genuine exact trace and cannot be omitte
   for(const e of trace.events)e.hero=to;
   trace.events[2].state={...trace.events[2].state,hero:'yaga'};
   trace.events[3].state={...trace.events[3].state,hero:to};
+  trace.events[0].eventTime=270;
   const item={scope:'required-kit-swap',expected:ex,target:to,marker,trace,api:'resolved',outcome:'verified-delivery',
-    proof:validateNativeSwap(trace,marker,ex,to)};
+    windowMs:REQUIRED_KIT_SWAP_LIMIT_MS,elapsedMs:200,
+    proof:validateKitSwapTrace(trace,marker,ex,to)};
   const report={swapEvidence:[item]},identity={sourceSha:ex.buildId};
   assert.equal(validateRequiredKitSwap(report,identity).status,'passed');
   for(const mutate of [x=>x.swapEvidence=[],x=>x.swapEvidence.push(x.swapEvidence[0]),x=>x.swapEvidence[0].target='ivan',
-    x=>x.swapEvidence[0].proof.eventId++,x=>x.swapEvidence[0].expected.buildId='stale']){
+    x=>x.swapEvidence[0].proof.eventId++,x=>x.swapEvidence[0].expected.buildId='stale',
+    x=>x.swapEvidence[0].api='rejected',x=>x.swapEvidence[0].elapsedMs=20001,
+    x=>x.swapEvidence[0].windowMs=30000,x=>x.swapEvidence[0].trace.events=[]]){
     const bad=structuredClone(report);mutate(bad);assert.throws(()=>validateRequiredKitSwap(bad,identity));
   }
+});
+
+test('scheduled kit readiness is distinct from native delivery and cannot waive combat timeout',()=>{
+  const trace=validTrace();
+  trace.events[0].eventTime=270;
+  for(const e of trace.events){e.at+=1400;e.eventTime+=1400;}
+  const checked=validateKitSwapTrace(trace,marker,expected,target);
+  assert.deepEqual(checked,{eventId:62,tick:1188,hero:'ivan',handlerElapsedMs:33,preparationElapsedMs:1470,totalElapsedMs:1503});
+  // The actual low-HP combat rule must still reject the very same late
+  // observer-to-handler trace. The scheduled-probe exception is not shared.
+  assert.throws(()=>validateNativeSwap(trace,marker,expected,target));
+  for(const corrupt of [
+    x=>x.events=[],x=>x.events.pop(),x=>x.events.push(x.events[3]),
+    x=>x.events[0].eventTime=x.armedAt-1,x=>x.events[0].eventTime=x.events[0].at+1,
+    x=>x.events[1].eventTime=x.events[0].eventTime-1,
+    x=>x.events[3].at=x.events[0].eventTime+1001,
+    x=>{for(const e of x.events){e.at+=20000;e.eventTime+=20000;}},
+  ]){const bad=structuredClone(trace);corrupt(bad);assert.throws(()=>validateKitSwapTrace(bad,marker,expected,target));}
 });

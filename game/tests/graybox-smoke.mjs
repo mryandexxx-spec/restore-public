@@ -8,7 +8,7 @@ import {navigationPath} from '../test-build/map-navigation.js';
 import {measureUploads} from './gl-allocation-probe.mjs';
 import {waitForControlledBoot} from './controlled-boot.mjs';
 import {openParty,openHero} from './ui-actions.mjs';
-import {armNativeSwap,finishNativeSwap,swapIdentity,validateNativeSwap} from './ci-browser-proof.mjs';
+import {armNativeSwap,finishNativeSwap,swapIdentity,validateNativeSwap,validateKitSwapTrace,REQUIRED_KIT_SWAP_LIMIT_MS} from './ci-browser-proof.mjs';
 const selectedOrder=process.env.RESTORE_GRAYBOX_ORDER || '';
 assert.ok(['','S3-S4','S4-S3'].includes(selectedOrder),'Unknown graybox order');
 const orders=selectedOrder?[selectedOrder]:['S3-S4','S4-S3'];
@@ -99,17 +99,28 @@ async function referenceSquad(){
  await page.locator('#collection-close').click();await until('reference squad committed',s=>s.phase==='world'&&!s.paused);
 }
 async function swapTo(hero){
- const current=await until('swap ready',s=>s.phase==='arena'&&!s.paused&&s.view.canSwap&&s.view.cooldowns.swap===0);
- const expected=swapIdentity(current),attempt={scope:'required-kit-swap',expected,target:hero,marker:await armNativeSwap(page),api:'pending'};
+ // Scheduled kit probe: one shared original readiness window, including
+ // locator actionability, actual click, proof, and observed active hero.
+ // The 1s delivery measurement starts at the trusted pointerdown timestamp.
+ // No second click, forced input, or tolerance for an absent trace.
+ const startedAt=performance.now(),elapsed=()=>Math.ceil(performance.now()-startedAt);
+ const remaining=()=>{
+  const left=REQUIRED_KIT_SWAP_LIMIT_MS-elapsed();
+  assert.ok(left>0,'Required kit swap readiness window exhausted');return left;
+ };
+ const current=await until('swap ready',s=>s.phase==='arena'&&!s.paused&&s.view.canSwap&&s.view.cooldowns.swap===0,remaining());
+ const expected=swapIdentity(current),attempt={scope:'required-kit-swap',expected,target:hero,marker:await armNativeSwap(page),
+   api:'pending',windowMs:REQUIRED_KIT_SWAP_LIMIT_MS};
  swapEvidence.push(attempt);let clickError;
- try{await page.locator('#hero-'+hero).click({timeout:1000});attempt.api='resolved';}
+ try{await page.locator('#hero-'+hero).click({timeout:remaining()});attempt.api='resolved';}
  catch(error){clickError=error;attempt.api='rejected';attempt.error=String(error);}
  finally{attempt.trace=await finishNativeSwap(page);}
- if(clickError&&clickError.name!=='TimeoutError')throw clickError;
- attempt.proof=validateNativeSwap(attempt.trace,attempt.marker,expected,hero);
- const after=await until('active '+hero,s=>s.player.heroId===hero);
+ if(clickError)throw clickError;
+ attempt.proof=validateKitSwapTrace(attempt.trace,attempt.marker,expected,hero);
+ const after=await until('active '+hero,s=>s.player.heroId===hero,remaining());
  assert.deepEqual(swapIdentity(after),{...expected,hero});
- attempt.outcome=clickError?'verified-delivery-despite-api-timeout':'verified-delivery';
+ attempt.elapsedMs=elapsed();assert.ok(attempt.elapsedMs<=REQUIRED_KIT_SWAP_LIMIT_MS);
+ attempt.outcome='verified-delivery';
  console.log('PASS required kit native swap '+JSON.stringify(attempt.proof));
 }
 async function referenceRetreat(){
