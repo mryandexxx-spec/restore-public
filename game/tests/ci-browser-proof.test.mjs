@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {validateNativeSwap,validateOfflineReopen,validatePwaReport,pwaStageNames} from './ci-browser-proof.mjs';
+import {validateNativeSwap,validateOfflineReopen,validatePwaReport,pwaStageNames,validateRequiredKitSwap} from './ci-browser-proof.mjs';
 
 const expected={buildId:'build',sessionId:'session',encounterId:'q11-s1',attemptRunId:'run',hero:'vanguard'};
 const target='ivan',marker={timeOrigin:1000,armedAt:200};
@@ -88,4 +88,19 @@ test('aggregate requires actual complete same-attempt PWA evidence and truthful 
     x=>x.secondUpdate.offlineReadyMs++,x=>x.secondUpdate.originUnavailable=false,x=>x.baseURL='https://example.invalid/',
     x=>x.baseURL='http://127.0.0.1:65536/restore-public/game/',x=>x.baseURL='http://127.0.0.1:1234/restore-public/game/?x',
   ]){const bad=structuredClone(report);change(bad);assert.throws(()=>validatePwaReport(bad,identity));}
+});
+
+test('required forward kit swap has one genuine exact trace and cannot be omitted',()=>{
+  const ex={...expected,hero:'yaga'},to='vanguard',trace=validTrace();
+  for(const e of trace.events)e.hero=to;
+  trace.events[2].state={...trace.events[2].state,hero:'yaga'};
+  trace.events[3].state={...trace.events[3].state,hero:to};
+  const item={scope:'required-kit-swap',expected:ex,target:to,marker,trace,api:'resolved',outcome:'verified-delivery',
+    proof:validateNativeSwap(trace,marker,ex,to)};
+  const report={swapEvidence:[item]},identity={sourceSha:ex.buildId};
+  assert.equal(validateRequiredKitSwap(report,identity).status,'passed');
+  for(const mutate of [x=>x.swapEvidence=[],x=>x.swapEvidence.push(x.swapEvidence[0]),x=>x.swapEvidence[0].target='ivan',
+    x=>x.swapEvidence[0].proof.eventId++,x=>x.swapEvidence[0].expected.buildId='stale']){
+    const bad=structuredClone(report);mutate(bad);assert.throws(()=>validateRequiredKitSwap(bad,identity));
+  }
 });

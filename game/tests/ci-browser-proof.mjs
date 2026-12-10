@@ -167,3 +167,17 @@ export function validatePwaReport(report,identity) {
   assert.deepEqual(second.performance,measured,'Performance report differs from evidence');
   return measured;
 }
+
+export function validateRequiredKitSwap(report,identity){
+  const matches=report.swapEvidence?.filter(x=>x.scope==='required-kit-swap')??[];
+  assert.equal(matches.length,1,'Missing or duplicate required native kit swap');
+  const a=matches[0];
+  assert.equal(a.expected.buildId,identity.sourceSha);
+  assert.equal(a.expected.encounterId,'q11-s1');assert.equal(a.expected.hero,'yaga');assert.equal(a.target,'vanguard');
+  assert.ok(['resolved','rejected'].includes(a.api));
+  assert.equal(a.outcome,a.api==='resolved'?'verified-delivery':'verified-delivery-despite-api-timeout');
+  if(a.api==='rejected')assert.match(a.error,/TimeoutError/);
+  const checked=validateNativeSwap(a.trace,a.marker,a.expected,a.target);
+  assert.deepEqual(a.proof,checked);
+  return {status:'passed',...checked};
+}

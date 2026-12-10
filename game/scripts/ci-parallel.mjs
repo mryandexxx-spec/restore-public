@@ -2,9 +2,10 @@ import assert from 'node:assert/strict';
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { appendFileSync, copyFileSync, cpSync, existsSync, lstatSync, mkdirSync, openSync, closeSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join, resolve, dirname } from 'node:path';
-import { shards, shardNames, identityFields, expectedChecks, validateReceipts, validateMapReports, validateCommonReport } from './ci-shards.mjs';
+import { shards, shardNames, identityFields, expectedChecks, validateReceipts, validateMapReports, validateCommonReport, validateSelected } from './ci-shards.mjs';
 import { validateSnapshotInventory } from './ci-impact-graph.mjs';
-import { validatePwaReport } from '../tests/ci-browser-proof.mjs';
+import { validatePwaReport, validateRequiredKitSwap } from '../tests/ci-browser-proof.mjs';
+import { checkRoute, routeDigest } from './ci-routing.mjs';
 
 import { artifactName, describePackage, evidenceKinds, hashFile, inventory as files, inventoryDigest, makeManifest, partitionEvidence, verifyInventory, verifyPackageSet } from './ci-evidence.mjs';
 const read = path=>JSON.parse(readFileSync(path,'utf8'));
@@ -14,6 +15,12 @@ const identity = ()=>({sourceSha:git('rev-parse','HEAD'),sourceTree:git('rev-par
   baseSha:process.env.GAME_BASE_SHA,baseTree:git('rev-parse',process.env.GAME_BASE_SHA+'^{tree}'),
   runId:process.env.GITHUB_RUN_ID,runAttempt:process.env.GITHUB_RUN_ATTEMPT});
 const digest = root=>inventoryDigest(files(root));
+function routeBinding(name){
+  const selected=JSON.parse(process.env.CI_ROUTE_SELECTED);
+  validateSelected(selected);assert.ok(selected.includes(name),'Shard not selected: '+name);
+  assert.match(process.env.CI_ROUTE_DIGEST,/^[a-f0-9]{64}$/);
+  return process.env.CI_ROUTE_DIGEST;
+}
 function run(command,args,env=process.env) {
   const result=spawnSync(command,args,{stdio:'inherit',env});
   if(result.error)throw result.error;
@@ -29,7 +36,7 @@ function assertIdentity(value,expected) {
 async function runShard(name) {
   assert.ok(Object.hasOwn(shards,name),'Unknown shard '+name);
   const spec=shards[name], checks=[];
-  let preview, failure, initialDigest, id;
+  let preview, failure, initialDigest, id, boundRoute;
   const started=Date.now();
   // verify:inputs requires a clean checkout before dependencies or evidence.
   const check=async(label,fn)=>{
@@ -41,7 +48,7 @@ async function runShard(name) {
     await check('inputs',()=>{
       run('git',['fetch','--no-tags','--depth=1','origin',process.env.GAME_BASE_SHA]);
       run('npm',['run','verify:inputs']);id=identity();
-      assert.equal(id.sourceSha,process.env.GAME_SOURCE_SHA);
+      assert.equal(id.sourceSha,process.env.GAME_SOURCE_SHA);boundRoute=routeBinding(name);
       const input=read('evidence/inputs.json');
       for(const key of identityFields.slice(0,4))assert.equal(input[key],id[key]);
 
@@ -59,9 +66,9 @@ async function runShard(name) {
         } catch(error) {
           console.warn('CI impact graph unavailable: '+String(error));
           write('evidence/ci-impact-graph.json',{schema:1,status:'unavailable',baseSha:id.baseSha,headSha:id.sourceSha,error:String(error)});
-          write('evidence/ci-impact-shadow.json',{schema:2,mode:'shadow-only-no-exclusions',
+          write('evidence/ci-impact-shadow.json',{schema:2,mode:'impact-preview-only',
             baseSha:id.baseSha,headSha:id.sourceSha,baseTree:id.baseTree,headTree:id.sourceTree,
-            reviewRequired:true,proposed:[...shardNames],executed:[...shardNames],
+            reviewRequired:true,proposed:[...shardNames],baseline:[...shardNames],
             proposedExclusions:[],reviews:[{path:'(graph)',reason:String(error)}],
             note:'Analysis unavailable; no selective execution permitted.'});
         }
@@ -110,7 +117,7 @@ async function runShard(name) {
       }).catch(error=>{failure||=error;});
     }
     mkdirSync('evidence',{recursive:true});
-    const receipt={schema:1,shard:name,status:failure?'failed':'passed',identity:id||null,distDigest:initialDigest||null,
+    const receipt={schema:1,shard:name,status:failure?'failed':'passed',identity:id||null,distDigest:initialDigest||null,routeDigest:boundRoute||null,
       checks,elapsedMs:Date.now()-started,files:files('evidence')};
     write('evidence/ci-shard.json',receipt);
   }
@@ -125,7 +132,7 @@ function stageShard(name,out) {
   delete observed['ci-shard.json'];
   verifyInventory(observed,receipt.files,'local shard '+name);
   if(receipt.status==='passed') {
-    assertIdentity(receipt.identity,identity());
+    assertIdentity(receipt.identity,identity());assert.equal(receipt.routeDigest,routeBinding(name));
     assert.equal(digest('dist'),receipt.distDigest,'Local dist changed');
     assertRequiredMedia(name,observed);
   }
@@ -171,7 +178,15 @@ function mergeShards(inbox) {
   for(const key of identityFields.slice(0,4))assert.equal(expected[key],id[key]);
   assert.equal(process.env.CI_SHARDS_RESULT,'success','One or more actual matrix jobs failed/skipped/cancelled');
   const names=readdirSync(inbox).sort(), expectedNames=[], packages=[], items=[];
-  for(const name of shardNames) {
+  const routeName=artifactName(id,'route'),routeDir=join(inbox,routeName),routeFiles=files(routeDir);
+  assert.deepEqual(Object.keys(routeFiles),['route.json'],'Missing or unexpected routing evidence');
+  const route=read(join(routeDir,'route.json'));
+  assertIdentity(route.identity,id);
+  assert.equal(routeDigest(route),process.env.CI_ROUTE_DIGEST,'Route digest differs');
+  const selected=JSON.parse(process.env.CI_ROUTE_SELECTED);validateSelected(selected);
+  assert.deepEqual(route.selected,selected);
+  expectedNames.push(routeName);packages.push(describePackage(routeName,'route',undefined,routeFiles));
+  for(const name of selected) {
     const reportName=artifactName(id,'reports',name), reportDir=join(inbox,reportName);
     const receipt=read(join(reportDir,'ci-shard.json'));
     assert.equal(receipt.shard,name,'Artifact/shard mismatch');
@@ -192,7 +207,7 @@ function mergeShards(inbox) {
     items.push({name,receipt,locations});
   }
   const receipts=items.map(x=>x.receipt);
-  validateReceipts(receipts,id);
+  validateReceipts(receipts,id,selected,routeDigest(route));
   const buildName=artifactName(id,'build'), buildDir=join(inbox,buildName), buildFiles=files(buildDir);
   expectedNames.push(buildName);
   verifyPackageSet(names,expectedNames);
@@ -216,11 +231,11 @@ function mergeShards(inbox) {
   }
   const manifest=makeManifest(id,foundation.receipt.distDigest,packages);
   validateCommonReport(read('evidence/common-smoke.json'),id);
-  const offlinePerformance=validatePwaReport(read('evidence/pwa-smoke.json'),id);
-  console.log('Exact PWA functional PASS; performance '+JSON.stringify(offlinePerformance));
+  const offlinePerformance=selected.includes('platform')?validatePwaReport(read('evidence/pwa-smoke.json'),id):null;
+  if(offlinePerformance)console.log('Exact PWA functional PASS; performance '+JSON.stringify(offlinePerformance));
   const shadow=read('evidence/ci-impact-shadow.json'),graph=read('evidence/ci-impact-graph.json');
   for(const [key,value] of Object.entries({baseSha:id.baseSha,headSha:id.sourceSha,baseTree:id.baseTree,headTree:id.sourceTree}))assert.equal(shadow[key],value,'Wrong shadow '+key);
-  assert.deepEqual(shadow.executed,shardNames);assert.equal(shadow.mode,'shadow-only-no-exclusions');
+  assert.deepEqual(shadow.baseline,shardNames);assert.equal(shadow.mode,'impact-preview-only');
   // Qualification must reject an unavailable or empty graph even though the
   // shadow router never excludes tests. Read the actual Git trees independently.
   assert.equal(graph.status,'available','Impact graph unavailable: '+(graph.error||'unknown'));
@@ -232,31 +247,46 @@ function mergeShards(inbox) {
   assert.equal(inventoryDigest(graph.base.nodes),shadow.graphSha256.base);
   assert.equal(inventoryDigest(graph.head.nodes),shadow.graphSha256.head);
   console.log('Exact impact graph coverage: '+JSON.stringify(graphCoverage));
-  const forward=read('evidence/q11-graybox-s3-s4.json'),reverse=read('evidence/q11-graybox-s4-s3.json');
-  validateMapReports(forward,reverse,id);
-  write('evidence/q11-graybox.json',{status:'passed',source:forward.source,orders:[...forward.orders,...reverse.orders],
-    elapsedMs:Math.max(forward.elapsedMs,reverse.elapsedMs),serialEquivalentMs:forward.elapsedMs+reverse.elapsedMs,
-    rows:[...forward.rows,...reverse.rows],errors:[],limitations:forward.limitations});
+  assert.deepEqual(checkRoute(route,id,graph),selected,'Independently recomputed scope differs');
+  console.log('Exact route verified '+routeDigest(route)+' / '+selected.join(','));
+  let kitSwap=null;
+  if(selected.includes('map-forward')){
+    const forward=read('evidence/q11-graybox-s3-s4.json'),reverse=read('evidence/q11-graybox-s4-s3.json');
+    validateMapReports(forward,reverse,id);kitSwap=validateRequiredKitSwap(forward,id);
+    write('evidence/q11-graybox.json',{status:'passed',source:forward.source,orders:[...forward.orders,...reverse.orders],
+      elapsedMs:Math.max(forward.elapsedMs,reverse.elapsedMs),serialEquivalentMs:forward.elapsedMs+reverse.elapsedMs,
+      rows:[...forward.rows,...reverse.rows],errors:[],limitations:forward.limitations});
+  }
   assertIdentity(read('evidence/provenance.json'),id);
   assert.equal(digest(buildDir),foundation.receipt.distDigest);
   clean();
   const env={...process.env};
-  for(const key of ['INPUTS','INSTALL','TYPECHECK','UNIT','BUILD','BROWSER','SMOKE','PLATFORM','CLEAN'])env['CHECK_'+key]='success';
+  for(const key of ['INPUTS','INSTALL','TYPECHECK','UNIT','BUILD','BROWSER','SMOKE','CLEAN'])env['CHECK_'+key]='success';
+  env.CHECK_PLATFORM=offlinePerformance?'success':'not-selected';
   run('node',['scripts/result.mjs'],env);
   const result=read('evidence/game-result.json');
-  assert.equal(result.checksPassed,true);
-  result.parallel={schema:1,mode:'all-current-game-checks',distDigest:foundation.receipt.distDigest,
+  // Legacy result.mjs records raw check statuses. Only this verified aggregate
+  // may certify planned exclusions; never relabel an unexecuted platform PASS.
+  for(const [key,status] of Object.entries(result.checks))
+    assert.equal(status,key==='platform'&&!offlinePerformance?'not-selected':'success');
+  result.checksPassed=true;result.checksMeaning='Exact selected checks passed; other active shards have verified positive exclusions.';
+  result.parallel={schema:2,mode:route.mode,distDigest:foundation.receipt.distDigest,routeDigest:routeDigest(route),
+    selected,excluded:route.excluded,reviewRequired:route.reviewRequired,testCoverageReviewRequired:route.testCoverageReviewRequired,
     shards:receipts.map(r=>({name:r.shard,elapsedMs:r.elapsedMs,checks:r.checks})),shadow:read('evidence/ci-impact-shadow.json')};
-  result.pwaOffline={functional:'passed',performance:offlinePerformance};
+  result.excluded.push(...route.excluded.map(e=>e.shard+': not selected — '+e.reason));
+  result.pwaOffline=offlinePerformance?{functional:'passed',performance:offlinePerformance}:{functional:'not-selected',performance:null};
+  result.requiredKitSwap=kitSwap??{status:'not-selected'};
   result.evidenceLayout='split-evidence';
   result.artifactManifest='artifact-manifest.json';
   const verdictDir='evidence/ci-verdict';
   write(join(verdictDir,'game-result.json'),result);
   write(join(verdictDir,'artifact-manifest.json'),manifest);
-  if(process.env.GITHUB_STEP_SUMMARY)appendFileSync(process.env.GITHUB_STEP_SUMMARY,'\n## Offline PWA functional and performance results\n\nFunctional: PASS ('+offlinePerformance.totalMs+' ms / '+offlinePerformance.functionalLimitMs+' ms).\n\nDocument performance: '+offlinePerformance.status+' — DCL '+offlinePerformance.documentMs+' ms, API '+offlinePerformance.apiMs+' ms, target '+offlinePerformance.targetMs+' ms. This separate metric is not a physical-device performance certification.\n');
+  write(join(verdictDir,'route.json'),route);
+  if(offlinePerformance&&process.env.GITHUB_STEP_SUMMARY)appendFileSync(process.env.GITHUB_STEP_SUMMARY,'\n## Offline PWA functional and performance results\n\nFunctional: PASS ('+offlinePerformance.totalMs+' ms / '+offlinePerformance.functionalLimitMs+' ms).\n\nDocument performance: '+offlinePerformance.status+' — DCL '+offlinePerformance.documentMs+' ms, API '+offlinePerformance.apiMs+' ms, target '+offlinePerformance.targetMs+' ms. This separate metric is not a physical-device performance certification.\n');
   // Retain the combined map receipt in addition to the two independently
   // uploaded original reports; no media or dist is copied into the verdict.
-  copyFileSync('evidence/q11-graybox.json',join(verdictDir,'q11-graybox.json'));
+  if(selected.includes('map-forward'))copyFileSync('evidence/q11-graybox.json',join(verdictDir,'q11-graybox.json'));
+  if(process.env.GITHUB_STEP_SUMMARY)appendFileSync(process.env.GITHUB_STEP_SUMMARY,'\n## Exact CI route\n\nMode: '+route.mode+'; selected: '+selected.join(', ')+'; review required: '+route.reviewRequired+'.\n\n'+route.excluded.map(e=>'- Not selected: '+e.shard+' — '+e.reason).join('\n')+'\n');
   if(process.env.GITHUB_STEP_SUMMARY)appendFileSync(process.env.GITHUB_STEP_SUMMARY,'\n## Independent evidence packages\n\n'+manifest.packages.map(p=>'- '+p.name+': '+p.rawBytes+' bytes, '+p.fileCount+' files').join('\n')+'\n\nTotal raw payload: '+manifest.rawBytes+' bytes (not a release gate); retention 7 days.\n');
   console.log('Split evidence inventory: '+JSON.stringify({packages:manifest.packageCount,rawBytes:manifest.rawBytes,distDigest:manifest.distDigest}));
   console.log('Exact aggregate PASS: '+id.sourceSha+' / '+id.sourceTree+' / '+id.runId+' attempt '+id.runAttempt);

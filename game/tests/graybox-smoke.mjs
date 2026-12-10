@@ -98,7 +98,20 @@ async function referenceSquad(){
  await openHero(page,'ivan');assert.match(await page.locator('.skill-list').textContent(),/Прицельный выстрел/);assert.match(await page.locator('.hero-attributes').textContent(),/Следопыт/);
  await page.locator('#collection-close').click();await until('reference squad committed',s=>s.phase==='world'&&!s.paused);
 }
-async function swapTo(hero){await until('swap ready',s=>s.view.cooldowns.swap===0);await page.locator('#hero-'+hero).click();await until('active '+hero,s=>s.player.heroId===hero);}
+async function swapTo(hero){
+ const current=await until('swap ready',s=>s.phase==='arena'&&!s.paused&&s.view.canSwap&&s.view.cooldowns.swap===0);
+ const expected=swapIdentity(current),attempt={scope:'required-kit-swap',expected,target:hero,marker:await armNativeSwap(page),api:'pending'};
+ swapEvidence.push(attempt);let clickError;
+ try{await page.locator('#hero-'+hero).click({timeout:1000});attempt.api='resolved';}
+ catch(error){clickError=error;attempt.api='rejected';attempt.error=String(error);}
+ finally{attempt.trace=await finishNativeSwap(page);}
+ if(clickError&&clickError.name!=='TimeoutError')throw clickError;
+ attempt.proof=validateNativeSwap(attempt.trace,attempt.marker,expected,hero);
+ const after=await until('active '+hero,s=>s.player.heroId===hero);
+ assert.deepEqual(swapIdentity(after),{...expected,hero});
+ attempt.outcome=clickError?'verified-delivery-despite-api-timeout':'verified-delivery';
+ console.log('PASS required kit native swap '+JSON.stringify(attempt.proof));
+}
 async function referenceRetreat(){
  const before=await snap(),session=before.progress.session.id;
  await page.locator('#retreat').click();

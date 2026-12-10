@@ -326,10 +326,10 @@ export function previewImpact(changes,before,after) {
   }
   if(!changes.length)needReview('(diff)','Empty diff requires explicit review');
   const reviewRequired=reviews.length>0;if(reviewRequired)add(shardOrder);
-  return {schema:2,mode:'shadow-only-no-exclusions',reviewRequired,proposed:shardOrder.filter(n=>selected.has(n)),executed:[...shardOrder],
+  return {schema:2,mode:'impact-preview-only',reviewRequired,proposed:shardOrder.filter(n=>selected.has(n)),baseline:[...shardOrder],
     mandatory:['foundation'],unknown:[...new Set(unknown)].sort(),reviews,reasons,
     graphSummary:{baseNodes:Object.keys(before.nodes).length,headNodes:Object.keys(after.nodes).length,baseFiles:before.files.length,headFiles:after.files.length,
       baseErrors:before.errors,headErrors:after.errors,baseOpaque:Object.values(before.nodes).reduce((n,x)=>n+x.opaque.length,0),headOpaque:Object.values(after.nodes).reduce((n,x)=>n+x.opaque.length,0)},
     proposedExclusions:shardOrder.filter(name=>!selected.has(name)).map(shard=>({shard,reason:'Outside reviewed behavioral groups and transitive test consumers for this exact diff; proposal only, not qualified to skip'})),
-    note:'Shadow proposal only. Full active game checks still execute; no claim of noninterference or authority to exclude. Review graph/behavior and qualify short common smoke before enabling selective routing.'};
+    note:'B1 behavioral preview only. See exact B3 route and actual receipts for selection/execution; the baseline is all active game checks.'};
 }
