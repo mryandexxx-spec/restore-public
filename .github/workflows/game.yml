@@ -11,17 +11,17 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: game-${ github.event.pull_request.number || github.ref }
+  group: game-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 defaults:
   run:
     shell: bash
     working-directory: game
 env:
-  GAME_SOURCE_SHA: ${ github.event.pull_request.head.sha }
-  GAME_BASE_SHA: ${ github.event.pull_request.base.sha }
-  GAME_TEST_TARGET_SHA: ${ github.event.pull_request.head.sha }
-  GAME_PR_NUMBER: ${ github.event.pull_request.number }
+  GAME_SOURCE_SHA: ${{ github.event.pull_request.head.sha }}
+  GAME_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+  GAME_TEST_TARGET_SHA: ${{ github.event.pull_request.head.sha }}
+  GAME_PR_NUMBER: ${{ github.event.pull_request.number }}
   GAME_BUILD_CONTEXT: pull-request-foundation
   GAME_BUILD_MODE: demo
   GAME_BASE_URL: http://127.0.0.1:4173/restore-public/game/
@@ -32,7 +32,7 @@ env:
   LIBGL_ALWAYS_SOFTWARE: '1'
 jobs:
   shards:
-    name: Game shard / ${ matrix.shard }
+    name: Game shard / ${{ matrix.shard }}
     if: github.repository == 'mryandexxx-spec/restore-public' && github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-24.04
     timeout-minutes: 18
@@ -51,7 +51,7 @@ jobs:
       - name: Check out the exact PR head
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
-          ref: ${ github.event.pull_request.head.sha }
+          ref: ${{ github.event.pull_request.head.sha }}
           fetch-depth: 1
           persist-credentials: false
       - name: Use the qualified Node toolchain
@@ -60,13 +60,13 @@ jobs:
           node-version: '24.23.0'
       - name: Execute the assigned real game checks
         env:
-          CI_SHARD: ${ matrix.shard }
+          CI_SHARD: ${{ matrix.shard }}
         run: node scripts/ci-parallel.mjs run "$CI_SHARD"
       - name: Bound and package the shard evidence
         if: always()
         id: transfer
         env:
-          CI_SHARD: ${ matrix.shard }
+          CI_SHARD: ${{ matrix.shard }}
         run: |
           set -euo pipefail
           test -f evidence/ci-shard.json
@@ -80,8 +80,8 @@ jobs:
         if: always() && steps.transfer.outcome == 'success'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: ci-shard-${ github.run_id }-${ github.run_attempt }-${ matrix.shard }
-          path: ${ runner.temp }/ci-shard.tar.gz
+          name: ci-shard-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.shard }}
+          path: ${{ runner.temp }}/ci-shard.tar.gz
           retention-days: 1
           if-no-files-found: error
           compression-level: 0
@@ -94,13 +94,13 @@ jobs:
     steps:
       - name: Require all matrix jobs to pass
         env:
-          CI_SHARDS_RESULT: ${ needs.shards.result }
+          CI_SHARDS_RESULT: ${{ needs.shards.result }}
         run: test "$CI_SHARDS_RESULT" = success
         working-directory: .
       - name: Check out the exact PR head
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
-          ref: ${ github.event.pull_request.head.sha }
+          ref: ${{ github.event.pull_request.head.sha }}
           fetch-depth: 1
           persist-credentials: false
       - name: Use the qualified Node toolchain
@@ -115,12 +115,12 @@ jobs:
       - name: Download only this attempt's shard artifacts
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
-          pattern: ci-shard-${ github.run_id }-${ github.run_attempt }-*
-          path: ${ runner.temp }/ci-inbox
+          pattern: ci-shard-${{ github.run_id }}-${{ github.run_attempt }}-*
+          path: ${{ runner.temp }}/ci-inbox
           merge-multiple: false
       - name: Verify source-bound complete evidence and aggregate result
         env:
-          CI_SHARDS_RESULT: ${ needs.shards.result }
+          CI_SHARDS_RESULT: ${{ needs.shards.result }}
         run: node scripts/ci-parallel.mjs aggregate "$RUNNER_TEMP/ci-inbox"
       - name: Install only the pinned review encoding tool
         run: |
@@ -134,7 +134,7 @@ jobs:
         if: steps.artifact_limit.outcome == 'success'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: game-${ github.run_id }-${ github.run_attempt }
+          name: game-${{ github.run_id }}-${{ github.run_attempt }}
           path: |
             game/review.tar.xz
             game/evidence/artifact-size.json
@@ -145,7 +145,7 @@ jobs:
         if: always() && steps.artifact_limit.outcome == 'failure' && hashFiles('game/diagnostics.tar.xz') != ''
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: game-overflow-diagnostics-${ github.run_id }-${ github.run_attempt }
+          name: game-overflow-diagnostics-${{ github.run_id }}-${{ github.run_attempt }}
           path: game/diagnostics.tar.xz
           retention-days: 7
           if-no-files-found: error
