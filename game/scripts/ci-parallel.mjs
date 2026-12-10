@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { appendFileSync, copyFileSync, cpSync, existsSync, lstatSync, mkdirSync, openSync, closeSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join, resolve, dirname } from 'node:path';
-import { shards, shardNames, identityFields, expectedChecks, validateReceipts, validateMapReports } from './ci-shards.mjs';
+import { shards, shardNames, identityFields, expectedChecks, validateReceipts, validateMapReports, validateCommonReport } from './ci-shards.mjs';
 
 import { artifactName, describePackage, evidenceKinds, hashFile, inventory as files, inventoryDigest, makeManifest, partitionEvidence, verifyInventory, verifyPackageSet } from './ci-evidence.mjs';
 const read = path=>JSON.parse(readFileSync(path,'utf8'));
@@ -50,8 +50,13 @@ async function runShard(name) {
       await check('impact-shadow',async()=>{
         try {
           const {analyzeRepository}=await import('./ci-impact-graph.mjs');
-          write('evidence/ci-impact-shadow.json',analyzeRepository(id.baseSha,id.sourceSha));
+          const audit=analyzeRepository(id.baseSha,id.sourceSha);
+          write('evidence/ci-impact-shadow.json',audit.plan);
+          write('evidence/ci-impact-graph.json',audit.graph);
+          console.log('CI impact graph: '+JSON.stringify({parser:audit.plan.parser,reviewRequired:audit.plan.reviewRequired,proposed:audit.plan.proposed,summary:audit.plan.graphSummary,reviews:audit.plan.reviews.slice(0,25)}));
         } catch(error) {
+          console.warn('CI impact graph unavailable: '+String(error));
+          write('evidence/ci-impact-graph.json',{schema:1,status:'unavailable',baseSha:id.baseSha,headSha:id.sourceSha,error:String(error)});
           write('evidence/ci-impact-shadow.json',{schema:2,mode:'shadow-only-no-exclusions',
             baseSha:id.baseSha,headSha:id.sourceSha,baseTree:id.baseTree,headTree:id.sourceTree,
             reviewRequired:true,proposed:[...shardNames],executed:[...shardNames],
@@ -148,7 +153,7 @@ function stageShard(name,out) {
   console.log('Split artifact groups '+name+': '+JSON.stringify(outputs));
 }
 const requiredVideos = Object.freeze({
-  foundation:['game-motion-guardian-landscape.webm','game-motion-guardian-variant-portrait.webm'],
+  'foundation-full':['game-motion-guardian-landscape.webm','game-motion-guardian-variant-portrait.webm'],
   direct:['direct-combat-motion.webm'],
   factory:['projectile-after.webm','cf2-melee.webm'],
   creature:['creature-motion-landscape.webm','creature-motion-portrait.webm'],
@@ -156,6 +161,7 @@ const requiredVideos = Object.freeze({
 function assertRequiredMedia(name,observed) {
   const parts=partitionEvidence(observed);
   assert.ok(Object.values(parts.screenshots).some(meta=>meta.bytes>0),'Missing screenshots in '+name);
+  if(name==='foundation')for(const path of ['common-boot.jpg','common-victory.jpg','common-reopen.jpg'])assert.ok(parts.screenshots[path]?.bytes>0,'Missing common screenshot '+path);
   for(const path of requiredVideos[name]||[])assert.ok(parts.videos[path]?.bytes>0,'Missing native motion '+name+'/'+path);
 }
 function mergeShards(inbox) {
@@ -207,6 +213,19 @@ function mergeShards(inbox) {
     }
   }
   const manifest=makeManifest(id,foundation.receipt.distDigest,packages);
+  validateCommonReport(read('evidence/common-smoke.json'),id);
+  const shadow=read('evidence/ci-impact-shadow.json'),graph=read('evidence/ci-impact-graph.json');
+  for(const [key,value] of Object.entries({baseSha:id.baseSha,headSha:id.sourceSha,baseTree:id.baseTree,headTree:id.sourceTree}))assert.equal(shadow[key],value,'Wrong shadow '+key);
+  assert.deepEqual(shadow.executed,shardNames);assert.equal(shadow.mode,'shadow-only-no-exclusions');
+  if(graph.status==='available'){
+    assert.equal(graph.base.ref,id.baseSha);assert.equal(graph.head.ref,id.sourceSha);
+    assert.equal(graph.base.tree,id.baseTree);assert.equal(graph.head.tree,id.sourceTree);
+    assert.deepEqual(graph.graphSha256,shadow.graphSha256);
+    assert.equal(inventoryDigest(graph.base.nodes),shadow.graphSha256.base);
+    assert.equal(inventoryDigest(graph.head.nodes),shadow.graphSha256.head);
+  }else{
+    assert.equal(graph.status,'unavailable');assert.equal(shadow.reviewRequired,true);assert.deepEqual(shadow.proposed,shardNames);
+  }
   const forward=read('evidence/q11-graybox-s3-s4.json'),reverse=read('evidence/q11-graybox-s4-s3.json');
   validateMapReports(forward,reverse,id);
   write('evidence/q11-graybox.json',{status:'passed',source:forward.source,orders:[...forward.orders,...reverse.orders],

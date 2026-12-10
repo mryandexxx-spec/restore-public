@@ -35,6 +35,7 @@ export function parseNameStatus(raw){
 function literal(node){
   if(!node)return null;
   if(node.type==='StringLiteral'||node.type==='Literal')return typeof node.value==='string'?node.value:null;
+  if(node.type==='TSLiteralType')return literal(node.literal);
   if(node.type==='TemplateLiteral'&&node.expressions.length===0)return node.quasis[0].value.cooked;
   return null;
 }
@@ -171,7 +172,8 @@ export function analyzeRepository(base,head){
   assert.deepEqual(shardOrder,shardNames,'Impact matrix and real CI shard inventory differ');
   const changes=parseNameStatus(git('diff','--name-status','--no-renames','-z',base,head,'--'));
   const parse=loadParser(),before=scanSnapshot(base,parse),after=scanSnapshot(head,parse);
-  return {...previewImpact(changes,before,after),baseSha:base,headSha:head,baseTree:before.tree,headTree:after.tree,
-    parser:{name:'@babel/parser',version:parserVersion},changes,
-    graphSha256:{base:hash(JSON.stringify(before.nodes)),head:hash(JSON.stringify(after.nodes))}};
+  const graphSha256={base:hash(JSON.stringify(before.nodes)),head:hash(JSON.stringify(after.nodes))};
+  const plan={...previewImpact(changes,before,after),baseSha:base,headSha:head,baseTree:before.tree,headTree:after.tree,
+    parser:{name:'@babel/parser',version:parserVersion},changes,graphSha256};
+  return {plan,graph:{schema:1,status:'available',base:before,head:after,graphSha256}};
 }

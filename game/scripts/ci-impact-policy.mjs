@@ -2,7 +2,7 @@
 // The runtime entry graph is not proof of behavioral noninterference.
 import assert from 'node:assert/strict';
 
-export const shardOrder=Object.freeze(['foundation','resource-ui','direct','factory','creature','map-forward','map-reverse','platform']);
+export const shardOrder=Object.freeze(['foundation','foundation-full','resource-ui','direct','factory','creature','map-forward','map-reverse','platform']);
 export const sourceFamilies=Object.freeze({
   "game/src/assets.ts": "core",
   "game/src/battle-resume.ts": "core",
@@ -217,7 +217,8 @@ export const families=Object.freeze({
   combat:{shards:ordinary,why:'Ordinary combat variants, factory/mixed, map encounters, feedback and busy-worker gate'},
 });
 export const browserRoots=Object.freeze({
-  foundation:['game/tests/smoke.mjs'],
+  foundation:['game/tests/common-smoke.mjs'],
+  'foundation-full':['game/tests/smoke.mjs'],
   'resource-ui':['game/tests/resource-cancel-smoke.mjs','game/tests/resource-smoke.mjs','game/tests/ui-r5-smoke.mjs'],
   direct:['game/tests/direct-combat-smoke.mjs'],
   factory:['game/tests/factory-game-smoke.mjs'],

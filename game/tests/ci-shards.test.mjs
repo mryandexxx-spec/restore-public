@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {shards,shardNames,identityFields,expectedChecks,validateReceipts,validateMapReports} from '../scripts/ci-shards.mjs';
+import {shards,shardNames,identityFields,expectedChecks,validateReceipts,validateMapReports,validateCommonReport,commonCaseIds} from '../scripts/ci-shards.mjs';
 const id=Object.fromEntries(identityFields.map(k=>[k,k+'-fixture']));
 const receipt=name=>({schema:1,shard:name,status:'passed',identity:{...id},distDigest:'a'.repeat(64),
   checks:expectedChecks(name).map(name=>({name,status:'passed',elapsedMs:1})),
@@ -8,7 +8,7 @@ const receipt=name=>({schema:1,shard:name,status:'passed',identity:{...id},distD
 const batch=()=>shardNames.map(receipt);
 test('parallel gate covers every existing entry and both map orders',()=>{
   const scripts=shardNames.flatMap(n=>shards[n].scripts).sort();
-  assert.deepEqual(scripts,['creature-smoke.mjs','direct-combat-smoke.mjs','factory-game-smoke.mjs','graybox-smoke.mjs','graybox-smoke.mjs','pwa-smoke.mjs','reference-update-smoke.mjs','resource-cancel-smoke.mjs','resource-smoke.mjs','smoke.mjs','ui-r5-smoke.mjs'].sort());
+  assert.deepEqual(scripts,['common-smoke.mjs','creature-smoke.mjs','direct-combat-smoke.mjs','factory-game-smoke.mjs','graybox-smoke.mjs','graybox-smoke.mjs','pwa-smoke.mjs','reference-update-smoke.mjs','resource-cancel-smoke.mjs','resource-smoke.mjs','smoke.mjs','ui-r5-smoke.mjs'].sort());
   assert.equal(shards['map-forward'].order,'S3-S4');assert.equal(shards['map-reverse'].order,'S4-S3');
   validateReceipts(batch(),id);
 });
@@ -32,4 +32,18 @@ test('real map report must include alternate order, recovery, ACK and every requ
   validateMapReports(a,b,id);
   for(let i=0;i<a.rows.length;i++){const wrong=structuredClone(a);wrong.rows.splice(i,1);assert.throws(()=>validateMapReports(wrong,b,id));}
   assert.throws(()=>validateMapReports(a,a,id));
+});
+
+test('mandatory common gate rejects missing stage, false combat or stale durable proof',()=>{
+  const common={schema:1,kind:'mandatory-common-native-input',status:'passed',source:id,errors:[],
+    checks:commonCaseIds.map(id=>({id,status:'passed',elapsedMs:1})),screenshots:['common-boot.jpg','common-victory.jpg','common-reopen.jpg'],
+    observations:{decline:{voluntary:true,unchanged:true},equipment:{item:'spare-staff'},entry:{encounter:'crossing'},
+      combat:{actions:2,sawHit:true,sawAuto:true,physicsAdvanced:true,firstClear:true,kind:'victory',encounter:'crossing',supplies:8,rewardedIds:['first-crossing'],restoredIds:['old-bridge']},
+      return:{samePoint:true,restoredBridge:true},reopen:{sameProfile:true,progressEqual:true}}};
+  validateCommonReport(common,id);
+  for(const modify of [r=>r.checks.pop(),r=>r.checks[1].id=r.checks[0].id,r=>r.checks[0].status='skipped',r=>r.screenshots.pop(),
+    r=>r.observations.combat.actions=0,r=>r.observations.combat.sawHit=false,r=>r.observations.combat.supplies=0,
+    r=>r.observations.reopen.progressEqual=false,r=>r.source={...r.source,runAttempt:'stale'}]){
+    const wrong=structuredClone(common);modify(wrong);assert.throws(()=>validateCommonReport(wrong,id));
+  }
 });

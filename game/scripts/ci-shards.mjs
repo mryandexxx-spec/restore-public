@@ -2,7 +2,8 @@
 import assert from 'node:assert/strict';
 
 export const shards = Object.freeze({
-  foundation: { scripts: ['smoke.mjs'], reports: ['game-webkit-smoke.json'], browser: 'webkit' },
+  foundation: { scripts: ['common-smoke.mjs'], reports: ['common-smoke.json','ci-impact-shadow.json','ci-impact-graph.json'], browser: 'webkit' },
+  'foundation-full': { scripts: ['smoke.mjs'], reports: ['game-webkit-smoke.json'], browser: 'webkit' },
   'resource-ui': { scripts: ['resource-cancel-smoke.mjs','resource-smoke.mjs','ui-r5-smoke.mjs'], reports: ['resource-cancellation.json','resource-smoke.json','ui-r5.json'], browser: 'both' },
   direct: { scripts: ['direct-combat-smoke.mjs'], reports: ['direct-combat.json'], browser: 'webkit' },
   factory: { scripts: ['factory-game-smoke.mjs'], reports: ['factory-game-before.json','factory-game-after.json','mixed-roster.json','feedback/report.json'], browser: 'webkit' },
@@ -59,4 +60,21 @@ export function validateMapReports(forward,reverse,identity) {
       assert.ok(names.includes(name),'Missing real map case '+order+'/'+name);
     }
   }
+}
+
+export const commonCaseIds=Object.freeze(['controlled-boot','owned-staff','scout-decline','native-enter','real-fight-victory','return-restoration','durable-reopen']);
+export function validateCommonReport(report,identity) {
+  assert.equal(report.schema,1);assert.equal(report.kind,'mandatory-common-native-input');assert.equal(report.status,'passed');
+  for(const key of identityFields)assert.equal(report.source[key],identity[key],'Wrong common '+key);
+  assert.deepEqual(report.errors,[]);assert.deepEqual(report.checks.map(c=>c.id),commonCaseIds);
+  for(const c of report.checks){assert.equal(c.status,'passed');assert.ok(Number.isFinite(c.elapsedMs)&&c.elapsedMs>=0);}
+  for(const file of ['common-boot.jpg','common-victory.jpg','common-reopen.jpg'])assert.ok(report.screenshots.includes(file),'Missing common screenshot '+file);
+  const o=report.observations;
+  assert.equal(o.decline.voluntary,true);assert.equal(o.decline.unchanged,true);
+  assert.equal(o.equipment.item,'spare-staff');assert.equal(o.entry.encounter,'crossing');
+  assert.ok(o.combat.actions>0);for(const key of ['sawHit','sawAuto','physicsAdvanced','firstClear'])assert.equal(o.combat[key],true);
+  assert.equal(o.combat.kind,'victory');assert.equal(o.combat.encounter,'crossing');assert.equal(o.combat.supplies,8);
+  assert.deepEqual(o.combat.rewardedIds,['first-crossing']);assert.deepEqual(o.combat.restoredIds,['old-bridge']);
+  assert.equal(o.return.samePoint,true);assert.equal(o.return.restoredBridge,true);
+  assert.equal(o.reopen.sameProfile,true);assert.equal(o.reopen.progressEqual,true);
 }
