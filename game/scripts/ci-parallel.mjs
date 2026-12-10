@@ -3,6 +3,7 @@ import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { appendFileSync, copyFileSync, cpSync, existsSync, lstatSync, mkdirSync, openSync, closeSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join, resolve, dirname } from 'node:path';
 import { shards, shardNames, identityFields, expectedChecks, validateReceipts, validateMapReports, validateCommonReport } from './ci-shards.mjs';
+import { validateSnapshotInventory } from './ci-impact-graph.mjs';
 
 import { artifactName, describePackage, evidenceKinds, hashFile, inventory as files, inventoryDigest, makeManifest, partitionEvidence, verifyInventory, verifyPackageSet } from './ci-evidence.mjs';
 const read = path=>JSON.parse(readFileSync(path,'utf8'));
@@ -53,7 +54,7 @@ async function runShard(name) {
           const audit=analyzeRepository(id.baseSha,id.sourceSha);
           write('evidence/ci-impact-shadow.json',audit.plan);
           write('evidence/ci-impact-graph.json',audit.graph);
-          console.log('CI impact graph: '+JSON.stringify({parser:audit.plan.parser,reviewRequired:audit.plan.reviewRequired,proposed:audit.plan.proposed,summary:audit.plan.graphSummary,reviews:audit.plan.reviews.slice(0,25)}));
+          console.log('CI impact graph: '+JSON.stringify({parser:audit.plan.parser,reviewRequired:audit.plan.reviewRequired,proposed:audit.plan.proposed,summary:audit.plan.graphSummary,coverage:audit.plan.coverage,reviews:audit.plan.reviews.slice(0,25)}));
         } catch(error) {
           console.warn('CI impact graph unavailable: '+String(error));
           write('evidence/ci-impact-graph.json',{schema:1,status:'unavailable',baseSha:id.baseSha,headSha:id.sourceSha,error:String(error)});
@@ -217,15 +218,17 @@ function mergeShards(inbox) {
   const shadow=read('evidence/ci-impact-shadow.json'),graph=read('evidence/ci-impact-graph.json');
   for(const [key,value] of Object.entries({baseSha:id.baseSha,headSha:id.sourceSha,baseTree:id.baseTree,headTree:id.sourceTree}))assert.equal(shadow[key],value,'Wrong shadow '+key);
   assert.deepEqual(shadow.executed,shardNames);assert.equal(shadow.mode,'shadow-only-no-exclusions');
-  if(graph.status==='available'){
-    assert.equal(graph.base.ref,id.baseSha);assert.equal(graph.head.ref,id.sourceSha);
-    assert.equal(graph.base.tree,id.baseTree);assert.equal(graph.head.tree,id.sourceTree);
-    assert.deepEqual(graph.graphSha256,shadow.graphSha256);
-    assert.equal(inventoryDigest(graph.base.nodes),shadow.graphSha256.base);
-    assert.equal(inventoryDigest(graph.head.nodes),shadow.graphSha256.head);
-  }else{
-    assert.equal(graph.status,'unavailable');assert.equal(shadow.reviewRequired,true);assert.deepEqual(shadow.proposed,shardNames);
-  }
+  // Qualification must reject an unavailable or empty graph even though the
+  // shadow router never excludes tests. Read the actual Git trees independently.
+  assert.equal(graph.status,'available','Impact graph unavailable: '+(graph.error||'unknown'));
+  assert.equal(graph.base.ref,id.baseSha);assert.equal(graph.head.ref,id.sourceSha);
+  assert.equal(graph.base.tree,id.baseTree);assert.equal(graph.head.tree,id.sourceTree);
+  const graphCoverage={base:validateSnapshotInventory(graph.base,id.baseSha),head:validateSnapshotInventory(graph.head,id.sourceSha)};
+  assert.deepEqual(shadow.coverage,graphCoverage,'Shadow graph coverage differs from actual Git inventory');
+  assert.deepEqual(graph.graphSha256,shadow.graphSha256);
+  assert.equal(inventoryDigest(graph.base.nodes),shadow.graphSha256.base);
+  assert.equal(inventoryDigest(graph.head.nodes),shadow.graphSha256.head);
+  console.log('Exact impact graph coverage: '+JSON.stringify(graphCoverage));
   const forward=read('evidence/q11-graybox-s3-s4.json'),reverse=read('evidence/q11-graybox-s4-s3.json');
   validateMapReports(forward,reverse,id);
   write('evidence/q11-graybox.json',{status:'passed',source:forward.source,orders:[...forward.orders,...reverse.orders],

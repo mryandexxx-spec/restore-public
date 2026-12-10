@@ -9,7 +9,8 @@ import { previewImpact, fixtureEdges, shardOrder } from './ci-impact-policy.mjs'
 import { shardNames } from './ci-shards.mjs';
 
 const require=createRequire(import.meta.url), parserVersion='7.29.17';
-const git=(...args)=>execFileSync('git',args,{encoding:'utf8',maxBuffer:16*1024*1024});
+const gitAt=(cwd,...args)=>execFileSync('git',args,{cwd,encoding:'utf8',maxBuffer:16*1024*1024});
+const git=(...args)=>gitAt(process.cwd(),...args);
 const hash=text=>createHash('sha256').update(text).digest('hex');
 const unique=values=>[...new Set(values)].sort();
 const assetSuffix=/\.(?:webp|png|jpe?g|svg|json|webmanifest|css|mp3|ogg|wav|webm|mp4)(?:\?.*)?$/i;
@@ -150,30 +151,67 @@ function scanPath(path){
     ||/^game\/(?:index\.html|creatures\.html|vite\.config\.mjs|pwa\.config\.mjs)$/.test(path)
     ||/^game\/public\/.*\.(?:json|webmanifest|js|css)$/.test(path);
 }
-export function scanSnapshot(ref,parse=loadParser()){
+// ls-tree is relative to the caller's directory by default. CI runs in game/;
+// --full-tree is essential for the repository-relative policy and for cross-root
+// dependencies. Verify both inventories again in the separate aggregate job.
+function treeEntries(ref,cwd) {
   assert.match(ref,/^[a-f0-9]{40}$/);
-  const entries=git('ls-tree','-r','-z',ref).split('\0').filter(Boolean).map(line=>{
+  return gitAt(cwd,'ls-tree','--full-tree','-r','-z',ref).split('\0').filter(Boolean).map(line=>{
     const tab=line.indexOf('\t');assert.ok(tab>0,'Invalid Git tree entry');
     const [mode,type,blob]=line.slice(0,tab).split(' ');
     return {path:line.slice(tab+1),mode,type,blob};
   });
+}
+const requiredEntries=Object.freeze({
+  'game/index.html':'game/src/main.ts',
+  'game/creatures.html':'game/src/creature-reference.ts',
+});
+const unitPaths=paths=>paths.filter(path=>/^game\/tests\/.*\.test\.mjs$/.test(path)).sort();
+export function validateSnapshotInventory(snapshot,ref,cwd=process.cwd()){
+  assert.equal(snapshot.ref,ref,'Wrong snapshot ref');
+  assert.equal(snapshot.tree,gitAt(cwd,'rev-parse',ref+'^{tree}').trim(),'Wrong snapshot tree');
+  const expected=treeEntries(ref,cwd).map(e=>e.path).sort();
+  assert.deepEqual(snapshot.files,expected,'Snapshot does not contain the full repository-relative Git inventory');
+  assert.deepEqual(snapshot.unitRoots,unitPaths(expected),'Unit-root inventory mismatch');
+  const expectedNodes=expected.filter(scanPath);
+  assert.ok(expectedNodes.length>0,'Empty dependency graph input');
+  assert.deepEqual(snapshot.errors,[],'Dependency parse errors: '+JSON.stringify(snapshot.errors));
+  assert.deepEqual(Object.keys(snapshot.nodes).sort(),expectedNodes,'Incomplete scanned dependency graph');
+  for(const [html,entry] of Object.entries(requiredEntries)){
+    assert.ok(Object.hasOwn(snapshot.nodes,html)&&Object.hasOwn(snapshot.nodes,entry),'Missing required runtime entry '+html);
+    assert.ok(snapshot.nodes[html].modules.includes(entry),'HTML entry edge missing: '+html+' -> '+entry);
+  }
+  const available=new Set(expected);
+  for(const [path,node] of Object.entries(snapshot.nodes)){
+    for(const key of ['modules','assets','opaque','unresolved'])assert.ok(Array.isArray(node[key]),'Malformed graph node '+path+'/'+key);
+    for(const target of [...node.modules,...node.assets])assert.ok(available.has(target)||generated.has(target),'Unknown graph target '+path+' -> '+target);
+  }
+  // Existing unresolved imports cannot certify a reviewed narrow policy. Keep
+  // the exact causal list in the error; all actual game jobs still run.
+  const unresolved=Object.entries(snapshot.nodes).flatMap(([path,node])=>node.unresolved.map(edge=>({path,edge})));
+  assert.deepEqual(unresolved,[],'Unresolved graph dependencies: '+JSON.stringify(unresolved));
+  return {files:expected.length,nodes:expectedNodes.length,units:snapshot.unitRoots.length,unresolved:0};
+}
+export function scanSnapshot(ref,parse=loadParser(),cwd=process.cwd()){
+  const entries=treeEntries(ref,cwd);
   const files=new Set(entries.map(e=>e.path)),nodes={},errors=[];
   for(const entry of entries.filter(e=>scanPath(e.path))){
     try{
       assert.ok(entry.type==='blob'&&entry.mode!=='120000','Code/manifest symlink or non-file');
-      nodes[entry.path]=inspectFile(entry.path,git('show',ref+':'+entry.path),files,parse);
+      nodes[entry.path]=inspectFile(entry.path,gitAt(cwd,'show',ref+':'+entry.path),files,parse);
     }catch(error){errors.push({path:entry.path,reason:String(error).slice(0,500)});}
   }
-  return {ref,tree:git('rev-parse',ref+'^{tree}').trim(),files:[...files].sort(),nodes,errors,
-    unitRoots:[...files].filter(path=>/^game\/tests\/.*\.test\.mjs$/.test(path)).sort()};
+  return {ref,tree:gitAt(cwd,'rev-parse',ref+'^{tree}').trim(),files:[...files].sort(),nodes,errors,
+    unitRoots:unitPaths([...files])};
 }
 export function analyzeRepository(base,head){
   assert.match(base,/^[a-f0-9]{40}$/);assert.match(head,/^[a-f0-9]{40}$/);
   assert.deepEqual(shardOrder,shardNames,'Impact matrix and real CI shard inventory differ');
-  const changes=parseNameStatus(git('diff','--name-status','--no-renames','-z',base,head,'--'));
+  const changes=parseNameStatus(git('diff','--no-relative','--name-status','--no-renames','-z',base,head,'--'));
   const parse=loadParser(),before=scanSnapshot(base,parse),after=scanSnapshot(head,parse);
+  const coverage={base:validateSnapshotInventory(before,base),head:validateSnapshotInventory(after,head)};
   const graphSha256={base:hash(JSON.stringify(before.nodes)),head:hash(JSON.stringify(after.nodes))};
   const plan={...previewImpact(changes,before,after),baseSha:base,headSha:head,baseTree:before.tree,headTree:after.tree,
-    parser:{name:'@babel/parser',version:parserVersion},changes,graphSha256};
+    parser:{name:'@babel/parser',version:parserVersion},changes,graphSha256,coverage};
   return {plan,graph:{schema:1,status:'available',base:before,head:after,graphSha256}};
 }

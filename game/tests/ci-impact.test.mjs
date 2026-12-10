@@ -1,7 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
 import { previewImpact, reachable, sourceFamilies, shardOrder } from '../scripts/ci-impact-policy.mjs';
-import { inspectFile, parseNameStatus, loadParser } from '../scripts/ci-impact-graph.mjs';
+import { inspectFile, parseNameStatus, loadParser, scanSnapshot, validateSnapshotInventory } from '../scripts/ci-impact-graph.mjs';
 import { shardNames } from '../scripts/ci-shards.mjs';
 const node=(modules=[],assets=[],opaque=[],unresolved=[])=>({modules,assets,opaque,unresolved});
 const graph=(nodes={},extra=[])=>({files:[...new Set([...Object.keys(nodes),...extra])],nodes,errors:[],
@@ -80,4 +84,52 @@ test('catalog declarations cover new fingerprinted assets; orphan/unknown files 
   assert.equal(previewImpact([{path:file,status:'A'}],a,graph({[catalog]:node()},[file])).reviewRequired,true);
   const map='game/public/maps/world.svg',m=graph({},[map]);
   assert.deepEqual(plan([map],m).proposed,['foundation','resource-ui','map-forward','map-reverse','platform']);
+});
+
+test('real Git snapshot from game subdirectory uses root paths, complete nodes and exact entry edges',()=>{
+  const root=mkdtempSync(join(tmpdir(),'restore-impact-git-'));
+  const git=(cwd,...args)=>execFileSync('git',args,{cwd,encoding:'utf8'});
+  const write=(path,data)=>{const file=join(root,path);mkdirSync(dirname(file),{recursive:true});writeFileSync(file,data);};
+  try{
+    git(root,'init','-q');
+    write('README.md','# Root sentinel\n');
+    write('game/index.html','<script type="module" src="/src/main.ts"></script>');
+    write('game/creatures.html','<script type="module" src="/src/creature-reference.ts"></script>');
+    write('game/src/main.ts',"import {x} from './core.js'; export const value=x;");
+    write('game/src/core.ts','export const x=1;');
+    write('game/src/creature-reference.ts','export const creature=1;');
+    write('game/tests/core.test.mjs',"import '../test-build/core.js';");
+    git(root,'add','.');git(root,'-c','user.name=Fixture','-c','user.email=fixture@example.invalid','commit','-qm','base');
+    const base=git(root,'rev-parse','HEAD').trim(),cwd=join(root,'game'),parse=loadParser();
+    const before=scanSnapshot(base,parse,cwd);
+    assert.deepEqual(before,scanSnapshot(base,parse,root),'Root and nested working directory must agree');
+    assert.ok(before.files.includes('README.md'));assert.ok(before.files.includes('game/src/core.ts'));
+    assert.deepEqual(before.nodes['game/index.html'].modules,['game/src/main.ts']);
+    assert.deepEqual(before.nodes['game/tests/core.test.mjs'].modules,['game/src/core.ts']);
+    assert.deepEqual(validateSnapshotInventory(before,base,cwd),{files:7,nodes:6,units:1,unresolved:0});
+    for(const alter of [
+      x=>x.files=x.files.filter(p=>p.startsWith('game/')).map(p=>p.slice(5)),
+      x=>x.nodes={},
+      x=>delete x.nodes['game/src/core.ts'],
+      x=>x.nodes['game/index.html'].modules=[],
+      x=>x.nodes['game/src/main.ts'].unresolved=['import:./unknown.js'],
+      x=>x.errors=[{path:'game/src/core.ts',reason:'parse error'}],
+      x=>x.unitRoots=[],
+      x=>x.tree='0'.repeat(40),
+    ]){
+      const invalid=structuredClone(before);alter(invalid);assert.throws(()=>validateSnapshotInventory(invalid,base,cwd));
+    }
+    git(root,'mv','game/src/core.ts','game/src/renamed.ts');
+    write('game/src/main.ts',"import {x} from './renamed.js'; export const value=x;");
+    write('game/tests/core.test.mjs',"import '../test-build/renamed.js';");
+    git(root,'add','.');git(root,'-c','user.name=Fixture','-c','user.email=fixture@example.invalid','commit','-qm','head');
+    const head=git(root,'rev-parse','HEAD').trim(),after=scanSnapshot(head,parse,cwd);
+    const changes=parseNameStatus(git(cwd,'diff','--no-relative','--name-status','--no-renames','-z',base,head,'--'));
+    assert.ok(changes.some(x=>x.status==='D'&&x.path==='game/src/core.ts'));
+    assert.ok(changes.some(x=>x.status==='A'&&x.path==='game/src/renamed.ts'));
+    assert.deepEqual(after.nodes['game/src/main.ts'].modules,['game/src/renamed.ts']);
+    assert.deepEqual(validateSnapshotInventory(after,head,cwd),{files:7,nodes:6,units:1,unresolved:0});
+    const proposed=previewImpact(changes,before,after);
+    assert.equal(proposed.reviewRequired,true);assert.deepEqual(proposed.proposed,shardNames);
+  }finally{rmSync(root,{recursive:true,force:true});}
 });
