@@ -1,0 +1,96 @@
+name: CI-LEAN-01 R98 native readiness diagnostic
+on:
+  push:
+    branches: ['diagnostic/ci43-native-readiness']
+    paths: ['.github/workflows/ci43-native-readiness.yml','game/diagnostics/ci43/**']
+permissions:
+  contents: read
+defaults:
+  run:
+    shell: bash
+    working-directory: game
+env:
+  GAME_SOURCE_SHA: 1e86e0239ab24e561e49dc7c1928d6108ab9731c
+  GAME_BASE_SHA: 59382fb1b9ad38a771888db9e44ce59db2be9f53
+  GAME_TEST_TARGET_SHA: 1e86e0239ab24e561e49dc7c1928d6108ab9731c
+  GAME_BUILD_CONTEXT: diagnostic-ci-lean-01
+  GAME_BUILD_MODE: demo
+  GAME_BASE_URL: http://127.0.0.1:4173/restore-public/game/
+  npm_config_registry: https://registry.npmjs.org
+  npm_config_ignore_scripts: 'true'
+  npm_config_audit: 'false'
+  npm_config_fund: 'false'
+  LIBGL_ALWAYS_SOFTWARE: '1'
+  PLAYWRIGHT_BROWSERS_PATH: /ms-playwright
+jobs:
+  diagnose:
+    name: Diagnostic only / S1 real checkpoint and native input
+    if: github.repository == 'mryandexxx-spec/restore-public' && github.ref == 'refs/heads/diagnostic/ci43-native-readiness'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 7
+    container:
+      image: mcr.microsoft.com/playwright:v1.65.2-noble@sha256:d25b33f3d4d72b7cdc149823ebe8ced8df5d9cd2ceb543cfc92e1bfac071d2e5
+      options: --ipc=host
+    steps:
+      - name: Check out the exact failed qualification subject
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: 1e86e0239ab24e561e49dc7c1928d6108ab9731c
+          fetch-depth: 1
+          persist-credentials: false
+      - name: Use qualified Node
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24.23.0'
+      - name: Bind exact subject and isolated diagnostic harness
+        working-directory: .
+        run: |
+          set -euo pipefail
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          test "$(git rev-parse HEAD)" = "$GAME_SOURCE_SHA"
+          test "$(git rev-parse 'HEAD^{tree}')" = 'c4a21b573188f4c9cafc51b36800dec433b75b63'
+          git fetch --no-tags --depth=2 origin "$GITHUB_SHA"
+          git fetch --no-tags --depth=1 origin "$GAME_BASE_SHA"
+          test "$(git rev-parse "$GITHUB_SHA^")" = "$GAME_SOURCE_SHA"
+          test "$(git diff --name-only "$GAME_SOURCE_SHA" "$GITHUB_SHA" | sort)" = "$(printf '%s\n' .github/workflows/ci43-native-readiness.yml game/diagnostics/ci43/map-s1.mjs game/diagnostics/ci43/input-proof.mjs | sort)"
+          test -z "$(git status --porcelain --untracked-files=all)"
+      - name: Verify and build the unchanged subject
+        run: |
+          set -euo pipefail
+          npm run verify:inputs
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm exec -- tsc -p tsconfig.test.json
+          npm run build
+          git diff --exit-code
+      - name: Run only S1 real checkpoint and actual native input diagnostic
+        run: |
+          set -euo pipefail
+          git show "$GITHUB_SHA:game/diagnostics/ci43/map-s1.mjs" > tests/ci43-map-s1.mjs
+          git show "$GITHUB_SHA:game/diagnostics/ci43/input-proof.mjs" > tests/ci43-input-proof.mjs
+          node --check tests/ci43-map-s1.mjs
+          node --check tests/ci43-input-proof.mjs
+          mkdir -p evidence
+          printf 'diagnostic only\nsubject=%s\nsubjectTree=%s\nharness=%s\nscenario=map-s1\nrun=%s\nattempt=%s\n' "$GAME_SOURCE_SHA" "$(git rev-parse 'HEAD^{tree}')" "$GITHUB_SHA" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" > evidence/diagnostic-identity.txt
+          sha256sum tests/ci43-map-s1.mjs tests/ci43-input-proof.mjs >> evidence/diagnostic-identity.txt
+          node node_modules/vite/bin/vite.js preview --host 127.0.0.1 --port 4173 --strictPort > evidence/diagnostic-preview.log 2>&1 &
+          preview=$!
+          trap 'kill "$preview" 2>/dev/null || true' EXIT
+          for i in $(seq 1 30); do
+            if curl --fail --silent --max-time 1 "$GAME_BASE_URL" >/dev/null; then break; fi
+            kill -0 "$preview"
+            sleep 1
+          done
+          curl --fail --silent --max-time 2 "$GAME_BASE_URL" >/dev/null
+          RESTORE_GRAYBOX_ORDER=S3-S4 timeout --kill-after=10s 200s node tests/ci43-map-s1.mjs
+      - name: Confirm no tracked subject source was modified
+        if: always()
+        run: git diff --exit-code
+      - name: Preserve diagnostic reports and screenshots even on failure
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: ci43-native-readiness-${{ github.run_id }}-${{ github.run_attempt }}
+          path: game/evidence/
+          retention-days: 1
+          if-no-files-found: error
+          compression-level: 6
