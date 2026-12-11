@@ -31,7 +31,44 @@ env:
   npm_config_fund: 'false'
   LIBGL_ALWAYS_SOFTWARE: '1'
 jobs:
+  plan:
+    name: Exact game impact plan
+    if: github.repository == 'mryandexxx-spec/restore-public' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      selected: ${{ steps.route.outputs.selected }}
+      digest: ${{ steps.route.outputs.digest }}
+    steps:
+      - name: Check out the exact PR head
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 1
+          persist-credentials: false
+      - name: Use the qualified Node toolchain
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24.23.0'
+      - name: Verify and compute exact base-head plan without browser
+        id: route
+        run: |
+          set -euo pipefail
+          git fetch --no-tags --depth=1 origin "$GAME_BASE_SHA"
+          npm run verify:inputs
+          npm ci --ignore-scripts --no-audit --no-fund
+          node scripts/ci-routing.mjs plan "$RUNNER_TEMP/ci-route/route.json"
+          git diff --exit-code
+      - name: Upload the exact same-attempt route
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: game-${{ github.run_id }}-${{ github.run_attempt }}-route
+          path: ${{ runner.temp }}/ci-route/
+          retention-days: 7
+          if-no-files-found: error
+          compression-level: 6
   shards:
+    needs: [plan]
     name: Game shard / ${{ matrix.shard }}
     if: github.repository == 'mryandexxx-spec/restore-public' && github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-24.04
@@ -39,7 +76,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [foundation, foundation-full, resource-ui, direct, factory, creature, map-forward, map-reverse, platform]
+        shard: ${{ fromJSON(needs.plan.outputs.selected) }}
     container:
       # Version matches the checked-in Playwright lock. First actual pull and
       # browser launches qualify the candidate; no dependency update or paid runner.
@@ -47,6 +84,8 @@ jobs:
       options: --ipc=host
     env:
       PLAYWRIGHT_BROWSERS_PATH: /ms-playwright
+      CI_ROUTE_SELECTED: ${{ needs.plan.outputs.selected }}
+      CI_ROUTE_DIGEST: ${{ needs.plan.outputs.digest }}
     steps:
       - name: Check out the exact PR head
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
@@ -113,14 +152,15 @@ jobs:
   game:
     name: Foundation, transactions, mobile journey, and offline shell
     if: always() && github.repository == 'mryandexxx-spec/restore-public' && github.event.pull_request.head.repo.full_name == github.repository
-    needs: [shards]
+    needs: [plan, shards]
     runs-on: ubuntu-24.04
     timeout-minutes: 6
     steps:
-      - name: Require all matrix jobs to pass
+      - name: Require exact plan and all selected matrix jobs to pass
         env:
+          CI_PLAN_RESULT: ${{ needs.plan.result }}
           CI_SHARDS_RESULT: ${{ needs.shards.result }}
-        run: test "$CI_SHARDS_RESULT" = success
+        run: test "$CI_PLAN_RESULT" = success && test "$CI_SHARDS_RESULT" = success
         working-directory: .
       - name: Check out the exact PR head
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
@@ -146,6 +186,8 @@ jobs:
       - name: Verify source-bound complete evidence and aggregate result
         env:
           CI_SHARDS_RESULT: ${{ needs.shards.result }}
+          CI_ROUTE_SELECTED: ${{ needs.plan.outputs.selected }}
+          CI_ROUTE_DIGEST: ${{ needs.plan.outputs.digest }}
         run: node scripts/ci-parallel.mjs aggregate "$RUNNER_TEMP/ci-inbox"
       - name: Upload the small source-bound aggregate verdict
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02

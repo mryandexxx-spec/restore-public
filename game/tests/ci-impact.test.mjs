@@ -15,7 +15,7 @@ test('B1 retains real shard inventory and mandatory foundation; no actual exclus
   assert.deepEqual(shardOrder,shardNames);assert.equal(Object.keys(sourceFamilies).length,73);
   const g=graph({'game/tests/graybox-smoke.mjs':node()}),p=plan(['game/tests/graybox-smoke.mjs'],g);
   assert.deepEqual(p.proposed,['foundation','map-forward','map-reverse']);
-  assert.deepEqual(p.executed,shardNames);assert.equal(p.reviewRequired,false);assert.equal(p.proposedExclusions.length,6);
+  assert.deepEqual(p.baseline,shardNames);assert.equal(p.reviewRequired,false);assert.equal(p.proposedExclusions.length,6);
 });
 test('NUL diff retains add/delete endpoints and does not infer a rename exemption',()=>{
   assert.deepEqual(parseNameStatus('D\0game/src/a.ts\0A\0game/src/b.ts\0M\0game/public/world/file name.webp\0'),[

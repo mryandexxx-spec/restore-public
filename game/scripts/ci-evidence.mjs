@@ -62,7 +62,7 @@ export function partitionEvidence(files) {
 export function artifactName(identity,kind,shard) {
   assert.match(identity.runId,/^[0-9]+$/);
   assert.match(identity.runAttempt,/^[0-9]+$/);
-  assert.ok(['build','verdict',...evidenceKinds].includes(kind),'Unknown package kind');
+  assert.ok(['build','verdict','route',...evidenceKinds].includes(kind),'Unknown package kind');
   if(evidenceKinds.includes(kind))assert.match(shard,/^[a-z][a-z0-9-]*$/);
   else assert.equal(shard,undefined);
   return 'game-'+identity.runId+'-'+identity.runAttempt+'-'+kind+(shard?'-'+shard:'');

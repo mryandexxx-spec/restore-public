@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {validateNativeSwap,validateOfflineReopen,validatePwaReport,pwaStageNames} from './ci-browser-proof.mjs';
+import {validateNativeSwap,validateKitSwapTrace,validateSwapReadiness,validateCheckpointSwapGate,REQUIRED_KIT_SWAP_LIMIT_MS,validateOfflineReopen,validatePwaReport,pwaStageNames,validateRequiredKitSwap} from './ci-browser-proof.mjs';
 
 const expected={buildId:'build',sessionId:'session',encounterId:'q11-s1',attemptRunId:'run',hero:'vanguard'};
 const target='ivan',marker={timeOrigin:1000,armedAt:200};
@@ -88,4 +88,68 @@ test('aggregate requires actual complete same-attempt PWA evidence and truthful 
     x=>x.secondUpdate.offlineReadyMs++,x=>x.secondUpdate.originUnavailable=false,x=>x.baseURL='https://example.invalid/',
     x=>x.baseURL='http://127.0.0.1:65536/restore-public/game/',x=>x.baseURL='http://127.0.0.1:1234/restore-public/game/?x',
   ]){const bad=structuredClone(report);change(bad);assert.throws(()=>validatePwaReport(bad,identity));}
+});
+
+test('required forward kit swap has one genuine exact trace and cannot be omitted',()=>{
+  const ex={...expected,hero:'yaga'},to='vanguard',trace=validTrace();
+  for(const e of trace.events)e.hero=to;
+  trace.events[2].state={...trace.events[2].state,hero:'yaga'};
+  trace.events[3].state={...trace.events[3].state,hero:to};
+  trace.events[0].eventTime=270;
+  const preflight={tick:296,checkpointTick:181,saving:false,paused:false,hero:'yaga',hp:99,targetHp:120,
+    canSwap:true,cooldown:0,buttonDisabled:false,buttonPressed:'false'};
+  const item={scope:'required-kit-swap',expected:ex,target:to,marker,trace,api:'resolved',outcome:'verified-delivery',
+    preflight,point:{x:418,y:397},apiElapsedMs:80,windowMs:REQUIRED_KIT_SWAP_LIMIT_MS,elapsedMs:200,
+    proof:validateKitSwapTrace(trace,marker,ex,to)};
+  const checkpointProbe={session:ex,held:{status:'deferred',reason:'saving',observation:{...preflight,tick:199,
+    checkpointTick:0,saving:true,buttonDisabled:true}},noObserverArmed:true,released:true,ackTick:181};
+  const report={swapEvidence:[item],checkpointProbe},identity={sourceSha:ex.buildId};
+  assert.equal(validateRequiredKitSwap(report,identity).status,'passed');
+  for(const mutate of [x=>x.swapEvidence=[],x=>x.swapEvidence.push(x.swapEvidence[0]),x=>x.swapEvidence[0].target='ivan',
+    x=>x.swapEvidence[0].proof.eventId++,x=>x.swapEvidence[0].expected.buildId='stale',
+    x=>x.swapEvidence[0].api='rejected',x=>x.swapEvidence[0].elapsedMs=20001,
+    x=>x.swapEvidence[0].windowMs=30000,x=>x.swapEvidence[0].trace.events=[],
+    x=>x.swapEvidence[0].preflight.saving=true,x=>x.swapEvidence[0].preflight.buttonDisabled=true,
+    x=>x.swapEvidence[0].apiElapsedMs=201,x=>x.checkpointProbe.noObserverArmed=false,x=>x.checkpointProbe.ackTick=0,
+    x=>x.checkpointProbe.held.observation.buttonDisabled=false,x=>x.checkpointProbe.session.attemptRunId='wrong',
+    x=>x.checkpointProbe.held.marker=marker,x=>x.checkpointProbe.released=false]){
+    const bad=structuredClone(report);mutate(bad);assert.throws(()=>validateRequiredKitSwap(bad,identity));
+  }
+});
+
+test('scheduled kit readiness is distinct from native delivery and cannot waive combat timeout',()=>{
+  const trace=validTrace();
+  trace.events[0].eventTime=270;
+  for(const e of trace.events){e.at+=1400;e.eventTime+=1400;}
+  const checked=validateKitSwapTrace(trace,marker,expected,target);
+  assert.deepEqual(checked,{eventId:62,tick:1188,hero:'ivan',handlerElapsedMs:33,preparationElapsedMs:1470,totalElapsedMs:1503});
+  // The actual low-HP combat rule must still reject the very same late
+  // observer-to-handler trace. The scheduled-probe exception is not shared.
+  assert.throws(()=>validateNativeSwap(trace,marker,expected,target));
+  for(const corrupt of [
+    x=>x.events=[],x=>x.events.pop(),x=>x.events.push(x.events[3]),
+    x=>x.events[0].eventTime=x.armedAt-1,x=>x.events[0].eventTime=x.events[0].at+1,
+    x=>x.events[1].eventTime=x.events[0].eventTime-1,
+    x=>x.events[3].at=x.events[0].eventTime+1001,
+    x=>{for(const e of x.events){e.at+=20000;e.eventTime+=20000;}},
+  ]){const bad=structuredClone(trace);corrupt(bad);assert.throws(()=>validateKitSwapTrace(bad,marker,expected,target));}
+});
+
+test('native preflight permits zero-input deferral only for positively observed game gates',()=>{
+  const ready={status:'armed',marker,point:{x:418,y:397},observation:{tick:296,checkpointTick:181,saving:false,
+    paused:false,hero:'vanguard',hp:24,targetHp:100,canSwap:true,cooldown:0,buttonDisabled:false,buttonPressed:'false'}};
+  assert.equal(validateSwapReadiness(ready,expected,target,true),true);
+  const deferred=(reason,fields)=>({status:'deferred',reason,observation:{...ready.observation,...fields}});
+  const allowed=[deferred('saving',{saving:true,buttonDisabled:true}),deferred('cooldown',{canSwap:false,cooldown:.1}),
+    deferred('hp-recovered',{hp:32}),deferred('target-dead',{targetHp:0})];
+  for(const p of allowed)assert.equal(validateSwapReadiness(p,expected,target,true),false);
+  for(const p of [deferred('saving',{}),deferred('saving',{saving:true,buttonDisabled:false}),deferred('cooldown',{}),
+    deferred('hp-recovered',{}),deferred('target-dead',{}),deferred('ui-disabled',{buttonDisabled:true}),
+    {...allowed[0],marker}, {...allowed[0],point:{x:1,y:1}}])
+    assert.throws(()=>validateSwapReadiness(p,expected,target,true));
+  for(const alter of [
+    p=>p.observation.buttonDisabled=true,p=>p.observation.saving=true,p=>p.observation.paused=true,
+    p=>p.observation.targetHp=0,p=>p.observation.hp=32,p=>p.observation.hero='yaga',p=>p.observation.canSwap=false,
+    p=>p.observation.checkpointTick=297,p=>p.point.x=-1,p=>delete p.marker,
+  ]){const bad=structuredClone(ready);alter(bad);assert.throws(()=>validateSwapReadiness(bad,expected,target,true));}
 });
