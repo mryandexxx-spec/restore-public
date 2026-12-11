@@ -10,8 +10,8 @@ export function swapIdentity(s) {
 // Capture a single actual pointer/click sequence, before and after the
 // existing production handler. No dispatchEvent, injected gameplay action,
 // mutation of a save, or second click. Observer is removed on every exit.
-export async function armNativeSwap(page) {
-  return page.evaluate(()=>{
+export async function armNativeSwap(page,request) {
+  return page.evaluate(request=>{
     if(window.__ciNativeSwap)throw Error('Previous swap observer still armed');
     const events=[],controller=new AbortController();
     const compact=()=>{
@@ -21,6 +21,35 @@ export async function armNativeSwap(page) {
         saving:s.saving,paused:s.paused,error:s.error,canSwap:s.view.canSwap,cooldown:s.view.cooldowns.swap,
         tick:s.tick,events:s.events.map(e=>({id:e.id,tick:e.tick,type:e.type,sourceId:e.sourceId}))};
     };
+    // Atomically read the ordinary app and its actual clickable target before
+    // arming. A blocked observation dispatches ZERO input and is not a swap.
+    const s=window.restoreGame.snapshot(),{expected,target,urgent}=request;
+    if(s.buildId!==expected.buildId||s.error||!s.ready)throw Error('Wrong or unavailable game at input preflight');
+    if(s.phase==='result')return {status:'result',result:s.result};
+    const session=s.progress.session;
+    if(s.phase!=='arena'||session?.id!==expected.sessionId||session?.encounterId!==expected.encounterId||
+       session?.attempt?.runId!==expected.attemptRunId||s.player.heroId!==expected.hero)
+      throw Error('Battle changed before arming native swap');
+    const button=document.getElementById('hero-'+target);
+    if(!(button instanceof HTMLButtonElement)||button.dataset.hero!==target||target===s.player.heroId||
+       !s.progress.checkpoint.squadIds.includes(target))throw Error('Wrong native hero button');
+    const observation={tick:s.tick,checkpointTick:session.attempt.resume.tick,saving:s.saving,paused:s.paused,
+      hero:s.player.heroId,hp:s.player.hp,targetHp:s.heroHp[target],canSwap:s.view.canSwap,
+      cooldown:s.view.cooldowns.swap,buttonDisabled:button.disabled,buttonPressed:button.getAttribute('aria-pressed')};
+    const defer=reason=>({status:'deferred',reason,observation});
+    if(s.paused)throw Error('Unexpected paused battle before native input');
+    if(s.saving){if(!button.disabled)throw Error('Save did not gate the native hero button');return defer('saving');}
+    if(!s.view.canSwap||s.view.cooldowns.swap!==0)return defer('cooldown');
+    if(urgent&&s.player.hp>=32)return defer('hp-recovered');
+    if(!(s.heroHp[target]>0))return defer('target-dead');
+    if(button.disabled)throw Error('Enabled game swap has an unexpectedly disabled native button');
+    if(button.getAttribute('aria-pressed')!=='false')throw Error('Wrong active button before input');
+    const rect=button.getBoundingClientRect(),style=getComputedStyle(button);
+    const x=rect.x+rect.width/2,y=rect.y+rect.height/2;
+    if(!(rect.width>0&&rect.height>0&&x>=0&&y>=0&&x<innerWidth&&y<innerHeight&&
+         style.visibility==='visible'&&style.display!=='none'&&style.pointerEvents!=='none'&&
+         button.contains(document.elementFromPoint(x,y))))
+      throw Error('Native button center is not a visible hit target');
     const trace={timeOrigin:performance.timeOrigin,armedAt:0,events};
     const record=(e,edge)=>{
       const button=e.target instanceof Element?e.target.closest('button[id^="hero-"]'):null;
@@ -35,8 +64,8 @@ export async function armNativeSwap(page) {
     window.addEventListener('click',e=>record(e,'after-handler'),{signal:controller.signal});
     window.__ciNativeSwap={trace,controller};
     trace.armedAt=performance.now();
-    return {timeOrigin:trace.timeOrigin,armedAt:trace.armedAt};
-  });
+    return {status:'armed',marker:{timeOrigin:trace.timeOrigin,armedAt:trace.armedAt},point:{x,y},observation};
+  },request);
 }
 export async function finishNativeSwap(page) {
   return page.evaluate(()=>{
@@ -190,6 +219,44 @@ export function validatePwaReport(report,identity) {
   return measured;
 }
 
+// Check positive readiness evidence as well as delivered input. Only the
+// existing known game-state blockers can justify a zero-input deferral.
+export function validateSwapReadiness(prepared,expected,target,urgent){
+  const o=prepared.observation;
+  assert.ok(expected.sessionId&&expected.encounterId&&expected.attemptRunId);
+  assert.notEqual(expected.hero,target);
+  assert.equal(o.hero,expected.hero);
+  assert.ok(Number.isInteger(o.tick)&&Number.isInteger(o.checkpointTick)&&o.checkpointTick>=0&&o.tick>=o.checkpointTick);
+  assert.equal(o.paused,false);
+  assert.ok(Number.isFinite(o.hp)&&Number.isFinite(o.targetHp)&&Number.isFinite(o.cooldown));
+  assert.equal(typeof o.saving,'boolean');assert.equal(typeof o.canSwap,'boolean');assert.equal(typeof o.buttonDisabled,'boolean');
+  if(prepared.status==='deferred'){
+    assert.equal(prepared.marker,undefined);assert.equal(prepared.point,undefined);
+    switch(prepared.reason){
+      case 'saving':assert.equal(o.saving,true);assert.equal(o.buttonDisabled,true);break;
+      case 'cooldown':assert.ok(!o.canSwap||o.cooldown!==0);break;
+      case 'hp-recovered':assert.ok(urgent&&o.hp>=32);break;
+      case 'target-dead':assert.ok(o.targetHp<=0);break;
+      default:throw Error('Unexplained input deferral');
+    }
+    return false;
+  }
+  assert.equal(prepared.status,'armed');assert.equal(o.saving,false);assert.equal(o.canSwap,true);assert.equal(o.cooldown,0);
+  assert.equal(o.buttonDisabled,false);assert.equal(o.buttonPressed,'false');assert.ok(o.targetHp>0);
+  if(urgent)assert.ok(o.hp<32);
+  assert.ok(Number.isFinite(prepared.marker.timeOrigin)&&Number.isFinite(prepared.marker.armedAt));
+  assert.ok(Number.isFinite(prepared.point.x)&&Number.isFinite(prepared.point.y)&&prepared.point.x>=0&&prepared.point.y>=0);
+  return true;
+}
+export function validateCheckpointSwapGate(probe,expected){
+  assert.deepEqual(probe.session,expected,'Checkpoint probe belongs to another battle');
+  assert.equal(probe.held.status,'deferred');assert.equal(probe.held.reason,'saving');
+  assert.equal(validateSwapReadiness(probe.held,expected,'vanguard',false),false);
+  assert.equal(probe.held.observation.canSwap,true);assert.equal(probe.held.observation.cooldown,0);
+  assert.equal(probe.noObserverArmed,true);assert.equal(probe.released,true);
+  assert.ok(Number.isInteger(probe.ackTick)&&probe.ackTick>probe.held.observation.checkpointTick,'Missing new durable checkpoint ACK');
+  return {status:'passed',heldTick:probe.held.observation.tick,ackTick:probe.ackTick};
+}
 export function validateRequiredKitSwap(report,identity){
   const matches=report.swapEvidence?.filter(x=>x.scope==='required-kit-swap')??[];
   assert.equal(matches.length,1,'Missing or duplicate required native kit swap');
@@ -197,12 +264,15 @@ export function validateRequiredKitSwap(report,identity){
   assert.equal(a.expected.buildId,identity.sourceSha);
   assert.equal(a.expected.encounterId,'q11-s1');assert.equal(a.expected.hero,'yaga');assert.equal(a.target,'vanguard');
   // This scheduled kit probe is not the conditional low-HP timeout-recovery
-  // branch. It requires the single actual locator click to complete normally.
+  // branch. It requires the single actual native mouse click to complete normally.
   assert.equal(a.api,'resolved');assert.equal(a.outcome,'verified-delivery');
   assert.equal(a.windowMs,REQUIRED_KIT_SWAP_LIMIT_MS);
   assert.ok(Number.isFinite(a.elapsedMs)&&a.elapsedMs>=0&&a.elapsedMs<=REQUIRED_KIT_SWAP_LIMIT_MS,'Required kit swap exceeded whole readiness window');
+  assert.equal(validateSwapReadiness({status:'armed',observation:a.preflight,point:a.point,marker:a.marker},a.expected,a.target,false),true);
+  assert.ok(Number.isFinite(a.apiElapsedMs)&&a.apiElapsedMs>=0&&a.apiElapsedMs<=a.elapsedMs,'Native mouse command outside host window');
+  const checkpointGate=validateCheckpointSwapGate(report.checkpointProbe,a.expected);
   const checked=validateKitSwapTrace(a.trace,a.marker,a.expected,a.target);
   assert.ok(checked.totalElapsedMs<=a.elapsedMs+2,'Native trace exceeds recorded host window');
   assert.deepEqual(a.proof,checked);
-  return {status:'passed',...checked};
+  return {status:'passed',...checked,checkpointGate};
 }
