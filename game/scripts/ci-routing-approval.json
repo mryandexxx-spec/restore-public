@@ -1,11 +1,11 @@
 {
   "schema": 2,
   "policyVersion": "b3-leaf-v2",
-  "enabled": false,
-  "policyDigest": null,
-  "reviewRef": null,
-  "reviewedHead": null,
-  "reviewedTree": null,
-  "reviewCommit": null,
-  "receiptSha256": null
+  "enabled": true,
+  "policyDigest": "478cd775403b0f5b9e835719cf26f258114111ce2fbe33e54e550158b30eb47f",
+  "reviewRef": "git:a459bd2a1dde129c29d69e3cd8ea4328c5121fce:game/scripts/ci-routing-review.json",
+  "reviewedHead": "61d9f6b2165d96a04c02708d04f72ad2d90bb982",
+  "reviewedTree": "6959c127b87a352b8cbc73b7ac90efb3a7b3cef1",
+  "reviewCommit": "a459bd2a1dde129c29d69e3cd8ea4328c5121fce",
+  "receiptSha256": "595da03db05fdc888f04f1eb40db5e80d19203518d0c40535ee3c0b1f26f2f7e"
 }
