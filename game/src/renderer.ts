@@ -266,11 +266,15 @@ export function createRenderer(host: HTMLElement, options: RendererOptions): Ren
       this.scenery.push(g, label);
     }
     private rebuild(s: GameState): void {
+      // A latch changes physics walls in move(), not the painted map. Keep
+      // the same foreground, section cache and counters throughout the attempt.
+      const map=stateMap(s);
+      if(this.location==='arena'&&map&&this.sections?.map===map)return;
       const zone = getZone(s), signature = JSON.stringify([this.location, s.regionId, s.encounterId, s.progress.restoredIds, zone]);
       if (signature === this.layoutSignature) return;
       this.sections?.destroy();this.sections=null;
       this.layoutSignature = signature; this.scenery.forEach(object => object.destroy()); this.scenery = []; this.worldArt = null; this.arenaArt = null; this.ground.clear();
-      const map=stateMap(s);if(map){this.sections=new SectionLandscape(this,map);this.fitCamera();return;}
+      if(map){this.sections=new SectionLandscape(this,map);this.fitCamera();return;}
       if (this.location === 'world' && artPilot) {
         this.worldArt = buildWorldArt(this, this.ground, s);
         this.scenery = this.worldArt.objects;
