@@ -1,5 +1,8 @@
 // Approved R5 production derivatives; see docs/ui-factory.md.
+import { heroPortraits } from './hero-atlases.js';
 export const UI_ART = {
+  'portrait-dobrynya': heroPortraits.dobrynya.file,
+  'portrait-vasilisa': heroPortraits.vasilisa.file,
   "r4-hero-arch": "ui/r4-hero-arch-74ef8ec1c18d.png",
   "r5-title": "ui/r5-title-785804897cfd.png",
   "r5-action": "ui/r5-action-a62adb2e6e6a.png",

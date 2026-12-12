@@ -51,10 +51,12 @@ export class FactoryActor {
     if (action) {
       clip = action.clip;
       // The simulation owns both the gesture clock and projectile release.
-      const phase = actor.poseTime % action.cycle;
+      const phase = (actor.poseTime+1e-8) % action.cycle;
       index = phase < action.windup - 1e-8
         ? Math.floor(phase / action.windup * item.release)
-        : item.release + Math.floor(Math.max(0, phase - action.windup + 1e-8) * item.fps);
+        : item.release + Math.floor(Math.max(0, phase - action.windup + 1e-8) * (action.clip==='sword'?(item.frames-item.release)/(action.cycle-action.windup):item.fps));
+    } else if ((state.heroCombat[hero]!.parryUntil??0)>state.tick) {
+      clip='sword';index=5;
     } else if (actor.pose === 'hit') {
       clip = 'hit';
       index = Math.floor(actor.poseTime / Math.max(.001, actor.poseRemaining + actor.poseTime) * 17);

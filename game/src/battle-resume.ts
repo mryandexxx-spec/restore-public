@@ -30,7 +30,7 @@ function safeJson(v:unknown,depth=0):boolean{
 function actor(a:Actor,zone:ReturnType<typeof getZone>){
  assert(rec(a)&&vec(a)&&num(a.radius,1,512)&&num(a.maxHp,1)&&num(a.hp,0,a.maxHp)&&dir(a.facing)&&['idle','walk','attack','skill','dodge','hit','dead'].includes(a.pose)&&num(a.poseTime)&&num(a.poseRemaining,0,1000),'actor fields');
  assert(canStand(a,a.radius,zone.walls,zone.bounds),'actor outside walkable geometry');
- if(a.action)assert(['bow','cast'].includes(a.action.clip)&&num(a.action.windup,0,10)&&num(a.action.cycle,0,10)&&num(a.action.duration,0,30)&&dir(a.action.direction),'gesture');
+ if(a.action)assert((['bow','cast'].includes(a.action.clip)||a.action.clip==='sword'&&a.heroId==='dobrynya')&&num(a.action.windup,.001,10)&&num(a.action.cycle,a.action.windup+.001,10)&&num(a.action.duration,0,30)&&dir(a.action.direction),'gesture');
 }
 function projectileSpec(v:unknown){
  assert(rec(v)&&['arrow','ice','fire'].includes(String(v.visual))&&num(v.speed,1,10000)&&num(v.radius,1,100),'projectile spec');
@@ -70,7 +70,12 @@ export function restoreBattle(content:Content,progress:ProgressView,raw:unknown,
   assert(num(b.heroHp[id],0,s.heroHp[id]!), 'hero HP');
   const h=b.heroCombat[id]!;
   assert(rec(h)&&rec(h.cooldowns)&&['auto','ability1','ability2'].every(k=>num(h.cooldowns[k as keyof typeof h.cooldowns],0,3600))&&num(h.ultimate,0,content.combat.ultimateMax),'hero combat');
-  if(h.shield)assert(id==='vanguard'&&num(h.shield.hp,0,30)&&int(h.shield.until,0,b.tick+180)&&num(h.shield.chargeLeft,0,content.combat.ultimateGainPerHit),'personal shield');
+  if(h.wardBudget!==undefined)assert(id==='vasilisa'&&num(h.wardBudget,0,content.combat.ultimateGainPerHit),'ward budget');
+  if(h.parryUntil!==undefined)assert(id==='dobrynya'&&id===b.activeHeroId&&int(h.parryUntil,0,b.tick+36),'parry');
+  if(h.boostUntil!==undefined)assert(['dobrynya','vasilisa'].includes(id)&&int(h.boostUntil,0,b.tick+(id==='dobrynya'?240:300)),'personal boost');
+  if(h.feastUntil!==undefined)assert(squad.includes('vasilisa')&&int(h.feastUntil,0,b.tick+420),'feast');
+  if(h.shield?.source!==undefined)assert(h.shield.source==='vasilisa'&&squad.includes('vasilisa')&&b.heroCombat.vasilisa?.wardBudget!==undefined&&num(h.shield.hp,0,24)&&int(h.shield.until,0,b.tick+360)&&h.shield.chargeLeft===0,'ward');
+  else if(h.shield)assert(id==='vanguard'&&num(h.shield.hp,0,30)&&int(h.shield.until,0,b.tick+180)&&num(h.shield.chargeLeft,0,content.combat.ultimateGainPerHit),'personal shield');
   if(h.focusUntil!==undefined)assert(id==='ivan'&&int(h.focusUntil,0,b.tick+240),'focus');
  }
  const weapon=progress.items[progress.equipment[b.activeHeroId]!]!.definitionId;
@@ -102,6 +107,8 @@ export function restoreBattle(content:Content,progress:ProgressView,raw:unknown,
  assert(int(b.projectileSerial)&&int(b.attackSerial)&&Array.isArray(b.pendingHits)&&b.pendingHits.length<=16&&Array.isArray(b.projectiles)&&b.projectiles.length<=96,'attack bounds');
  for(const h of b.pendingHits){
   assert(rec(h)&&h.heroId===b.activeHeroId&&num(h.remaining,0,10)&&num(h.damage,0)&&num(h.range,1,5000)&&dir(h.direction)&&num(h.coneCos,-1,1)&&['blade','bolt','wave','ward','ultimate'].includes(h.kind)&&(!h.contactTag||tags.includes(h.contactTag)),'pending strike');
+  if(h.support!==undefined)assert(h.heroId==='vasilisa'&&!h.shot&&
+    (h.support==='thread'&&h.kind==='wave'||h.support==='feast'&&h.kind==='ultimate'),'pending support');
   if(h.targetId!==null)assert(b.enemies.some(e=>e.id===h.targetId),'pending target');
   if(h.zoneAt)assert(h.heroId==='yaga'&&vec(h.zoneAt),'pending charm');
   if(h.shield)assert(h.heroId==='vanguard','pending shield');
@@ -113,6 +120,7 @@ export function restoreBattle(content:Content,progress:ProgressView,raw:unknown,
  assert(new Set(b.projectiles.map(p=>p.id)).size===b.projectiles.length,'projectile IDs');
  for(const p of b.projectiles){
   projectileSpec(p.spec);
+  if(p.tacticalTier!==undefined)assert(['auto','skill','ultimate'].includes(p.tacticalTier),'projectile tier');
   assert(int(p.id,1,b.projectileSerial)&&int(p.attackId,1,b.attackSerial)&&squad.includes(p.heroId)&&vec(p)&&dir(p.direction)&&num(p.damage,0)&&num(p.charge,0,content.combat.ultimateGainPerHit)&&num(p.maximum,1,5000)&&num(p.travelled,0,p.maximum+.000001)&&vec(p.emitter)&&int(p.color,0,0xffffff)&&(!p.contactTag||tags.includes(p.contactTag))&&(p.visualSpan===undefined||num(p.visualSpan,1,p.maximum+.000001)),'released projectile');
  }
  assert(int(b.dodgeCharges,0,content.combat.dodgeCharges)&&num(b.dodgeRechargeRemaining,0,content.combat.dodgeRechargeSeconds)&&num(b.dodgeRemaining,0,.16)&&num(b.invulnerableFor,0,.2)&&num(b.swapCooldown,0,content.combat.swapCooldown)&&dir(b.dodgeDirection),'dodge and swap');

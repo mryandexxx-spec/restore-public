@@ -5,7 +5,7 @@ export interface Vec2 { x: number; y: number }
 export type Point = Vec2;
 export interface Rect extends Vec2 { width: number; height: number }
 export interface ZoneDef { bounds: Rect; walls: Rect[]; spawn: Vec2 }
-export type WeaponKind = 'blade' | 'staff' | 'bow';
+export type WeaponKind = 'blade' | 'staff' | 'bow' | 'mirror';
 export type Costume = 'forest' | 'scarlet';
 export interface ProjectileSpec { visual: 'arrow' | 'fire' | 'ice'; speed: number; radius: number }
 export const COMBAT_KIT = ['bow', 'composite-bow', 'fire-staff'] as const;
@@ -16,7 +16,7 @@ export interface SkillDef { name: string; damage: number; range: number; cooldow
 export interface HeroDef {
   id: string; epicId: string; name: string; color: number; maxHp: number; speed: number; damageScale: number;
   weaponProfile?: 'factory'; weaponKinds: WeaponKind[]; costumes?: Costume[];
-  passive: { name: string; kind: 'guard' | 'haste' | 'power'; amount: number };
+  passive: { name: string; kind: 'guard' | 'haste' | 'power' | 'riposte' | 'wisdom'; amount: number };
   skills: { ability1: SkillDef; ability2: SkillDef; ultimate: SkillDef };
 }
 export interface WeaponDef { id: string; name: string; color: number; kind: WeaponKind; damage: number; range: number; cooldown: number; windup: number; projectile?: ProjectileSpec; emitter?: Vec2; gestureDuration?: number; skillRangeMultiplier?: number; appearance?: 'plain' | 'composite' }
@@ -178,17 +178,17 @@ export function validateContent(c: Content): void {
   }
   for (const hero of c.heroes) {
     getDefinition(c.epics, hero.epicId);
-    if (![hero.maxHp, hero.speed, hero.damageScale].every(positive) || hero.maxHp < 1 || !Array.isArray(hero.weaponKinds) || !hero.weaponKinds.length || hero.weaponKinds.some(k => !['blade', 'staff', 'bow'].includes(k)) || new Set(hero.weaponKinds).size !== hero.weaponKinds.length) throw new Error('Invalid hero');
+    if (![hero.maxHp, hero.speed, hero.damageScale].every(positive) || hero.maxHp < 1 || !Array.isArray(hero.weaponKinds) || !hero.weaponKinds.length || hero.weaponKinds.some(k => !['blade', 'staff', 'bow', 'mirror'].includes(k)) || new Set(hero.weaponKinds).size !== hero.weaponKinds.length) throw new Error('Invalid hero');
     if (hero.costumes && (!hero.costumes.length || new Set(hero.costumes).size !== hero.costumes.length || hero.costumes.some(c => !['forest', 'scarlet'].includes(c)))) throw new Error('Invalid costumes');
-    if (!hero.passive || !['guard', 'haste', 'power'].includes(hero.passive.kind) || !finite(hero.passive.amount) || hero.passive.amount < 0 || hero.passive.amount >= 1) throw new Error('Invalid passive');
+    if (!hero.passive || !['guard', 'haste', 'power', 'riposte', 'wisdom'].includes(hero.passive.kind) || !finite(hero.passive.amount) || hero.passive.amount < 0 || hero.passive.amount >= 1) throw new Error('Invalid passive');
     for (const ability of [hero.skills?.ability1, hero.skills?.ability2, hero.skills?.ultimate]) {
-      if (!ability || ![ability.damage, ability.heal].every(natural) || !positive(ability.range) || !finite(ability.cooldown) || ability.cooldown < 0 || ability.damage + ability.heal <= 0) throw new Error('Invalid hero skill');
+      if (!ability || ![ability.damage, ability.heal].every(natural) || !positive(ability.range) || !finite(ability.cooldown) || ability.cooldown < 0 || (ability.damage + ability.heal <= 0 && !(ability===hero.skills.ability1 && ['dobrynya','vasilisa'].includes(hero.id)))) throw new Error('Invalid hero skill');
     }
     if (hero.skills.ability1.cooldown <= 0 || hero.skills.ability2.cooldown <= 0) throw new Error('Active skills require cooldown');
   }
   for (const weapon of c.weapons) {
     if (weapon.skillRangeMultiplier !== undefined && !positive(weapon.skillRangeMultiplier)) throw new Error('Invalid skill range multiplier');
-    if (!['blade', 'staff', 'bow'].includes(weapon.kind) || ![weapon.damage, weapon.range, weapon.cooldown, weapon.windup].every(positive) || weapon.windup > weapon.cooldown) throw new Error('Invalid weapon');
+    if (!['blade', 'staff', 'bow', 'mirror'].includes(weapon.kind) || ![weapon.damage, weapon.range, weapon.cooldown, weapon.windup].every(positive) || weapon.windup > weapon.cooldown) throw new Error('Invalid weapon');
     if (weapon.gestureDuration !== undefined && (!positive(weapon.gestureDuration) || weapon.gestureDuration <= weapon.windup)) throw new Error('Invalid gesture duration');
     if (weapon.emitter && ![weapon.emitter.x, weapon.emitter.y].every(finite)) throw new Error('Invalid weapon emitter');
     if (weapon.projectile && (!['arrow', 'fire', 'ice'].includes(weapon.projectile.visual) || !positive(weapon.projectile.speed) || !positive(weapon.projectile.radius) || weapon.kind === 'blade')) throw new Error('Invalid projectile');

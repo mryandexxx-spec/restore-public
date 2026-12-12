@@ -33,6 +33,7 @@ export class DirectActor {
   update(actor: Actor, state: GameState, _player: boolean): void {
     this.puppet.setRotation(0); // Sample the authored frame before this render's local accent.
     const weapon = getWeapon(state), costume = state.progress.costumes?.[state.activeHeroId] ?? 'forest';
+    if (weapon.kind==='mirror') throw Error('Mirror requires the registered factory actor');
     this.motion = advanceLocomotion(this.motion, actor, state.time, actor.pose === 'walk');
     const action = actor.action, ranged = !!action && (actor.pose === 'attack' || actor.pose === 'skill');
     const pose = selectActorPose(actor, weapon.windup, false, weapon.kind === 'bow' ? 'staff' : weapon.kind);

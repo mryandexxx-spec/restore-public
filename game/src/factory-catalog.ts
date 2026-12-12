@@ -1,5 +1,7 @@
 // Content-addressed, optional factory images. Metadata is small; pixels load only for the selected squad.
+import { heroCatalog } from './hero-atlases.js';
 export const factoryCatalog = [
+  ...heroCatalog,
   {
     "key": "factory-ivan-birch",
     "file": "actors/factory-ivan-birch-d8f618a925937d86.webp",
