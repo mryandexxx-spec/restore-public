@@ -1,4 +1,5 @@
-import {cycleFor,drainAmount,type EnemyCycle,type Move} from './bestiary.js';
+import {advanceHazards,clearSource,release,threatened,warning as makeWarning,type Field,type HostileShot} from './hostile.js';
+import {cycleFor,drainAmount,approach,moves,patterns,type EnemyCycle,type Move} from './bestiary.js';
 import {getMap,sessionGates} from './graybox-layout.js';
 import {encounterUnlocked} from './content.js';
 import { projectileBodyContact } from './projectile-body.js';
@@ -18,7 +19,7 @@ import type { ProjectileSpec } from './content.js';
 export const FIXED_DT = 1 / 60;
 export type Pose = 'idle' | 'walk' | 'attack' | 'skill' | 'dodge' | 'hit' | 'dead';
 export interface Actor extends Vec2 { id: string; radius: number; hp: number; maxHp: number; facing: Vec2; pose: Pose; poseTime: number; poseRemaining: number; heroId?: string; weaponId?: string; action?: { clip: 'bow' | 'cast' | 'sword'; windup: number; cycle: number; duration: number; direction: Vec2 } }
-export interface Telegraph extends Vec2 { move?: Move; radius: number; remaining: number; duration: number; issuedTick?: number }
+export interface Telegraph extends Vec2 { move?: Move; start?:Vec2; radius: number; remaining: number; duration: number; issuedTick?: number }
 export interface TacticalStatus { markUntil: number; slowUntil: number; slowLockUntil: number; exposeUntil: number; stunUntil: number; controlLockUntil: number }
 export interface Enemy extends Actor { definitionId: string; kind: 'boss' | 'mob' | 'object'; art?: 'wolf' | 'source' | 'bestiary'; cycle?:EnemyCycle; color: number; damage: number; attackCooldown: number; telegraph: Telegraph | null; status?: TacticalStatus }
 export type FeedbackTier = 'auto' | 'skill' | 'ultimate';
@@ -29,10 +30,11 @@ export interface GameEvent { id: number; tick: number; type: 'scout' | 'enter' |
 export interface HeroCombatState {
   cooldowns: { auto: number; ability1: number; ability2: number }; ultimate: number;
   shield?: { hp: number; until: number; chargeLeft: number; source?: string }; focusUntil?: number;
+  curse?:{owner:string;until:number};
   parryUntil?: number; boostUntil?: number; feastUntil?: number; wardBudget?: number;
 }
 export interface CharmZone extends Vec2 { owner: string; radius: number; damage: number; pulses: number; nextTick: number }
-export interface TacticalState { zones: CharmZone[]; evade?: { heroId: string; until: number; threats: { enemyId: string; issuedTick: number }[] } }
+export interface TacticalState { incoming?:HostileShot[]; fields?:Field[]; zones: CharmZone[]; evade?: { heroId: string; until: number; threats: { enemyId: string; issuedTick: number }[] } }
 export const CHARM_RADIUS = 105;
 export interface Cooldowns { auto: number; ability1: number; ability2: number; dodge: number; swap: number }
 export interface PendingHit {
@@ -261,7 +263,7 @@ function finish(s: GameState, kind: Result['kind']): void {
   if (s.phase !== 'arena' || !encounter) return;
   s.result = { kind, encounterId: encounter.id, rewardId: encounter.rewardId, restorationId: encounter.restorationId, firstClear: kind === 'victory' && !s.progress.rewardedIds.includes(encounter.rewardId), committed: false };
   s.phase = 'result'; s.pendingHits = []; s.projectiles = []; s.aim = null; s.dodgeRemaining = 0;
-  if (s.tactics) { s.tactics.zones=[]; delete s.tactics.evade; }
+  if (s.tactics) { delete s.tactics.incoming;delete s.tactics.fields;s.tactics.zones=[]; delete s.tactics.evade; }
   s.enemies.forEach(e => { e.telegraph = null; });
   s.message = kind === 'victory' ? 'Победа. Сохраняем результат…' : kind === 'retreat' ? 'Отступление. Сохраняем возвращение…' : 'Отряд выбыл. Сохраняем возвращение…';
   event(s, 'result');
@@ -272,7 +274,7 @@ function spawnWave(s: GameState, encounter: EncounterDef, index: number): Enemy[
   if (encounter.waveSpawnIds && !ids) throw new Error('Invalid wave index');
   return encounter.enemySpawns.filter(spawn => !ids || ids.includes(spawn.id)).map(spawn => {
     const def = getDefinition(s.content.enemies, spawn.enemyId);
-    return { id: 'enemy:' + encounter.id + ':' + spawn.id, definitionId: def.id, x: spawn.x, y: spawn.y, radius: def.radius, hp: def.maxHp, maxHp: def.maxHp, facing: { x: -1, y: 0 }, pose: 'idle' as const, poseTime: 0, poseRemaining: 0, kind: def.kind, ...(def.art?{art:def.art}:{}), ...(def.art==='bestiary'?{cycle:cycleFor()}:{}), color: def.color, damage: def.damage, attackCooldown: 1, telegraph: null };
+    return { id: 'enemy:' + encounter.id + ':' + spawn.id, definitionId: def.id, x: spawn.x, y: spawn.y, radius: def.radius, hp: def.maxHp, maxHp: def.maxHp, facing: { x: -1, y: 0 }, pose: 'idle' as const, poseTime: 0, poseRemaining: 0, kind: def.kind, ...(def.art?{art:def.art}:{}), ...(def.art==='bestiary'?{cycle:cycleFor(def.id)}:{}), color: def.color, damage: def.damage, attackCooldown: 1, telegraph: null };
   });
 }
 /** A single authoritative objective transition per tick. No rewards or combat reset between waves. */
@@ -386,7 +388,7 @@ function clearLine(a: Vec2, b: Vec2, walls: readonly Rect[]): boolean {
   return true;
 }
 function steering(enemy: Enemy, target: Vec2, zone: ZoneDef): Vec2 {
-  if (enemy.kind==='object'||enemy.cycle&&enemy.pose==='attack'||distance(enemy,target)<(enemy.art==='wolf'?72:enemy.cycle?88:112)||enemy.telegraph) return { x: 0, y: 0 };
+  if (enemy.kind==='object'||enemy.cycle&&enemy.pose==='attack'||distance(enemy,target)<approach(enemy)||enemy.telegraph) return { x: 0, y: 0 };
   const desired = unit({ x: target.x - enemy.x, y: target.y - enemy.y }), angle = Math.atan2(desired.y, desired.x);
   let best: Vec2 = { x: 0, y: 0 }, score = -Infinity;
   // The foundation has bounded local steering, not general pathfinding or adaptive AI.
@@ -453,7 +455,7 @@ function hurtEnemy(s: GameState, enemy: Enemy, damage: number, grantsCharge = tr
   }
   damage=tacticalDamage(s,enemy,damage,owner,tag);
   enemy.hp = Math.max(0, enemy.hp - damage); pose(enemy, enemy.hp > 0 ? 'hit' : 'dead', enemy.hp > 0 ? (enemy.art==='wolf'?4/12:.15) : 999);
-  if (enemy.hp <= 0) { enemy.telegraph = null; if (s.targetId === enemy.id) s.targetId = null; }
+  if (enemy.hp <= 0) { clearSource(s,enemy.id);enemy.telegraph = null; if (s.targetId === enemy.id) s.targetId = null; }
   if (grantsCharge) gainUltimate(s, charge, owner);
   const cue = effect(s, 'hit', enemy, 28, enemy.hp <= 0 ? .75 : .42, 0xffd791);
   cue.feedback = { sourceId: owner, targetId: enemy.id, damage: before - enemy.hp, fatal: enemy.hp <= 0,
@@ -486,13 +488,19 @@ function parry(s:GameState, target:Enemy, amount:number):number {
   return Math.round(amount*.35);
 }
 
-function hurtPlayer(s: GameState, damage: number, sourceId: string, drain=false): void {
+function hurtPlayer(s: GameState, damage: number, sourceId: string, move?:Move): void {
   if (damage<=0 || s.invulnerableFor > 0 || s.phase !== 'arena') return;
-  const passive = getActiveHero(s).passive;
-  let amount = Math.max(1, Math.round(damage * (passive.kind === 'guard' && (!s.tactics || s.activeHeroId !== 'yaga') ? 1 - passive.amount : 1)));
   const source=s.enemies.find(enemy=>enemy.id===sourceId);
   const combat=s.heroCombat[s.activeHeroId]!,shield=combat.shield;
-  if(s.tactics && source && source.kind!=='object' && (combat.parryUntil??0)>s.tick){
+  if(combat.curse&&combat.curse.until>s.tick&&combat.curse.owner!==sourceId&&source&&source.hp>0&&
+     (!move||patterns[move].kind!=='field')){
+    damage=Math.round(damage*1.25);
+    delete combat.curse;
+    effect(s,'pulse',s.player,49,.33,0xe29bff);
+  }
+  const passive = getActiveHero(s).passive;
+  let amount = Math.max(1, Math.round(damage * (passive.kind === 'guard' && (!s.tactics || s.activeHeroId !== 'yaga') ? 1 - passive.amount : 1)));
+  if((!move||patterns[move].kind==='melee') && s.tactics && source && source.kind!=='object' && (combat.parryUntil??0)>s.tick){
     amount=parry(s,source,amount);
     if(amount===0)return;
   }
@@ -517,7 +525,7 @@ function hurtPlayer(s: GameState, damage: number, sourceId: string, drain=false)
   effect(s, 'hit', s.player, 24, s.player.hp <= 0 ? .75 : .42, 0xf48691).feedback = { sourceId, targetId: 'player', heroId: s.activeHeroId,
     damage: before - s.player.hp, fatal: s.player.hp <= 0, tier: source?.kind === 'boss' ? 'skill' : 'auto',
     direction: source ? unit({ x: s.player.x - source.x, y: s.player.y - source.y }) : { ...s.player.facing } };
-  if(drain&&source){
+  if(move==='drain'&&source){
     const healed=drainAmount(source,before-s.player.hp);
     if(healed>0){
       const cue=effect(s,'pulse',source,39,.48,0x93f1ac);
@@ -699,7 +707,7 @@ function pulseZones(s: GameState): void {
 function recordDodge(s: GameState): void {
   if(!s.tactics||s.activeHeroId!=='ivan')return;
   const walls=getZone(s).walls;
-  const threats=s.enemies.filter(e=>e.hp>0&&e.telegraph&&e.telegraph.issuedTick!==undefined&&distance(s.player,e.telegraph)<=e.telegraph.radius+s.player.radius&&clearLine(e,s.player,walls))
+  const threats=s.enemies.filter(e=>e.hp>0&&e.telegraph&&e.telegraph.issuedTick!==undefined&&threatened(s.player,e.telegraph)&&clearLine(e,s.player,walls))
     .map(e=>({enemyId:e.id,issuedTick:e.telegraph!.issuedTick!}));
   if(threats.length)s.tactics.evade={heroId:s.activeHeroId,until:s.tick+42,threats};else delete s.tactics.evade;
 }
@@ -718,6 +726,7 @@ export function step(s: GameState, input: Input, dt: number = FIXED_DT, movement
   for (const combat of Object.values(s.heroCombat)) {
     for (const key of ['auto','ability1','ability2'] as const) combat.cooldowns[key]=Math.max(0,combat.cooldowns[key]-dt);
     if(s.tactics){
+      if(combat.curse&&combat.curse.until<=s.tick)delete combat.curse;
       if(combat.shield&&(combat.shield.until<=s.tick||combat.shield.hp<=0))delete combat.shield;
       for(const field of ['parryUntil','boostUntil','feastUntil'] as const)
         if((combat[field]??Infinity)<=s.tick)delete combat[field];
@@ -849,6 +858,16 @@ export function step(s: GameState, input: Input, dt: number = FIXED_DT, movement
       event(s, 'attack', 'player', target.id);
     }
   }
+  advanceHazards(s,zone.walls,(source,move)=>{
+    if(s.invulnerableFor>0)return;
+    const recipient=s.heroCombat[s.activeHeroId]!;
+    if(move==='curse'){
+      if(source.hp>0&&!recipient.curse){
+        recipient.curse={owner:source.id,until:s.tick+240};
+        effect(s,'pulse',s.player,37,.4,0xad6ccf);
+      }
+    }else hurtPlayer(s,patterns[move].damage,source.id,move);
+  });
   for (const enemy of alive) {
     if (enemy.hp <= 0 || s.phase !== 'arena' || enemy.kind==='object') continue;
     const def = getDefinition(s.content.enemies, enemy.definitionId);
@@ -859,7 +878,16 @@ export function step(s: GameState, input: Input, dt: number = FIXED_DT, movement
       if (enemy.telegraph.remaining <= 1e-9) {
         const warning=enemy.telegraph;enemy.telegraph=null;
         if(enemy.cycle && warning.move){
-          const drain=warning.move==='drain';
+          const move=warning.move,profile=patterns[move],drain=move==='drain';
+          const pair=moves[enemy.definitionId]!;
+          enemy.cycle.recovery=move;
+          enemy.cycle.next=move===pair[0]?pair[1]:pair[0];
+          pose(enemy,'attack',.45);
+          enemy.attackCooldown=profile.kind==='field'?3.1:drain?1.55:def.cooldown;
+          if(profile.kind!=='melee'){
+            release(s,enemy,warning,zone.walls);
+            continue;
+          }
           const dir=unit({x:warning.x-enemy.x,y:warning.y-enemy.y});
           if(drain){
             const reach=Math.min(34,Math.max(0,distance(enemy,warning)-66));
@@ -869,16 +897,12 @@ export function step(s: GameState, input: Input, dt: number = FIXED_DT, movement
               enemy.x=to.x;enemy.y=to.y;
             }
           }
-          enemy.cycle.recovery=warning.move;
-          enemy.cycle.next=drain?'claw':'drain';
-          pose(enemy,'attack',.45);
-          enemy.attackCooldown=drain?1.55:def.cooldown;
           const inside=distance(s.player,warning)<=warning.radius+s.player.radius&&
-            distance(enemy,s.player)<=def.attackRange+s.player.radius&&clearLine(enemy,s.player,zone.walls);
+            distance(enemy,s.player)<=profile.range+s.player.radius&&clearLine(enemy,s.player,zone.walls);
           confirmDodge(s,enemy,warning,!inside||s.invulnerableFor>0);
           const swipe=effect(s,'slash',enemy,100,.24,0xff8069,Math.atan2(dir.y,dir.x));
           swipe.melee=true;swipe.sourceId=enemy.id;
-          if(inside)hurtPlayer(s,drain?24:enemy.damage,enemy.id,drain);
+          if(inside)hurtPlayer(s,profile.damage,enemy.id,move);
           continue;
         }
         if(enemy.art==='wolf'){
@@ -902,12 +926,12 @@ export function step(s: GameState, input: Input, dt: number = FIXED_DT, movement
       }
     } else if (enemy.attackCooldown <= 0 && distance(enemy, s.player) < def.attackRange && clearLine(enemy, s.player, zone.walls)) {
       if(enemy.cycle){
-        const move=enemy.cycle.next;
-        const duration=move==='drain'?.95:def.telegraphSeconds;
+        const intent=makeWarning(s,enemy,zone.walls);
+        if(!intent)continue;
         enemy.facing=unit({x:s.player.x-enemy.x,y:s.player.y-enemy.y});
-        enemy.telegraph={move,x:s.player.x,y:s.player.y,radius:def.telegraphRadius,duration,remaining:duration,issuedTick:s.tick};
-        pose(enemy,'skill',duration);
-        effect(s,'telegraph',enemy.telegraph,def.telegraphRadius,duration,0xe58c73).tell=move;
+        enemy.telegraph=intent;
+        pose(enemy,'skill',intent.duration);
+        effect(s,'telegraph',intent,intent.radius,intent.duration,0xe58c73).tell=intent.move;
         continue;
       }
       const duration=enemy.art==='wolf'?WOLF_BITE_SECONDS:def.telegraphSeconds;

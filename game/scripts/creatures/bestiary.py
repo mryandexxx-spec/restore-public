@@ -23,13 +23,21 @@ def register(sheet, reg, i):
     dx,dy = shift+[x*scale,y*scale]
     transform = (1/scale,0,-dx/scale,0,1/scale,-dy/scale)
     key = tile.transform((256,256),Image.Transform.AFFINE,transform,Image.Resampling.BICUBIC)
-    points = np.reshape(reg['poses'][i],(-1,2))*scale+shift
+    poses = reg['poses']
+    landmarks = poses[i] if isinstance(poses,list) else poses.get(str(i),[])
+    points = np.reshape(landmarks,(-1,2))*scale+shift
     return key, points
 
 def export(name):
     t = time.perf_counter()
     reg = json.loads((masters/(name+'.json')).read_text())
     sheet = Image.open(masters/(name+'.png')).convert('RGBA')
+    if len(sys.argv)>2 and name not in sys.argv[2:]:
+        data = (ROOT/'src/bestiary-data.ts').read_text().split(' = ',1)[1]
+        entry = json.loads(data.strip().removesuffix(';'))[name]
+        assert sha((ROOT/'public'/entry['asset']['file']).read_bytes())==entry['asset']['sha256']
+        catalog[name] = entry
+        return
     frames, points = map(list,zip(*(register(sheet,reg,i) for i in range(16))))
     # Only blend matched poses. Preserve the authored silhouette at crossings.
     for a,b in [(0,1),(0,6),(0,9),(11,0)]:

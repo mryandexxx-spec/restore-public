@@ -1,3 +1,4 @@
+import {hostileArt,lineTell} from './hostile-art.js';
 import type Phaser from 'phaser';
 import type { GameState } from './core.js';
 import { ISO_X, ISO_Y, project } from './projection.js';
@@ -23,10 +24,12 @@ function ribbon(g: Phaser.GameObjects.Graphics, x: number, y: number, radius: nu
  * Authoritative owner lookup prevents another enemy reviving a cancelled cue. */
 export function drawWarnings(g: Phaser.GameObjects.Graphics, s: GameState): void {
   if (s.phase !== 'arena') return;
+  hostileArt(g,s);
   for (const enemy of s.enemies) {
     const w = enemy.telegraph;
     if (enemy.hp <= 0 || !w || w.remaining <= 0) continue;
     const p = project(w.x, w.y), progress = Math.max(0, Math.min(1, 1 - w.remaining / w.duration));
+    if(w.start){lineTell(g,w,s,progress);continue;}
     const radius = Math.max(0, w.radius - 3 / (ISO_Y * Math.SQRT2));
     const width = radius * 2 * ISO_X * Math.SQRT2, height = radius * 2 * ISO_Y * Math.SQRT2;
     g.fillStyle(0xc82f30, .22 + progress * .12).fillEllipse(p.x, p.y, width, height);

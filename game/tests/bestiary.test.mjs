@@ -67,3 +67,53 @@ test('healing caps are source-local, persistent and reject forged budgets',()=>{
  e.hp=50;for(let i=0;i<10;i++)drainAmount(e,100);assert.equal(e.hp,64);assert.equal(e.cycle.healingLeft,0);
  const b=captureBattle(s);b.enemies[0].cycle.healingLeft=16;assert.throws(()=>restoreBattle(s.content,s.progress,b));
 });
+function bath(){
+ const s=fixture('bath');s.player.x=362;
+ for(const e of s.enemies)e.attackCooldown=999;
+ return s;
+}
+test('stone is swept and non-parryable, frozen ray, cover and side exit, no duplicates after resume',()=>{
+ for(const escape of ['wall','sidestep','none']){
+  const s=bath(),e=s.enemies[0];e.attackCooldown=0;tick(s);
+  assert.equal(e.telegraph.move,'stone');tick(s,48);assert.equal(s.tactics.incoming.length,1);
+  const a=restoreBattle(s.content,s.progress,captureBattle(s));
+  if(escape==='wall')getZone(a).walls.push({x:455,y:320,width:3,height:140});
+  if(escape==='sidestep')a.player.y+=100;
+  a.heroCombat.dobrynya.parryUntil=a.tick+70;
+  tick(a,82);assert.equal(a.player.hp,escape==='none'?107:125);assert.equal(a.heroCombat.dobrynya.ultimate,0);
+  assert.equal(a.tactics.incoming.length,0);
+ }
+});
+test('four finite pulses do not consume curse, fixed field clears on death',()=>{
+ for(const mode of ['stay','exit','kill']){
+  const s=bath(),e=s.enemies[0];e.cycle.next='steam';e.attackCooldown=0;tick(s,58);
+  const a=restoreBattle(s.content,s.progress,captureBattle(s));assert.equal(a.tactics.fields.length,1);
+  a.heroCombat.dobrynya.curse={owner:a.enemies[1].id,until:a.tick+240};
+  if(mode==='exit')a.player.y+=150;
+  if(mode==='kill'){a.enemies[0].x=a.player.x+85;a.enemies[0].hp=1;step(a,{x:0,y:0,ability2:true})}
+  tick(a,121);assert.equal(a.player.hp,mode==='stay'?105:125);
+  assert.ok(a.heroCombat.dobrynya.curse);assert.equal(a.tactics.fields.length,0);
+ }
+});
+test('curse follows its recipient, never amplifies its own caster, consumes on direct hit even under ward',()=>{
+ for(const mode of ['stone','own','ward','swap','kill']){
+  const s=bath(),[b,z]=s.enemies;z.attackCooldown=0;tick(s,110);assert.equal(s.heroCombat.dobrynya.curse.owner,z.id);
+  if(mode==='own'||mode==='kill'){z.x=s.player.x+90;z.y=s.player.y;z.attackCooldown=0;}
+  if(mode==='kill'){z.hp=1;step(s,{x:0,y:0,ability2:true});tick(s,14);assert.equal(s.heroCombat.dobrynya.curse,undefined);continue}
+  if(mode==='swap')assert.ok(command(s,{type:'swap',id:'vasilisa'}));
+  if(mode==='ward')s.heroCombat.dobrynya.shield={source:'vasilisa',hp:24,chargeLeft:0,until:300};
+  if(mode!=='own'){b.attackCooldown=0;z.attackCooldown=999}
+  tick(s,105);
+  assert.equal(s.player.hp,({own:116,stone:102,ward:125,swap:82})[mode]);
+  assert.equal(!!s.heroCombat.dobrynya.curse,['own','swap'].includes(mode));
+  if(mode==='ward')assert.equal(s.heroCombat.dobrynya.shield.hp,1);
+ }
+});
+test('one committed danger, valid handoffs, forged shot geometry rejected',()=>{
+ const s=bath();for(const e of s.enemies)e.attackCooldown=0;tick(s,50);
+ const b=captureBattle(s);b.tactics.incoming[0].end.x=2000;
+ assert.throws(()=>restoreBattle(s.content,s.progress,b));
+ for(let i=0;i<355;i++){
+  assert.ok(s.enemies.filter(e=>e.telegraph).length+(s.tactics.incoming?.length??0)+(s.tactics.fields?.length??0)<=1);tick(s);
+ }
+});

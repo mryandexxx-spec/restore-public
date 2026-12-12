@@ -1,6 +1,10 @@
 import { soundPriority } from './combat-cues.js';
 import { SOUND_KINDS, soundSamples, type SoundKind } from './sound-recipes.js';
 import type { FeedbackTier } from './core.js';
+const enemySounds:Record<string,[SoundKind,number]>={
+  claw:['blade-swing',.65],drain:['fire-release',.53],absorb:['ward',.74],
+  stone:['fire-hit',.59],steam:['blade-swing',.42],curse:['ice-release',.56],mischief:['bow-release',.67],
+};
 type AudioStatus='off'|'running'|'suspended'|'blocked'|'unavailable';
 type Voice={source:AudioBufferSourceNode;gain:GainNode;priority:number};
 /** One WebAudio stack; synthesis is lazy and buffers are bounded by recipe × 2.
@@ -61,7 +65,8 @@ export class SoundPort {
   play(kind:string,tier:FeedbackTier='auto',variation=0){
     const ctx=this.context;if(this.destroyed||this.paused||!this.wanted||this.status!=='running'||!ctx||ctx.state!=='running'||!this.bus)return;
     // Pitch variants share existing procedural buffers, including their voice limits.
-    const voiceCue=kind==='claw'?'blade-swing':kind==='drain'?'fire-release':kind==='absorb'?'ward':null;
+    const variantCue=enemySounds[kind];
+    const voiceCue=variantCue?.[0];
     const name=voiceCue??(kind==='parry'?'blade-hit':kind==='mirror-release'?'ward':kind==='restore'?'victory':kind==='hit'?'blade-hit':kind==='skill'?'ward':kind);
     if(!SOUND_KINDS.includes(name as SoundKind))return;
     const tone=name as SoundKind,priority=soundPriority(tone),now=ctx.currentTime;
@@ -81,7 +86,7 @@ export class SoundPort {
       buffer=ctx.createBuffer(1,samples.length,ctx.sampleRate);buffer.getChannelData(0).set(samples);this.effects.set(key,buffer);
     }
     const source=ctx.createBufferSource(),gain=ctx.createGain();source.buffer=buffer;
-    if(voiceCue)source.playbackRate.value=kind==='claw'?.65:kind==='drain'?.53:.74;
+    if(variantCue)source.playbackRate.value=variantCue[1];
     if(kind==='mirror-release')source.playbackRate.value=1.85;
     if(kind==='parry')source.playbackRate.value=1.4;
     gain.gain.value=tier==='ultimate'?1.1:tier==='skill'?.95:.8;

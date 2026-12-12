@@ -1,4 +1,4 @@
-import {LIFE_BUDGET} from './bestiary.js';
+import {LIFE_BUDGET,moves,patterns} from './bestiary.js';
 import type {Content,ProgressView,Vec2} from './content.js';
 import {canStand,getDefinition} from './content.js';
 import {getMap} from './graybox-layout.js';
@@ -97,11 +97,15 @@ export function restoreBattle(content:Content,progress:ProgressView,raw:unknown,
   assert(e.definitionId===def.id&&e.kind===def.kind&&e.art===def.art&&(currentStats||legacyWolf)&&e.color===def.color&&num(e.attackCooldown,0,3600),'enemy identity');
   if(def.art==='bestiary'){
    const cycle=e.cycle;
-   assert(!!cycle&&['claw','drain'].includes(cycle.next)&&int(cycle.healingLeft,0,LIFE_BUDGET)
-     &&(!cycle.recovery||['claw','drain'].includes(cycle.recovery)),'enemy cycle');
-   if(e.telegraph)assert(e.telegraph.move===cycle!.next&&e.telegraph.radius===def.telegraphRadius
-     &&e.telegraph.duration===(cycle!.next==='drain'?.95:def.telegraphSeconds),'enemy intent');
-  }else assert(!e.cycle&&!e.telegraph?.move,'unexpected enemy cycle');
+   const pair=moves[def.id]!;
+   assert(!!cycle&&pair.includes(cycle.next)&&int(cycle.healingLeft,0,def.id==='upyr'?LIFE_BUDGET:0)
+     &&(!cycle.recovery||pair.includes(cycle.recovery)),'enemy cycle');
+   if(e.telegraph){
+     const p=patterns[cycle!.next];
+     assert(e.telegraph.move===cycle!.next&&e.telegraph.radius===p.radius&&e.telegraph.duration===p.seconds&&
+       (p.kind==='shot'?vec(e.telegraph.start):e.telegraph.start===undefined),'enemy intent');
+   }
+  }else assert(!e.cycle&&!e.telegraph?.move&&!e.telegraph?.start,'unexpected enemy cycle');
   if(e.kind==='object')assert(e.x===spawn.x&&e.y===spawn.y&&e.telegraph===null,'static target');
   if(e.telegraph)assert(e.hp>0&&vec(e.telegraph)&&num(e.telegraph.radius,1,512)&&num(e.telegraph.duration,0,10)&&num(e.telegraph.remaining,0,e.telegraph.duration)&&int(e.telegraph.issuedTick,0,b.tick),'warning');
   if(e.status)assert(['markUntil','slowUntil','slowLockUntil','exposeUntil','stunUntil','controlLockUntil'].every(k=>int(e.status![k as keyof typeof e.status],0,b.tick+600)),'status timers');
@@ -134,6 +138,23 @@ export function restoreBattle(content:Content,progress:ProgressView,raw:unknown,
  assert(int(b.dodgeCharges,0,content.combat.dodgeCharges)&&num(b.dodgeRechargeRemaining,0,content.combat.dodgeRechargeSeconds)&&num(b.dodgeRemaining,0,.16)&&num(b.invulnerableFor,0,.2)&&num(b.swapCooldown,0,content.combat.swapCooldown)&&dir(b.dodgeDirection),'dodge and swap');
  assert(rec(b.tactics)&&Array.isArray(b.tactics.zones)&&b.tactics.zones.length<=1,'tactical zones');
  for(const z of b.tactics.zones)assert(z.owner==='yaga'&&squad.includes(z.owner)&&vec(z)&&z.radius===CHARM_RADIUS&&num(z.damage,0)&&int(z.pulses,0,3)&&int(z.nextTick,b.tick+1,b.tick+30)&&canStand(z,6,zone.walls,zone.bounds),'charm state');
+ for(const h of Object.values(b.heroCombat))if(h.curse!==undefined)
+   assert(rec(h.curse)&&b.enemies.some(e=>e.id===h.curse!.owner&&e.definitionId==='zlyden'&&e.hp>0)&&int(h.curse.until,0,b.tick+240),'curse');
+ const {fields=[],incoming=[]}=b.tactics;
+ assert(Array.isArray(fields)&&Array.isArray(incoming)&&fields.length+incoming.length<=1,'hazard budget');
+ for(const field of fields){
+   const owner=b.enemies.find(e=>e.id===field.owner);
+   assert(owner?.hp&&moves[owner.definitionId]?.includes(field.move)&&patterns[field.move].kind==='field'&&vec(field)
+     &&int(field.remaining,1,4)&&int(field.nextTick,b.tick+1,b.tick+30),'hostile field');
+ }
+ for(const shot of incoming){
+   const owner=b.enemies.find(e=>e.id===shot.owner);
+   assert(owner&&moves[owner.definitionId]?.includes(shot.move)&&patterns[shot.move].kind==='shot'
+     &&vec(shot)&&vec(shot.start)&&vec(shot.end)&&int(shot.issuedTick,0,b.tick),'hostile shot');
+   const span=Math.hypot(shot.start.x-shot.end.x,shot.start.y-shot.end.y);
+   assert(span<=patterns[shot.move].range+.001&&Math.hypot(shot.x-shot.start.x,shot.y-shot.start.y)+
+     Math.hypot(shot.x-shot.end.x,shot.y-shot.end.y)<=span+.001,'hostile trajectory');
+ }
  const evade=b.tactics.evade;
  if(evade)assert(evade.heroId==='ivan'&&b.activeHeroId==='ivan'&&int(evade.until,b.tick,b.tick+42)&&Array.isArray(evade.threats)&&evade.threats.length<=b.enemies.length&&evade.threats.every(t=>b.enemies.some(e=>e.id===t.enemyId)&&int(t.issuedTick,0,b.tick)),'evade state');
  const copy=structuredClone(b);

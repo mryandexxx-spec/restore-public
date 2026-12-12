@@ -2,7 +2,7 @@ import { getDefinition } from './content.js';
 import type { FeedbackTier, GameState } from './core.js';
 import { project } from './projection.js';
 
-export type CombatSound = 'claw' | 'drain' | 'absorb' | 'parry' | 'mirror-release' | 'bow-release' | 'ice-release' | 'fire-release' | 'blade-swing' | 'ward'
+export type CombatSound = import('./bestiary.js').Move | 'absorb' | 'parry' | 'mirror-release' | 'bow-release' | 'ice-release' | 'fire-release' | 'blade-swing' | 'ward'
   | 'blade-hit' | 'arrow-hit' | 'ice-hit' | 'fire-hit' | 'wall' | 'hurt' | 'kill' | 'dodge';
 export interface SoundCue { kind: CombatSound; tier: FeedbackTier; id: number }
 
