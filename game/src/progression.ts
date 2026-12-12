@@ -385,9 +385,11 @@ export function applyAction(current: SaveSnapshot, action: SaveAction, content: 
     case 'checkpoint-battle':{
       checkId(action.sessionId);checkId(action.runId);
       if(!save.session?.attempt||save.session.id!==action.sessionId||save.session.attempt.runId!==action.runId)fail('session','Attempt belongs to another window');
+      const stage=getDefinition(content.encounters,save.session.encounterId);
+      const arena=save.session.attempt.resume.arenaId??stage.previous?.arenaId??stage.arenaId;
       try{
         const s=restoreBattle(content,toProgressView(save),action.resume);
-        if(action.resume.arenaId!==(save.session.attempt.resume.arenaId??getDefinition(content.encounters,save.session.encounterId).previous?.arenaId??getDefinition(content.encounters,save.session.encounterId).arenaId)||s.encounterId!==save.session.encounterId||s.tick<save.session.attempt.resume.tick)fail('session','Stale battle checkpoint');
+        if(action.resume.arenaId!==arena||s.encounterId!==save.session.encounterId||s.tick<save.session.attempt.resume.tick)fail('session','Stale battle checkpoint');
       }catch(cause){if(cause instanceof ProgressionError)throw cause;fail('invalid',cause instanceof Error?cause.message:'Invalid battle checkpoint');}
       save.session.attempt.resume=structuredClone(action.resume);outcome='battle-checkpoint';break;
     }

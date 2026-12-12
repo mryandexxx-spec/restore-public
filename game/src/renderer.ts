@@ -219,6 +219,13 @@ export function createRenderer(host: HTMLElement, options: RendererOptions): Ren
         // Share the fighting frame between hero and nearest threat, including
         // portrait entry where the old player-only focus cropped the opponent.
         at={x:(p.x+enemy.x)*.5,y:(p.y+enemy.y)*.5-30};
+        // Include the seal and support on entry, even when the nearest
+        // attacker approaches from the opposite side. Keep the hero in reach.
+        if(this.arenaArt?.arenaId==='bath-springs'||this.arenaArt?.arenaId==='smith-yard'){
+          const span=s.enemies.filter(e=>e.hp>0).map(e=>project(e.x,e.y).x);
+          at.x=(Math.min(p.x,...span)+Math.max(p.x,...span))/2;
+          if(this.scale.height<=500)at.x+=36;
+        }
       }
       return this.safeCameraFocus(s,at);
     }

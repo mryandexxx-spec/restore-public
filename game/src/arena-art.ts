@@ -1,3 +1,4 @@
+import {waterSection} from './waterway.js';
 import {arenaLayout} from './chapter-arenas.js';
 import {dressArena} from './arena-scenery.js';
 import type Phaser from 'phaser';
@@ -64,6 +65,7 @@ export function buildArenaArt(scene:Phaser.Scene,ground:Phaser.GameObjects.Graph
       const p=project(wall.x+3+random()*(wall.width-6),wall.y+3+random()*(wall.height-6));
       ledge.fillStyle(i%3?0x92937a:0x435f48,.48).fillEllipse(p.x,p.y,5+random()*6,2+random()*3);
     }
+    if(layout?.id==='timber-pass'||layout?.id==='smith-yard')continue;
     const columns=Math.max(1,Math.ceil(wall.width/72)),rows=Math.max(1,Math.ceil(wall.height/65));
     for(let row=0;row<rows;row++)for(let column=0;column<columns;column++) {
       const at={x:wall.x+wall.width*(column+.5)/columns,y:wall.y+wall.height*(row+.5)/rows};
@@ -101,7 +103,7 @@ export function buildArenaArt(scene:Phaser.Scene,ground:Phaser.GameObjects.Graph
     const at={x:bounds.x+bounds.width+15+(i%2)*9,y:bounds.y+35+i*(bounds.height-70)/4};
     sprite('rock',at,.62+(i%3)*.08);
   }
-  for(const at of [{x:bounds.x-20,y:bounds.y+405},{x:bounds.x+640,y:bounds.y-22},{x:bounds.x+645,y:bounds.y+bounds.height+23}])sprite('rock',at,.65);
+  if(!layout)for(const at of [{x:bounds.x-20,y:bounds.y+405},{x:bounds.x+640,y:bounds.y-22},{x:bounds.x+645,y:bounds.y+bounds.height+23}])sprite('rock',at,.65);
 
   objects.push(...buildLandscapeMargin(scene,bounds,seed+500,{waterRight:!!river,paintedSurface:true,rock(at,scale){sprite('rock',at,scale);}}));
 
@@ -114,7 +116,10 @@ export function buildArenaArt(scene:Phaser.Scene,ground:Phaser.GameObjects.Graph
       meadow.update(s.time);atmosphere.update(s.time);
       water.clear();
       if(river)for(let i=0;i<10;i++) {
-        const x=river.x+37+(i%3)*24,y=river.y+10+((i*71+s.time*10)%(river.height-20));
+        const y=river.y+10+((i*71+s.time*10)%(river.height-20));
+        const {left,right}=waterSection(river,y);
+        if(right-left<52)continue;
+        const x=left+(right-left-22)*(.22+(i%3)*.25);
         const a=project(x,y),b=project(x+22,y+4);
         water.lineStyle(1.3,0xa6c1ae,.13+.04*Math.sin(i+s.time)).lineBetween(a.x,a.y,b.x,b.y);
       }

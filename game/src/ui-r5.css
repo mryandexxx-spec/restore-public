@@ -68,3 +68,4 @@ html,body,#app{height:100%;height:100dvh;overscroll-behavior:none}body{-webkit-t
 /* Each scouting portrait shows one cell, never the optional animation sheet. */
 .story-hero:has(.foe-strip){background:radial-gradient(ellipse at 50% 40%,#ae9059,#304939 58%,#152c26)}
 .story-hero img.foe-strip{position:absolute;height:153%;width:auto;max-width:none;left:50%;top:-12%;transform:translateX(calc((-0.5 - var(--frame))*12.5%));clip-path:inset(0 calc((7 - var(--frame))*12.5%) 0 calc(var(--frame)*12.5%))}
+.result-seal .roster-portrait{width:80px;height:80px;border-radius:50%;object-fit:cover}

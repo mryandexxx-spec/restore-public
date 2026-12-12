@@ -81,3 +81,30 @@ test('previous clear in main profile upgrades once, with no second claim or squa
  assert.deepEqual(next.save.rewardedIds,save.rewardedIds);assert.deepEqual(next.save.balances,save.balances);
  assert.equal(migrateSave(next.save,chapter,Q2_LEDGER).migrated,false);
 });
+test('source and elite both end the attempt with support still alive',()=>{
+ for(const n of [2,5]){
+  const save=begin(n),s=load(save);
+  const target=s.enemies.find(e=>e.id.endsWith(n===2?':source':':guardian'));
+  assert.ok(command(s,{type:'target',id:target.id}));
+  assert.throws(()=>restoreBattle(chapter,s.progress,{...captureBattle(s),outcome:'victory'},'victory'));
+  for(let i=0;i<2400&&s.phase==='arena';i++){
+   const x=target.x-s.player.x,y=target.y-s.player.y,far=Math.hypot(x,y)>63;
+   step(s,{x:far?x:0,y:far?y:0,ability1:true,ability2:true,ultimate:true});
+  }
+  assert.equal(s.result?.kind,'victory');assert.ok(s.enemies.find(e=>e.definitionId==='zlyden').hp>0);
+  assert.equal(finish(save,s).attemptLedger.session.outcome,'victory');
+ }
+});
+test('stone cover interrupts actual target acquisition and prevents a shot through it',()=>{
+ const s=load(begin(2)),source=s.enemies.find(e=>e.kind==='object');
+ s.player.x=330;s.player.y=250;
+ const guard=s.enemies[0];guard.x=538;guard.y=250;guard.attackCooldown=0;
+ command(s,{type:'target',id:guard.id});step(s,{x:0,y:0});
+ assert.equal(s.targetId,null);assert.equal(guard.telegraph,null);
+ assert.equal(source.hp,130);assert.ok(!canStand({x:440,y:234},18,getZone(s).walls,getZone(s).bounds));
+});
+test('reject switching arena under a held reservation and preserve energy on a rejected write',()=>{
+ const save=begin(2),legacy=begin(2,old).session.attempt.resume;
+ assert.throws(()=>applyAction(save,{type:'checkpoint-battle',sessionId:'session',runId:'owner',resume:legacy},chapter,Q2_LEDGER));
+ assert.equal(save.balances.energy,18);assert.equal(save.attemptLedger.session.status,'reserved');
+});

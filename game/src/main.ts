@@ -445,7 +445,7 @@ function updateUI(): void {
     const partyKey=save.checkpoint.squadIds.join('|');
     if(element('scout-party').dataset.signature!==partyKey){element('scout-party').dataset.signature=partyKey;element('scout-party').innerHTML=save.checkpoint.squadIds.map(id=>'<div>'+portrait(id,getDefinition(gameContent.heroes,id).name)+'<span>'+getDefinition(gameContent.heroes,id).name+'</span></div>').join('');} text('scout-enemies', 'Противники: ' + encounter.enemySpawns.map(e => getDefinition(gameContent.enemies, e.enemyId).name).join(', '));
     text('scout-threat', encounter.threat); text('scout-objective', encounter.objective);
-    text('scout-reward', save.rewardedIds.includes(encounter.rewardId) ? 'Повторный бой без награды первого освобождения.' : reward.recruit?'За первую победу — Добрыня с Солнечным клинком и проход к холму.': (reward.resources.supplies??0)>0?'Первое освобождение: +' + reward.resources.supplies + ' припасов и восстановление места.':'Первое освобождение: восстановление места и открытие пути.');
+    text('scout-reward', save.rewardedIds.includes(encounter.rewardId) ? 'Повторный бой без награды первого освобождения.' : reward.recruit?'За первую победу — Добрыня с клинком и проход к холму.': (reward.resources.supplies??0)>0?'Первое освобождение: +' + reward.resources.supplies + ' припасов и восстановление места.':'Первое освобождение: восстановление места и открытие пути.');
     const quote=encounter.tacticalRules==='reference-v1'?attemptQuote(save,Q2_LEDGER,Date.now()):null;
     show('scout-cost',!!quote);
     if(quote)text('scout-cost','Энергия: '+quote.available+'/'+quote.capacity+' · вход и отступление '+quote.cost+' · поражение '+quote.defeatCost+(quote.available<quote.cost?' · +1 через '+Math.max(1,Math.ceil((quote.nextAt-Date.now())/60000))+' мин':'')+'. После закрытия продолжается та же попытка.');
@@ -455,11 +455,17 @@ function updateUI(): void {
   show('result-panel', state.phase === 'result' && performance.now() >= resultRevealAt && !currentError && !modal && !userPaused);
   if (state.result) {
     const result = state.result, restored = getDefinition(gameContent.restorations, result.restorationId);
-    element('result-seal').innerHTML=icon(result.kind==='victory'?'miniBridge':'flag');
+    const reward=getDefinition(gameContent.rewards,result.rewardId),supplies=reward.resources.supplies??0;
+    const seal=element('result-seal');
+    const badge=result.kind!=='victory'?'flag':result.firstClear&&result.committed&&reward.recruit?'dobrynya':
+      restored.kind==='workshop'?'crush':'miniBridge';
+    if(seal.dataset.badge!==badge){
+      seal.dataset.badge=badge;
+      seal.innerHTML=badge==='dobrynya'?portrait(badge,'Добрыня'):icon(badge);
+    }
     text('result-kicker',result.committed?'ЛЕТОПИСЬ · ПОДТВЕРЖДЕНО':'ЛЕТОПИСЬ · СОХРАНЕНИЕ');
     text('result-title', result.kind === 'victory' ? result.committed ? 'Место снова живёт' : 'Победа — сохраняем результат' : result.kind === 'retreat' ? 'Возвращение к дороге' : 'Отряд отступил');
     text('result-text', result.kind === 'victory' ? result.committed ? restored.description : 'Подтверждаем награду и восстановление на устройстве.' : 'Награда за этот бой не начислена. Прежние достижения остались с вами.');
-    const reward=getDefinition(gameContent.rewards,result.rewardId),supplies=reward.resources.supplies??0;
     const attempt=activeAttemptId?save.attemptLedger?.[activeAttemptId]:null;
     const energy=attempt?.status==='settled'?' Энергия списана: '+attempt.spent+'.'+(attempt.spent!<attempt.cost?' Остаток резерва возвращён.':''):'';
     text('result-reward', (result.committed ? result.kind === 'victory' ? result.firstClear ? (reward.recruit?'Добрыня в коллекции. Выберите его в отряд. ':supplies>0?'Получено '+supplies+' припасов. ':'')+'Восстановление сохранено.' : 'Первая награда уже получена. Сохранённое восстановление осталось с вами.' : 'Результат сохранён. Следующий обычный бой начнётся с полным здоровьем.' : 'Записываем результат на устройство…')+energy);

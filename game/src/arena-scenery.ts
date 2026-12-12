@@ -24,7 +24,7 @@ const groups:Record<string,Prop[]>={
   ['briar',1052,353,228,0xada7ca]
  ],
  'smith-yard':[
-  ['forge-ruined',-5,350,377],['logs',-17,664,151,0xc6b49b,true],
+  ['forge-ruined',0,455,367],['logs',-17,664,151,0xc6b49b,true],
   ['abandoned',476,9,242,0xcab29c],['logs',745,22,192],['briar',856,329,181,0xe7b4bd]
  ]
 };
@@ -44,7 +44,7 @@ export function dressArena(scene:Phaser.Scene,id:string,bounds:Rect,walls:Rect[]
  objects.push(...buildForestDetails(scene,bounds));
  groups[id]!.forEach(place);
  if(id==='timber-pass'||id==='smith-yard')walls.forEach((w,i)=>
-   place(['logs',w.x+w.width*.5,w.y+w.height*.5,id==='timber-pass'?149:119,0xf0dfbb,!!i]));
+   place(['logs',w.x+w.width*.5,w.y+w.height*.5,id==='timber-pass'?163:143,0xf0dfbb,!!i]));
 }
 
 // A faceted stone seated in a split plinth. Preserve the existing source body
