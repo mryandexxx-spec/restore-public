@@ -8,6 +8,7 @@ export const BATTLE_RESUME_VERSION=1;
 type Outcome=Result['kind'];
 /** Only gameplay data; content, inventory, entitlement, effects, aim and input are not persisted here. */
 export interface BattleResume {
+ arenaId?:string; waveArrival?:GameState['waveArrival'];
  version:1; encounterId:string; tick:number; outcome:Outcome|null;
  player:GameState['player']; enemies:GameState['enemies']; activeHeroId:string; selectedWeaponId:string;
  heroHp:GameState['heroHp']; heroCombat:GameState['heroCombat']; waveIndex:number|null; visitedPlaces:string[];
@@ -40,6 +41,7 @@ function projectileSpec(v:unknown){
 export function captureBattle(s:GameState):BattleResume{
  if(!s.tactics||!s.encounterId||!['arena','result'].includes(s.phase))throw Error('No resumable battle');
  const result:BattleResume={
+  arenaId:getDefinition(s.content.encounters,s.encounterId).arenaId,waveArrival:s.waveArrival,
   version:1,encounterId:s.encounterId,tick:s.tick,outcome:s.phase==='result'?s.result!.kind:null,
   player:s.player,enemies:s.enemies,activeHeroId:s.activeHeroId,selectedWeaponId:s.selectedWeaponId,heroHp:s.heroHp,heroCombat:s.heroCombat,
   waveIndex:s.waveIndex??null,visitedPlaces:s.visitedPlaces??[],targetId:s.targetId,pendingHits:s.pendingHits,projectiles:s.projectiles,
@@ -59,7 +61,14 @@ export function restoreBattle(content:Content,progress:ProgressView,raw:unknown,
  assert(rec(raw)&&safeJson(raw)&&JSON.stringify(raw).length<=131072,'bounded finite JSON');
  const b=raw as unknown as BattleResume;
  assert(b.version===BATTLE_RESUME_VERSION&&typeof b.encounterId==='string'&&int(b.tick)&&b.outcome===expectedOutcome,'version, tick or outcome');
+ const current=content,stage=getDefinition(content.encounters,b.encounterId);
+ // Pre-layout saves have no arena key. Keep their entire encounter for this attempt only.
+ if(stage.previous&&(b.arenaId===undefined||b.arenaId===stage.previous.arenaId)){
+   content={...content,encounters:content.encounters.map(e=>e===stage?stage.previous!:e)};
+ }
  const s=createState(content,progress),encounter=getDefinition(content.encounters,b.encounterId);
+ if(content!==current)s.currentContent=current;
+ assert(b.arenaId===undefined||b.arenaId===encounter.arenaId,'arena identity');
  assert(command(s,{type:'scout',id:b.encounterId})&&command(s,{type:'enter'})&&!!s.tactics,'entry mismatch');
  const waves=encounter.waveSpawnIds;
  assert(waves?int(b.waveIndex,0,waves.length-1):b.waveIndex===null,'wave index');
@@ -125,6 +134,13 @@ export function restoreBattle(content:Content,progress:ProgressView,raw:unknown,
  const dead=(ids:string[])=>ids.every(id=>b.enemies.some(e=>e.id==='enemy:'+encounter.id+':'+id&&e.hp===0));
  if(waves)assert(waves.slice(0,b.waveIndex!).every(dead),'earlier wave is not cleared');
  const isFinal=!waves||b.waveIndex===waves.length-1;
+ if(b.waveArrival!==undefined){
+   const a=b.waveArrival;
+   assert(encounter.waveWarningTicks&&waves&&!isFinal&&dead(waves[b.waveIndex!]!)&&
+     int(a.tick,b.tick+1,b.tick+encounter.waveWarningTicks)&&vec(a)&&
+     [zone.spawn,encounter.enemySpawns[1]!].some(p=>p.x===a.x&&p.y===a.y),'wave arrival');
+   s.waveArrival={...a};
+ }
  const cleared=isFinal&&dead(encounter.objectiveSpawnIds??(waves?waves[waves.length-1]!:spawnIds));
  assert(expectedOutcome==='victory'?cleared:!cleared||expectedOutcome==='retreat','terminal objective');
  assert(b.targetId===null||b.enemies.some(e=>e.id===b.targetId&&e.hp>0),'target');

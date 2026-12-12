@@ -31,12 +31,13 @@ export interface EncounterDef extends Vec2 {
   requiredRestoredIds?: string[]; objectiveSpawnIds?: string[]; activationRange?: number;
   /** Ordered, nonempty groups of unique spawn IDs. All earlier waves must be cleared; a final-wave objective may name a subset. */
   waveSpawnIds?: string[][];
+  waveWarningTicks?: number; previous?: EncounterDef;
   /** Opt-in rule set for the new playable encounter, not a migration of legacy encounters. */
   tacticalRules?: 'reference-v1';
   id: string; regionId: string; arenaId: string; name: string; radius: number; enemySpawns: EnemySpawn[];
   rewardId: string; restorationId: string; threat: string; objective: string;
 }
-export interface RewardDef { id: string; resources: Record<string, number> }
+export interface RewardDef { recruit?: {hero:string;weapon:string}; id: string; resources: Record<string, number> }
 export interface RestorationDef { id: string; regionId: string; name: string; kind: 'route' | 'workshop'; point: Vec2; description: string }
 export interface CombatConfig {
   defaultSquadSize: number; dodgeCharges: number; dodgeRechargeSeconds: number; swapCooldown: number;
@@ -201,6 +202,10 @@ export function validateContent(c: Content): void {
     if(enemy.kind==='object'){
       if(enemy.art!=='source'||enemy.damage!==0||enemy.speed!==0)throw new Error('Invalid static objective');
     }else if(!positive(enemy.damage)||!positive(enemy.speed)||enemy.art!==undefined&&(enemy.art!=='bestiary'&&(enemy.art!=='wolf'||enemy.kind!=='mob')))throw new Error('Invalid mobile enemy');
+  }
+  for (const {recruit} of c.rewards) if(recruit){
+    const hero=getDefinition(c.heroes,recruit.hero),weapon=getDefinition(c.weapons,recruit.weapon);
+    if(!hero.weaponKinds.includes(weapon.kind)||c.starter.heroIds.includes(hero.id))throw Error('Invalid recruit');
   }
   for (const arena of c.arenas) zone(arena.zone);
   for (const restoration of c.restorations) {

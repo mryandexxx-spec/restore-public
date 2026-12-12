@@ -71,6 +71,7 @@ async function fight(source=false){
   const orientation=page.viewportSize().width<600?'portrait':'landscape';
   if(!wolfCaptures.has(orientation)&&s.enemies.some(e=>e.definitionId==='volkolak'&&e.hp>0&&Math.hypot(e.x-s.player.x,e.y-s.player.y)<450)){await capture('wolf-'+orientation);wolfCaptures.add(orientation);}
   const target=source?s.enemies.find(e=>e.id.endsWith(':source')):s.enemies.find(e=>e.hp>0);
+  if(!target){assert.equal(s.view.wave?.current,1);await page.waitForTimeout(70);continue;}
   if(Math.hypot(target.x-s.player.x,target.y-s.player.y)>80)await move({x:target.x-65,y:target.y},true);
   await page.keyboard.press('1');await page.keyboard.press('2');if(s.view.canUltimate)await page.keyboard.press('3');
   // A released shot may win while these native skill inputs are dispatched.
@@ -189,7 +190,7 @@ async function probeKits(){
  await swapTo('vanguard');await until('circle survives real swap',s=>s.tactics.zones.some(z=>z.owner==='yaga'));
  await record('Yaga real circle retains original owner after swap');tacticalProbed=true;
 }
-async function shortStage(stage,place){await goWorld(place);await enter('q11-'+stage);if(stage==='s1'){const entry=await snap();assert.equal(entry.view.wave.current,1);assert.equal(entry.renderer.art.creatureResidency.resident.length,2);}if(stage==='s1'&&allowTacticalProbe&&!tacticalProbed&&last.progress.checkpoint.squadIds.includes('ivan'))await probeKits();await move({x:630,y:380},true);await fight();if(stage==='s1'){const complete=await snap();assert.equal(complete.view.wave.current,2);assert.ok(complete.enemies.some(e=>e.definitionId==='volkolak'&&e.hp===0));}await returnWorld();await until('encounter packs released',s=>!s.renderer.art.creatureResidency?.resident.length);}
+async function shortStage(stage,place){await goWorld(place);await enter('q11-'+stage);if(stage==='s1'){const entry=await snap();assert.equal(entry.view.wave.current,1);assert.equal(entry.renderer.art.creatureResidency.resident.length,3);}if(stage==='s1'&&allowTacticalProbe&&!tacticalProbed&&last.progress.checkpoint.squadIds.includes('ivan'))await probeKits();await move({x:630,y:380},true);await fight();if(stage==='s1'){const complete=await snap();assert.equal(complete.view.wave.current,2);assert.ok(complete.enemies.some(e=>e.definitionId==='volkolak'&&e.hp===0));}await returnWorld();await until('encounter packs released',s=>!s.renderer.art.creatureResidency?.resident.length);}
 async function mapDuringCheckpoint(){
  await page.evaluate(()=>{window.__holdMapCheckpoint=true;});
  try{

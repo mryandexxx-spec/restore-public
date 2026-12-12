@@ -33,7 +33,8 @@ const regionMode=new URLSearchParams(location.search).get('combat')==='bestiary'
 import { bestiaryTrial,trials } from './bestiary.js';
 const trialParam=new URLSearchParams(location.search).get('bestiary');
 const trial=labMode&&trialParam&&Object.hasOwn(trials,trialParam)?trialParam:null;
-const gameContent = regionMode?bestiaryRegion(heroLab(ordinary)):trial?bestiaryTrial(heroLab(ordinary),trial):labMode ? heroLab(ordinary) : ordinary;
+import { chapterArenas } from './chapter-arenas.js';
+const gameContent = regionMode?chapterArenas(bestiaryRegion(heroLab(ordinary))):trial?bestiaryTrial(heroLab(ordinary),trial):labMode ? heroLab(ordinary) : factoryMode ? ordinary : chapterArenas(ordinary);
 
 const element = <T extends HTMLElement = HTMLElement>(id: string): T => {
   const found = document.getElementById(id); if (!found) throw new Error('Missing UI element: ' + id); return found as T;
@@ -313,9 +314,9 @@ async function resumeExisting():Promise<void>{
   if(!save?.session?.attempt||!store||!renderer)return;
   const session=save.session,attempt=session.attempt!;userPaused=true;resetInputs();
   // Verify a recoverable snapshot and all needed textures before taking ownership.
-  restoreBattle(gameContent,toProgressView(save),attempt.resume);
+  const resumed=restoreBattle(gameContent,toProgressView(save),attempt.resume);
   try{
-    await renderer.prepareEncounter(session.encounterId);
+    await renderer.prepareEncounter(session.encounterId,resumed.content);
     if(disposed)return;
     const result=await store.execute({id:id(),expectedRevision:save.revision,action:{type:'resume-encounter',sessionId:session.id,runId}});
     if(result.save.session?.attempt?.runId!==runId)throw new ProgressionError('session','Attempt resume lost ownership');
@@ -398,7 +399,7 @@ function updateUI(): void {
   text('objective-hint',destination&&!next?'Идите к востоку от Обзорного холма. Баня и двор остаются добровольными.':destination&&state.progress.restoredIds.includes('q11-r1')&&!state.progress.restoredIds.includes('q11-r3')&&!state.progress.restoredIds.includes('q11-r4')?'Выберите засеку или чащу — порядок свободный. Баня и двор необязательны.':next?(view.canScout&&view.encounter?.id===next.id?'Разведайте угрозу и решите, готовы ли войти.':next.objective):'Используйте мастерскую и попробуйте другой стиль боя.');
   show('journey', !combat && state.phase !== 'result'); show('battle-top', combat); const warning=view.boss?.telegraph;
   const namedMove=warning?.move&&eliteLabels[warning.move];
-  text('battle-name', (namedMove?(warning?.second?'Второй свист':namedMove):(view.encounter?.name ?? '')) + (view.wave ? ' · '+view.wave.current+'/'+view.wave.total : ''));
+  text('battle-name', state.waveArrival?'Волколак · '+Math.ceil((state.waveArrival.tick-state.tick)/60)+' с':(namedMove?(warning?.second?'Второй свист':namedMove):(view.encounter?.name ?? '')) + (view.wave ? ' · '+view.wave.current+'/'+view.wave.total : ''));
   show('combat-actions', combat); show('world-help', !combat); show('explore', state.phase === 'world' && (view.canScout || !view.service));
   button('explore').disabled = !view.canScout || !(canAct()||canQueueScout()) || userPaused || !!modal;
   text('explore', view.canScout ? 'Разведать' + (state.progress.rewardedIds.includes(view.encounter!.rewardId) ? ' · повтор' : '') : 'Подойдите к цели');
@@ -444,7 +445,7 @@ function updateUI(): void {
     const partyKey=save.checkpoint.squadIds.join('|');
     if(element('scout-party').dataset.signature!==partyKey){element('scout-party').dataset.signature=partyKey;element('scout-party').innerHTML=save.checkpoint.squadIds.map(id=>'<div>'+portrait(id,getDefinition(gameContent.heroes,id).name)+'<span>'+getDefinition(gameContent.heroes,id).name+'</span></div>').join('');} text('scout-enemies', 'Противники: ' + encounter.enemySpawns.map(e => getDefinition(gameContent.enemies, e.enemyId).name).join(', '));
     text('scout-threat', encounter.threat); text('scout-objective', encounter.objective);
-    text('scout-reward', save.rewardedIds.includes(encounter.rewardId) ? 'Повторный бой без награды первого освобождения.' : (reward.resources.supplies??0)>0?'Первое освобождение: +' + reward.resources.supplies + ' припасов и восстановление места.':'Первое освобождение: восстановление места и открытие пути.');
+    text('scout-reward', save.rewardedIds.includes(encounter.rewardId) ? 'Повторный бой без награды первого освобождения.' : reward.recruit?'За первую победу — Добрыня с Солнечным клинком и проход к холму.': (reward.resources.supplies??0)>0?'Первое освобождение: +' + reward.resources.supplies + ' припасов и восстановление места.':'Первое освобождение: восстановление места и открытие пути.');
     const quote=encounter.tacticalRules==='reference-v1'?attemptQuote(save,Q2_LEDGER,Date.now()):null;
     show('scout-cost',!!quote);
     if(quote)text('scout-cost','Энергия: '+quote.available+'/'+quote.capacity+' · вход и отступление '+quote.cost+' · поражение '+quote.defeatCost+(quote.available<quote.cost?' · +1 через '+Math.max(1,Math.ceil((quote.nextAt-Date.now())/60000))+' мин':'')+'. После закрытия продолжается та же попытка.');
@@ -458,10 +459,10 @@ function updateUI(): void {
     text('result-kicker',result.committed?'ЛЕТОПИСЬ · ПОДТВЕРЖДЕНО':'ЛЕТОПИСЬ · СОХРАНЕНИЕ');
     text('result-title', result.kind === 'victory' ? result.committed ? 'Место снова живёт' : 'Победа — сохраняем результат' : result.kind === 'retreat' ? 'Возвращение к дороге' : 'Отряд отступил');
     text('result-text', result.kind === 'victory' ? result.committed ? restored.description : 'Подтверждаем награду и восстановление на устройстве.' : 'Награда за этот бой не начислена. Прежние достижения остались с вами.');
-    const supplies=getDefinition(gameContent.rewards,result.rewardId).resources.supplies??0;
+    const reward=getDefinition(gameContent.rewards,result.rewardId),supplies=reward.resources.supplies??0;
     const attempt=activeAttemptId?save.attemptLedger?.[activeAttemptId]:null;
     const energy=attempt?.status==='settled'?' Энергия списана: '+attempt.spent+'.'+(attempt.spent!<attempt.cost?' Остаток резерва возвращён.':''):'';
-    text('result-reward', (result.committed ? result.kind === 'victory' ? result.firstClear ? (supplies>0?'Получено '+supplies+' припасов. ':'')+'Восстановление сохранено.' : 'Первая награда уже получена. Сохранённое восстановление осталось с вами.' : 'Результат сохранён. Следующий обычный бой начнётся с полным здоровьем.' : 'Записываем результат на устройство…')+energy);
+    text('result-reward', (result.committed ? result.kind === 'victory' ? result.firstClear ? (reward.recruit?'Добрыня в коллекции. Выберите его в отряд. ':supplies>0?'Получено '+supplies+' припасов. ':'')+'Восстановление сохранено.' : 'Первая награда уже получена. Сохранённое восстановление осталось с вами.' : 'Результат сохранён. Следующий обычный бой начнётся с полным здоровьем.' : 'Записываем результат на устройство…')+energy);
     text('return', result.committed ? 'Вернуться в мир' : 'Сохраняем…'); button('return').disabled = !view.canReturn || !canAct();
   }
   show('map-panel',modal==='map'&&!currentError);

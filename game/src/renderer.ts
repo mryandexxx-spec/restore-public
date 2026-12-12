@@ -35,7 +35,7 @@ export interface RendererOptions {
 }
 export interface RendererHandle {
   prepareAssets(progress: ProgressView): Promise<void>; releasePreparedAssets(): void;
-  prepareEncounter(encounterId:string):Promise<void>; cancelEncounterPreparation():void; releaseEncounterPreparation():void;
+  prepareEncounter(encounterId:string,content?:GameState['content']):Promise<void>; cancelEncounterPreparation():void; releaseEncounterPreparation():void;
   moveActors: MovementPort; setFps(fps: 30 | 60): void; pause(): void; resume(): void; destroy(): void;
   diagnostics(): { ready: boolean; contextLost: boolean; fpsLimit: number; activeScene: string; canvasCount: number; actorViews: number; dynamicBodies: number; staticBodies: number; physicsSteps: number; renderFrames: number; textureCount: number; cameraZoom: number; displayObjects: number; art: ArtDiagnostics };
 }
@@ -441,10 +441,10 @@ export function createRenderer(host: HTMLElement, options: RendererOptions): Ren
   return {
     prepareAssets: async progress => { if (factoryResidency) await factoryResidency.prepare(progress); },
     releasePreparedAssets: () => factoryResidency?.releasePrepared(),
-    async prepareEncounter(encounterId){
+    async prepareEncounter(encounterId,content=options.getState().content){
       if(!active||destroyed||contextLost)throw Error('Scene unavailable');
-      const s=options.getState(),encounter=getDefinition(s.content.encounters,encounterId);
-      const defs=encounter.enemySpawns.map(spawn=>getDefinition(s.content.enemies,spawn.enemyId));
+      const encounter=getDefinition(content.encounters,encounterId);
+      const defs=encounter.enemySpawns.map(spawn=>getDefinition(content.enemies,spawn.enemyId));
       const assets=[...(defs.some(d=>d.art==='wolf')?wolfAssets:[]),...bestiaryAssets(defs.filter(d=>d.art==='bestiary').map(d=>d.id))];
       if(!assets.length)return;
       const bytes=assets.reduce((sum,a)=>sum+a.width*a.height*4,0)+(factoryResidency?.diagnostics().estimatedRgbaBytes??0);

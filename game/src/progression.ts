@@ -269,10 +269,28 @@ function migratePreviousSave(value: unknown, content: Content = DEFAULT_CONTENT,
   const migrated: unknown = { ...value, schema: SAVE_SCHEMA, revision: value.revision + 1, counters: { pity: {}, target: {} } };
   validateSave(migrated, content, config); return { save: migrated, migrated: true };
 }
+// This grant shares the first-clear transaction. Preserve equipped items and the
+// chosen squad, including when an older save already earned the same entitlement.
+function recruitFor(save:SaveSnapshot,content:Content,rewardId:string):boolean{
+ const recruit=getDefinition(content.rewards,rewardId).recruit;
+ if(!recruit||own(save.heroes,recruit.hero))return false;
+ const item='recruit-'+recruit.hero;
+ if(own(save.items,item))fail('conflict','Recruit item ID occupied');
+ save.heroes[recruit.hero]={level:1};save.items[item]={definitionId:recruit.weapon,level:1};
+ save.equipment[recruit.hero]=item;
+ return true;
+}
 export function migrateSave(value:unknown,content:Content=DEFAULT_CONTENT,config:LedgerConfig=DEMO_LEDGER):{save:SaveSnapshot;migrated:boolean}{
  const prior=migratePreviousSave(value,content,config);
- if(!config.attempts||prior.save.configVersion>=2)return prior;
- const save=structuredClone(prior.save);initializeAttempts(save,config);
+ const upgrade=config.attempts&&prior.save.configVersion<2;
+ const save=structuredClone(prior.save);
+ let recruited=false;
+ if(record(value)&&Number(value.contentVersion)<content.configVersion){
+   for(const id of save.rewardedIds)if(recruitFor(save,content,id))recruited=true;
+ }
+ if(!upgrade&&!recruited)return prior;
+ if(upgrade)initializeAttempts(save,config);
+ if(recruited)save.contentVersion=content.configVersion;
  if(!prior.migrated){if(save.revision===Number.MAX_SAFE_INTEGER)fail('invalid','Save revision overflow');save.revision++;}
  save.configVersion=config.version;validateSave(save,content,config);return{save,migrated:true};
 }
@@ -369,7 +387,7 @@ export function applyAction(current: SaveSnapshot, action: SaveAction, content: 
       if(!save.session?.attempt||save.session.id!==action.sessionId||save.session.attempt.runId!==action.runId)fail('session','Attempt belongs to another window');
       try{
         const s=restoreBattle(content,toProgressView(save),action.resume);
-        if(s.encounterId!==save.session.encounterId||s.tick<save.session.attempt.resume.tick)fail('session','Stale battle checkpoint');
+        if(action.resume.arenaId!==(save.session.attempt.resume.arenaId??getDefinition(content.encounters,save.session.encounterId).previous?.arenaId??getDefinition(content.encounters,save.session.encounterId).arenaId)||s.encounterId!==save.session.encounterId||s.tick<save.session.attempt.resume.tick)fail('session','Stale battle checkpoint');
       }catch(cause){if(cause instanceof ProgressionError)throw cause;fail('invalid',cause instanceof Error?cause.message:'Invalid battle checkpoint');}
       save.session.attempt.resume=structuredClone(action.resume);outcome='battle-checkpoint';break;
     }
@@ -383,7 +401,7 @@ export function applyAction(current: SaveSnapshot, action: SaveAction, content: 
         if(!action.proof)fail('session','Missing terminal battle proof');
         try{
           const s=restoreBattle(content,toProgressView(save),action.proof,action.outcome);
-          if(s.encounterId!==encounter.id||s.tick<save.session.attempt.resume.tick)fail('session','Stale terminal proof');
+          if(action.proof.arenaId!==(save.session.attempt.resume.arenaId??encounter.previous?.arenaId??encounter.arenaId)||s.encounterId!==encounter.id||s.tick<save.session.attempt.resume.tick)fail('session','Stale terminal proof');
         }catch(cause){if(cause instanceof ProgressionError)throw cause;fail('invalid',cause instanceof Error?cause.message:'Invalid terminal proof');}
         const reservation=save.attemptLedger![action.sessionId]!;
         if(reservation.status!=='reserved')fail('session','Attempt already settled');
@@ -399,6 +417,7 @@ export function applyAction(current: SaveSnapshot, action: SaveAction, content: 
         else {
           const reward = getDefinition(content.rewards, encounter.rewardId);
           for (const [resourceId, amount] of Object.entries(reward.resources)) credit(save, resourceId, amount);
+          recruitFor(save,content,reward.id);
           save.rewardedIds.push(reward.id); if (!save.restoredIds.includes(encounter.restorationId)) save.restoredIds.push(encounter.restorationId);
           outcome = 'first-clear';
         }

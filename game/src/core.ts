@@ -53,6 +53,7 @@ export interface GameState {
   player: Actor; enemies: Enemy[]; effects: Effect[]; events: GameEvent[]; eventSerial: number; effectSerial: number;
   activeHeroId: string; selectedWeaponId: string; heroHp: Record<string, number>; heroCombat: Record<string, HeroCombatState>;
   tactics?: TacticalState;
+  waveArrival?: Vec2 & {tick:number}; currentContent?:Content;
   visitedPlaces?: string[]; waveIndex?: number; encounterId: string | null; returnPoint: Vec2 | null; result: Result | null;
   targetId: string | null; aim: Aim | null; pendingHits: PendingHit[]; projectiles: Projectile[]; projectileSerial: number; attackSerial: number;
   dodgeCharges: number; dodgeRechargeRemaining: number; dodgeRemaining: number; dodgeDirection: Vec2; invulnerableFor: number; swapCooldown: number;
@@ -293,8 +294,23 @@ function advanceObjective(s: GameState): boolean {
   if (waves && !last) {
     // Retain defeated actors for existing death presentation. All living combat state,
     // projectile and cooldown clocks remain in this same fixed-step session.
+    if(encounter.waveWarningTicks){
+      if(!s.waveArrival){
+        const spawn=encounter.enemySpawns.find(p=>p.id===waves[index+1]![0])!;
+        // Announce a fixed lane away from the party. Do not track a moving hero.
+        const lane=distance(s.player,spawn)<350?getZone(s).spawn:spawn;
+        s.waveArrival={tick:s.tick+encounter.waveWarningTicks,x:lane.x,y:lane.y};
+        s.targetId=null;
+      }
+      if(s.tick<s.waveArrival.tick)return true;
+    }
     s.waveIndex = index + 1;
-    s.enemies.push(...spawnWave(s, encounter, s.waveIndex));
+    const arriving=spawnWave(s, encounter, s.waveIndex);
+    if(s.waveArrival){
+      arriving[0]!.x=s.waveArrival.x;arriving[0]!.y=s.waveArrival.y;
+      delete s.waveArrival;
+    }
+    s.enemies.push(...arriving);
     s.targetId = null;
     s.message = 'Волна ' + (s.waveIndex + 1) + ' из ' + waves.length;
   } else finish(s, 'victory');
@@ -330,6 +346,8 @@ export function command(s: GameState, action: Command): boolean {
   if (action.type === 'retreat') { if (s.phase !== 'arena') return false; finish(s, 'retreat'); return true; }
   if (action.type === 'return') {
     if (s.phase !== 'result' || !s.returnPoint || !s.result?.committed) return false;
+    if(s.currentContent){s.content=s.currentContent;delete s.currentContent;}
+    delete s.waveArrival;
     s.player.x = s.returnPoint.x; s.player.y = s.returnPoint.y; s.phase = 'world'; delete s.visitedPlaces; delete s.waveIndex; s.enemies = []; s.effects = []; s.result = null; s.encounterId = null; s.returnPoint = null;
     resetCombat(s); pose(s.player, 'idle', 0); s.message = 'Вы вернулись к месту входа.'; event(s, 'return'); return true;
   }
@@ -394,7 +412,7 @@ function steering(enemy: Enemy, target: Vec2, zone: ZoneDef): Vec2 {
   const recovery=enemy.cycle?.memory&&enemy.cycle.recovery;
   const resting=recovery&&enemy.attackCooldown>(recovery==='blight'?2:.1);
   if(enemy.kind==='object'||resting||enemy.telegraph||enemy.cycle&&enemy.pose==='attack'||
-     distance(enemy,target)<approach(enemy))return {x:0,y:0};
+     (distance(enemy,target)<approach(enemy)&&clearLine(enemy,target,zone.walls)))return {x:0,y:0};
   const desired = unit({ x: target.x - enemy.x, y: target.y - enemy.y }), angle = Math.atan2(desired.y, desired.x);
   let best: Vec2 = { x: 0, y: 0 }, score = -Infinity;
   // The foundation has bounded local steering, not general pathfinding or adaptive AI.
