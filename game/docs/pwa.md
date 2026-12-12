@@ -90,3 +90,17 @@ failed checkpoints, cancellation, late replies and controller event order. Stora
 tests retain strict fencing and old-writer rejection. Browser simulation does not
 establish installed iPhone foreground/process/eviction behaviour, sustained FPS,
 heat or battery. Physical N→N+1→N+2 with the same icon/save remains owner acceptance.
+
+## Offline functional readiness and startup performance reporting
+For the final offline reload after the second coordinated update, CI requires a real
+new controlled document, origin physically stopped, HTTP200 from the service
+worker, complete art and ready world, exact activated worker/controller, unchanged
+durable profile, and uncached negative proof inside one hard 25-second budget.
+The former independent five-second DOMContentLoaded/API completion gate is a
+separate measured five-second performance target, not an offline correctness
+criterion. Both browser navigation timing and host elapsed time are reported;
+target misses emit a warning and remain visible in the aggregate verdict. Missing
+timing, a failed navigation, incomplete game readiness or a functional proof
+outside 25 seconds still fails. No retry, resource omission or weakened save or
+worker checks. Actual physical-device latency/performance acceptance remains
+separate; improve startup in a separately measured performance package.

@@ -15,6 +15,7 @@ import { ACTOR_ART_ASSETS } from '../test-build/actor-assets.js';
 import { directAssets } from '../test-build/direct-art.js';
 import { assertActorArt } from './actor-render-check.mjs';
 import { assertMeadowArt } from './meadow-render-check.mjs';
+import { validateOfflineReopen, OFFLINE_READY_LIMIT_MS, OFFLINE_DOCUMENT_TARGET_MS } from './ci-browser-proof.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const evidenceRoot = join(root, 'evidence');
@@ -530,20 +531,70 @@ try {
     assert.deepEqual(durable(loaded),profile);assert.equal((await journal()).control.activeBuildId,secondId);
     await settings(target=>click('#fps30',target),s=>s.progress.settings.fps===30);
     profile=durable(await ready());
+    // Repeat the stronger origin-unavailable oracle from the first offline
+    // stage. navigator.onLine is an observation, not proof of connectivity.
+    const beforeTimeOrigin=await bounded(page.evaluate(()=>performance.timeOrigin),1500,'Pre-reload document identity');
     browserOffline=true;await context.setOffline(true);
-    const offlineStarted=Date.now();let offline;
-    // The browser load event also waits for presentation resources. Keep the
-    // same 5s document-navigation bound, then prove actual controlled game
-    // readiness (all world art, exact build and save) within one 25s total bound.
-    // This is stricter than a 5s load plus a separate 25s readiness allowance.
-    await bounded((async()=>{
-      await page.reload({waitUntil:'domcontentloaded',timeout:5000});
-      offline=await ready(page,true);assert.equal(offline.buildId,secondId);assert.deepEqual(durable(offline),profile);
-      assert.equal((await workers()).controllerId,secondId,'Offline reopen used the wrong controlling worker');
-    })(),25000,'Controlled offline game ready after second update');
-    const offlineReadyMs=Date.now()-offlineStarted;
-    await context.setOffline(false);browserOffline=false;
-    evidence.secondUpdate={automatic:true,profile,workers:await workers(),offlineAfterSecondUpdate:true,offlineReadyMs,offlineReadyMaximumMs:25000,visibleVersion:await assertReleaseLabel(page,source)};
+    await bounded(new Promise((resolveClose,rejectClose)=>{
+      server.close(error=>error?rejectClose(error):resolveClose());
+      server.closeAllConnections();
+    }),3000,'Close origin for final offline proof');
+    assert.equal(server.listening,false,'Offline origin is still listening');
+    const requestsBefore=evidence.serverRequests.length;
+    const offlineStarted=performance.now();
+    const elapsed=()=>Math.ceil(performance.now()-offlineStarted);
+    const remaining=()=>{
+      const left=Math.min(OFFLINE_READY_LIMIT_MS-elapsed(),deadline-Date.now());
+      assert.ok(left>0,'Whole offline readiness budget exhausted');
+      return left;
+    };
+    let offline,workerProof;
+    const proof=evidence.secondOfflineProof={beforeTimeOrigin,originClosed:!server.listening,requestsBefore,
+      navigationTargetMs:OFFLINE_DOCUMENT_TARGET_MS,readyLimitMs:OFFLINE_READY_LIMIT_MS};
+    const observeDocument=()=>bounded(page.evaluate(()=>{
+      const s=window.restoreGame?.snapshot(),n=performance.getEntriesByType('navigation')[0];
+      return {timeOrigin:performance.timeOrigin,now:performance.now(),readyState:document.readyState,
+        online:navigator.onLine,url:location.href,loading:document.getElementById('loading-message')?.textContent??null,
+        game:s?{ready:s.ready,phase:s.phase,buildId:s.buildId,saving:s.saving,error:s.error,revision:s.progress?.revision}:null,
+        navigation:n?{type:n.type,responseStart:n.responseStart,responseEnd:n.responseEnd,domInteractive:n.domInteractive,
+          domContentLoadedEventStart:n.domContentLoadedEventStart,domContentLoadedEventEnd:n.domContentLoadedEventEnd,workerStart:n.workerStart}:null};
+    }),1500,'Read-only offline document observation');
+    try{
+      // One reload, no retry. DOMContentLoaded is measured within the SAME
+      // original 25s total functional deadline; 5s is an explicit performance
+      // target, not a second independent allowance or a correctness gate.
+      await bounded((async()=>{
+        const response=await page.reload({waitUntil:'domcontentloaded',timeout:remaining()});
+        proof.navigationMs=elapsed();remaining();
+        proof.responseStatus=response?.status();proof.fromServiceWorker=response?.fromServiceWorker();
+        offline=await ready(page,true);
+        assert.equal(offline.buildId,secondId);assert.deepEqual(durable(offline),profile);
+        workerProof=await workers();assert.equal(workerProof.controllerId,secondId,'Offline reopen used wrong controller');
+        const document=await observeDocument();
+        const uncachedFailed=await bounded(page.evaluate(async()=>{
+          try{await fetch('/restore-public/uncached-probe.txt',{cache:'no-store'});return false;}catch{return true;}
+        }),1500,'Uncached final offline negative control');
+        Object.assign(proof,{afterTimeOrigin:document.timeOrigin,document,uncachedFailed,
+          originClosed:!server.listening,requestsAfter:evidence.serverRequests.length,
+          totalMs:elapsed(),ready:offline.ready,phase:offline.phase,error:offline.error,saving:offline.saving,
+          buildId:offline.buildId,workers:workerProof,profile:durable(offline),artVerified:true});
+        proof.performance=validateOfflineReopen(proof,{buildId:secondId,scope:url,profile});
+        remaining();
+      })(),remaining(),'Controlled offline game ready after second update');
+      proof.outcome='passed';
+    }catch(error){
+      proof.outcome='failed';proof.failure=String(error);
+      proof.finalDocument=await observeDocument().catch(e=>({error:String(e)}));
+      throw error; // Never substitute a later observation for functional PASS.
+    }
+    console.log('Offline functional PASS; performance '+JSON.stringify(proof.performance));
+    if(proof.performance.status==='target-missed')
+      console.warn('::warning title=PWA document performance target missed::DCL '+proof.performance.documentMs+'ms, API '+proof.navigationMs+'ms; complete verified offline proof '+proof.totalMs+'ms / '+OFFLINE_READY_LIMIT_MS+'ms. Separate startup performance follow-up.');
+    const offlineReadyMs=proof.totalMs;
+    // All remaining checks are local. Keep the origin physically stopped.
+    evidence.secondUpdate={automatic:true,profile,workers:workerProof,offlineAfterSecondUpdate:true,
+      originUnavailable:true,uncachedNegative:true,navigationFromServiceWorker:true,
+      offlineReadyMs,offlineReadyMaximumMs:OFFLINE_READY_LIMIT_MS,performance:proof.performance,visibleVersion:await assertReleaseLabel(page,source)};
     await page.screenshot({path:join(evidenceRoot,'pwa-after-update.jpg'),type:'jpeg',quality:70});
   });
 

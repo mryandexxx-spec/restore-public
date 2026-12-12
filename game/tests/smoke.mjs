@@ -600,9 +600,38 @@ async function run() {
   await stage('owned equipment, real closed bridge collision, voluntary scout and decline', async () => {
     const blade = await exerciseWeaponFacing('blade'), bladeView = paintedPlayer(blade);
     await screenshot('actor-blade');
-    await click('#collection-open');
-    const preview = page.locator('#roster [data-hero="vanguard"] .actor-preview');
-    await page.waitForFunction(()=>document.querySelector('#roster [data-hero="vanguard"] .actor-preview')?.dataset.ready==='true');
+    // This model check owns an ordinary available roster, not the separate
+    // checkpoint-race contract. Movement may finish between periodic durable
+    // checkpoints; a saving transition can disable the collection button while
+    // a native pointer is in flight. Observe the actual saved stationary point
+    // before issuing ONE native click; never force an ACK or retry the click.
+    const checkpointStarted=Date.now();
+    const rosterCheckpoint=await waitState('durable stationary point before roster model proof',v=>
+      v.ready&&v.phase==='world'&&!v.saving&&!v.paused&&!v.controls.pointerActive&&v.controls.keys===0&&
+      v.view.canEquip&&v.progress.checkpoint.regionId===v.regionId&&v.progress.checkpoint.activeHeroId===v.player.heroId&&
+      v.progress.checkpoint.point.x===v.player.x&&v.progress.checkpoint.point.y===v.player.y,12000);
+    samePoint(rosterCheckpoint.player,blade.player);
+    const rosterSelector='#roster [data-hero="vanguard"] .actor-preview';
+    const rosterDiagnostic=()=>page.evaluate(selector=>{
+      const s=window.restoreGame.snapshot(),button=document.getElementById('collection-open'),panel=document.getElementById('collection-panel'),model=document.querySelector(selector);
+      return {saving:s.saving,paused:s.paused,revision:s.progress.revision,position:{x:s.player.x,y:s.player.y},checkpoint:s.progress.checkpoint,
+        buttonDisabled:button.disabled,panelHidden:panel.hidden,panelInert:panel.inert,
+        modelPresent:!!model,modelReady:model?.dataset.ready??null,status:model?.querySelector('.preview-status')?.textContent??null};
+    },rosterSelector);
+    evidence.observations.rosterOpen={checkpointWaitMs:Date.now()-checkpointStarted,before:await rosterDiagnostic()};
+    const preview = page.locator(rosterSelector);
+    // Keep the original preview deadline. Record panel readiness separately
+    // from image readiness so a lost modal activation cannot look like decoding.
+    try{
+      await click('#collection-open');
+      evidence.observations.rosterOpen.afterClick=await rosterDiagnostic();
+      await page.waitForFunction(selector=>{
+        const panel=document.getElementById('collection-panel');
+        return !panel.hidden&&!panel.inert&&document.querySelector(selector)?.dataset.ready==='true';
+      },rosterSelector,{timeout:6000});
+    }finally{
+      evidence.observations.rosterOpen.final=await rosterDiagnostic().catch(error=>({diagnosticError:String(error)}));
+    }
     const previewInfo = await preview.evaluate(node => {const canvas=node.querySelector('canvas'),pixels=canvas.getContext('2d').getImageData(0,0,canvas.width,canvas.height).data;return {hero:node.dataset.actorPreview,item:node.dataset.item,width:canvas.width,height:canvas.height,painted:pixels.some((value,i)=>i%4===3&&value>0)};});
     assert.ok(previewInfo.painted&&previewInfo.width>0&&previewInfo.height>0,'Actual roster model failed to draw');
     assert.equal(previewInfo.hero,'vanguard');assert.equal(previewInfo.item,blade.progress.equipment.vanguard);

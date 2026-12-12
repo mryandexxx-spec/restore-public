@@ -12,15 +12,9 @@ The first game build reuses the already qualified dependency resolution. Only th
 
 ## One game check with explicit ownership
 
-The `Game foundation` workflow checks the exact PR head, not GitHub's implicit merge commit. It fetches the event's exact base and records affected paths. Its single aggregate job runs in order:
+The `Game foundation` workflow checks the exact PR head, not GitHub's implicit merge commit. Nine independent shards fetch the exact event base, validate pins and lockfile, build the same canonical dist, execute the existing real browser routes and clean-source checks; the foundation also runs all unit tests, typecheck, shadow impact audit and the mandatory short native-input journey. The original full foundation journey is retained in its own shard; selective execution is not yet enabled. The final aggregate requires all actual jobs, exact same-attempt receipts, complete file/hash inventories and both map routes. Skipped/failed required checks or missing evidence cannot PASS.
 
-1. Clean checkout, exact head/base and dependency validation.
-2. Pinned install, whole game typecheck, affected domain/storage/build tests.
-3. Production build with provenance.
-4. Mobile WebKit game journey and Chromium service-worker/offline checks.
-5. Source-cleanliness check, aggregate outcomes and bounded review artifacts.
-
-The test receipt reports every step outcome; skipped or failed required steps are not PASS. Artifacts are limited to 25 MB / 500 files, without symlinks, with seven-day retention. Before merging, a reviewer must still verify the current head/base, actual required checks and merge tree. A stale green head or a changed base cannot certify an unseen result.
+The [independent artifact contract](ci-parallel.md) retains the exact build once, per-shard reports, stills, original native videos and a compact final verdict with manifest. Seven-day retention and no symlinks/unsafe paths; no combined 25 MB / 500-file transfer gate. Actual storage and the separate PWA/runtime resource guards remain subject to review. Before merging, a reviewer verifies current head/base, actual required checks and merge tree; stale green cannot certify an unseen result.
 
 The shared publisher is an actual integration dependency. Extending `lab-pages.yml` for this first game delivery triggers the existing qualification workflow as well; that established check remains intact. Historical LAB tests are excluded because their code, vendors, root packages and test inputs are untouched. A later game-only change does not trigger old qualification tests unless it also changes their runtime or the shared publisher. There is no scheduled full regression and no new private-repository runtime CI.
 

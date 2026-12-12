@@ -8,10 +8,17 @@ import {navigationPath} from '../test-build/map-navigation.js';
 import {measureUploads} from './gl-allocation-probe.mjs';
 import {waitForControlledBoot} from './controlled-boot.mjs';
 import {openParty,openHero} from './ui-actions.mjs';
+import {armNativeSwap,finishNativeSwap,swapIdentity,validateNativeSwap,validateKitSwapTrace,validateSwapReadiness,validateCheckpointSwapGate,REQUIRED_KIT_SWAP_LIMIT_MS} from './ci-browser-proof.mjs';
+const selectedOrder=process.env.RESTORE_GRAYBOX_ORDER || '';
+assert.ok(['','S3-S4','S4-S3'].includes(selectedOrder),'Unknown graybox order');
+const orders=selectedOrder?[selectedOrder]:['S3-S4','S4-S3'];
+const prefix='evidence/q11-'+(selectedOrder?selectedOrder.toLowerCase()+'-':'');
+const reportPath='evidence/q11-graybox'+(selectedOrder?'-'+selectedOrder.toLowerCase():'')+'.json';
 const build=JSON.parse(readFileSync('public/build-info.json'));
-const content=grayboxContent(DEFAULT_CONTENT),rows=[],errors=[],started=Date.now();
+const content=grayboxContent(DEFAULT_CONTENT),rows=[],errors=[],swapEvidence=[],readinessEvidence=[],started=Date.now();
+let checkpointProbe=null;
 const browser=await chromium.launch(process.env.RESTORE_RESOURCE_BROWSER_PATH?{executablePath:process.env.RESTORE_RESOURCE_BROWSER_PATH,args:['--use-angle=swiftshader','--enable-unsafe-swiftshader']}:{});
-let page,context,last,tacticalProbed=false,faultInjected=false;
+let page,context,last,tacticalProbed=false,faultInjected=false,allowTacticalProbe=true;
 const snap=async()=>{last=await page.evaluate(()=>window.restoreGame?.snapshot());assert.equal(last?.error,null);if(last?.ready)assert.equal(last.buildId,build.pwaBuildId);assert.ok(Date.now()-started<560000,'Graybox smoke deadline');return last;};
 const until=async(label,check,ms=20000)=>{const end=Date.now()+ms;while(Date.now()<end){const s=await snap();if(s?.ready&&!s.saving&&check(s))return s;await page.waitForTimeout(70);}throw Error(label+': '+JSON.stringify(last));};
 async function record(name,extra={}){const s=await snap();rows.push({name,elapsedMs:Date.now()-started,phase:s.phase,regionId:s.regionId,player:{x:s.player.x,y:s.player.y},restored:s.progress.restoredIds,visited:s.visitedPlaces,gl:await page.evaluate(()=>window.glSample()),sections:s.renderer.art.sections,textureCount:s.renderer.textureCount,...extra});console.log('PASS '+name);}
@@ -21,7 +28,7 @@ async function capture(name){
   const hit=await page.locator('#retreat').evaluate(el=>{const r=el.getBoundingClientRect();return el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));});assert.ok(hit,'Navigation covers retreat '+name);
  }
 
- await page.screenshot({path:'evidence/q11-'+name+'.jpg',type:'jpeg',quality:68});}
+ await page.screenshot({path:prefix+name+'.jpg',type:'jpeg',quality:68});}
 async function stop(){await page.mouse.up();}
 async function move(to,allowResult=false,useSkills=true){
  const box=await page.locator('#joystick').boundingBox(),x=box.x+box.width/2,y=box.y+box.height/2;
@@ -43,6 +50,22 @@ async function goWorld(id){
 }
 async function enter(id){await until('entry settled',s=>s.phase==='world');await page.locator('#explore').click();await until('scout correct',s=>s.phase==='scout'&&s.view.encounter.id===id);
  const t=Date.now();await page.locator('#enter').click();await until('arena ready',s=>s.phase==='arena'&&s.renderer.activeScene==='game-arena');await record('enter '+id,{transitionMs:Date.now()-t});}
+// Once armed, send exactly one ordinary mouse click at the verified visible
+// target. Never force a disabled locator, dispatch synthetic DOM events, or
+// retry a sent input. An unresolved native call fails the check.
+async function sendPreparedSwap(prepared,expected,target,limitMs,scope){
+ const attempt={scope,expected,target,marker:prepared.marker,preflight:prepared.observation,point:prepared.point,api:'pending'};
+ swapEvidence.push(attempt);
+ const start=performance.now();let timer;
+ assert.ok(Number.isFinite(limitMs)&&limitMs>0,'No native input budget remains');
+ try{
+  await Promise.race([page.mouse.click(prepared.point.x,prepared.point.y),
+    new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('Native mouse dispatch deadline')),limitMs);})]);
+  attempt.api='resolved';
+ }catch(error){attempt.api='rejected';attempt.error=String(error);throw error;}
+ finally{clearTimeout(timer);attempt.apiElapsedMs=Math.ceil(performance.now()-start);attempt.trace=await finishNativeSwap(page);}
+ return attempt;
+}
 async function fight(source=false){
  const end=Date.now()+55000;while(Date.now()<end){const s=await snap();if(s.phase==='result'){assert.equal(s.result.kind,'victory');return;}
   const orientation=page.viewportSize().width<600?'portrait':'landscape';
@@ -55,8 +78,30 @@ async function fight(source=false){
   const current=await snap();if(current.phase==='result'){assert.equal(current.result.kind,'victory');return;}
   if(current.player.hp<32&&current.view.canSwap){
    const alive=current.progress.checkpoint.squadIds.find(id=>id!==current.player.heroId&&current.heroHp[id]>0);
-   if(alive)try{await page.locator('[data-hero="'+alive+'"]').click({timeout:1000});}
-   catch(error){const after=await snap();if(after.phase!=='result')throw error;assert.equal(after.result.kind,'victory');return;}
+   if(alive){
+    const expected=swapIdentity(current),prepared=await armNativeSwap(page,{expected,target:alive,urgent:true});
+    if(prepared.status==='result'){
+      assert.equal(prepared.result.kind,'victory');assert.equal(prepared.result.encounterId,expected.encounterId);return;
+    }
+    readinessEvidence.push({scope:'urgent',...prepared});
+    if(validateSwapReadiness(prepared,expected,alive,true)){
+      const limit=Math.min(1000,end-Date.now());assert.ok(limit>0,'Combat deadline before native input');
+      const attempt=await sendPreparedSwap(prepared,expected,alive,limit,'urgent');
+      const after=await snap();assert.ok(Date.now()<=end,'Combat deadline after native input');
+      if(after.phase==='result'){
+        assert.equal(after.result.kind,'victory');assert.equal(after.result.encounterId,expected.encounterId);
+        attempt.outcome='victory';return;
+      }
+      attempt.proof=validateNativeSwap(attempt.trace,attempt.marker,expected,alive);
+      assert.deepEqual(swapIdentity(after),{...expected,hero:alive});
+      attempt.outcome='verified-delivery';console.log('PASS urgent ready native swap '+JSON.stringify(attempt.proof));
+    }else{
+      assert.equal(prepared.status,'deferred');
+      assert.ok(['saving','cooldown','hp-recovered','target-dead'].includes(prepared.reason));
+      // No action has been sent. A later eligible decision belongs to the
+      // ongoing real fight, not a retry of an attempted click.
+    }
+   }
   }
   await page.waitForTimeout(160);
  }throw Error('Combat deadline');
@@ -72,7 +117,52 @@ async function referenceSquad(){
  await openHero(page,'ivan');assert.match(await page.locator('.skill-list').textContent(),/Прицельный выстрел/);assert.match(await page.locator('.hero-attributes').textContent(),/Следопыт/);
  await page.locator('#collection-close').click();await until('reference squad committed',s=>s.phase==='world'&&!s.paused);
 }
-async function swapTo(hero){await until('swap ready',s=>s.view.cooldowns.swap===0);await page.locator('#hero-'+hero).click();await until('active '+hero,s=>s.player.heroId===hero);}
+async function swapTo(hero){
+ const began=performance.now(),elapsed=()=>Math.ceil(performance.now()-began);
+ const remaining=()=>{const left=REQUIRED_KIT_SWAP_LIMIT_MS-elapsed();assert.ok(left>0,'Kit readiness deadline');return left;};
+ let prepared,expected;
+ do{
+   const current=await until('kit swap ready',s=>s.phase==='arena'&&!s.paused&&s.view.canSwap&&s.view.cooldowns.swap===0,remaining());
+   expected=swapIdentity(current);
+   prepared=await armNativeSwap(page,{expected,target:hero,urgent:false});
+   readinessEvidence.push({scope:'required-kit-swap',...prepared});
+   assert.notEqual(prepared.status,'result','Kit battle ended before required input');
+   if(!validateSwapReadiness(prepared,expected,hero,false))await page.waitForTimeout(Math.min(70,remaining()));
+ }while(prepared.status==='deferred');
+ assert.equal(prepared.status,'armed');
+ const attempt=await sendPreparedSwap(prepared,expected,hero,remaining(),'required-kit-swap');
+ attempt.windowMs=REQUIRED_KIT_SWAP_LIMIT_MS;
+ attempt.proof=validateKitSwapTrace(attempt.trace,attempt.marker,expected,hero);
+ const after=await until('active '+hero,s=>s.player.heroId===hero,remaining());
+ assert.deepEqual(swapIdentity(after),{...expected,hero});
+ attempt.elapsedMs=elapsed();assert.ok(attempt.elapsedMs<=REQUIRED_KIT_SWAP_LIMIT_MS);
+ attempt.outcome='verified-delivery';console.log('PASS required kit native swap '+JSON.stringify(attempt.proof));
+}
+async function probeRealCheckpointSwapGate(){
+ const before=await snap();assert.equal(before.player.heroId,'yaga');
+ await page.evaluate(()=>{window.__holdMapCheckpoint=true;});
+ try{
+   // Reuse the existing real IDB transaction keep-alive mechanism from the
+   // map ACK test. No seeded state, changed clock, fake receipt or input.
+   await page.waitForFunction(()=>{
+     const s=window.restoreGame?.snapshot();
+     return window.__mapCheckpointHeld&&s?.saving&&s.phase==='arena'&&!s.paused&&s.view.canSwap;
+   },null,{timeout:10000});
+   const held=await snap(),expected=swapIdentity(held);
+   assert.deepEqual(expected,swapIdentity(before));
+   const observed=await armNativeSwap(page,{expected,target:'vanguard',urgent:false});
+   assert.equal(observed.status,'deferred');assert.equal(observed.reason,'saving');
+   assert.equal(observed.observation.buttonDisabled,true);
+   assert.equal(observed.observation.canSwap,true);
+   assert.equal(await page.evaluate(()=>!!window.__ciNativeSwap),false,'Blocked input must not arm or dispatch');
+   checkpointProbe={held:observed,session:expected,noObserverArmed:true,released:false};
+ }finally{await page.evaluate(()=>{window.__holdMapCheckpoint=false;});}
+ const ack=await until('real checkpoint ACK before kit input',s=>s.phase==='arena'&&!s.paused&&s.view.canSwap&&s.player.heroId==='yaga');
+ assert.deepEqual(swapIdentity(ack),swapIdentity(before));
+ checkpointProbe.released=true;checkpointProbe.ackTick=ack.progress.session.attempt.resume.tick;
+ validateCheckpointSwapGate(checkpointProbe,swapIdentity(before));
+ await record('real checkpoint blocks swap preflight without input then ACK releases',{checkpointProbe});
+}
 async function referenceRetreat(){
  const before=await snap(),session=before.progress.session.id;
  await page.locator('#retreat').click();
@@ -94,11 +184,12 @@ async function probeKits(){
  await until('precision consumes existing mark at contact',s=>s.enemies.some(e=>e.id===victim.id&&e.hp<victim.hp&&e.status?.markUntil===0));
  await record('Ivan real mark and precision reaction');
  await referenceRetreat();await lead('yaga');await enter('q11-s1');
+ await probeRealCheckpointSwapGate();
  await page.locator('#ability2').click();await until('real placed circle',s=>s.tactics.zones.some(z=>z.owner==='yaga'));
  await swapTo('vanguard');await until('circle survives real swap',s=>s.tactics.zones.some(z=>z.owner==='yaga'));
  await record('Yaga real circle retains original owner after swap');tacticalProbed=true;
 }
-async function shortStage(stage,place){await goWorld(place);await enter('q11-'+stage);if(stage==='s1'){const entry=await snap();assert.equal(entry.view.wave.current,1);assert.equal(entry.renderer.art.creatureResidency.resident.length,2);}if(stage==='s1'&&!tacticalProbed&&last.progress.checkpoint.squadIds.includes('ivan'))await probeKits();await move({x:630,y:380},true);await fight();if(stage==='s1'){const complete=await snap();assert.equal(complete.view.wave.current,2);assert.ok(complete.enemies.some(e=>e.definitionId==='volkolak'&&e.hp===0));}await returnWorld();await until('encounter packs released',s=>!s.renderer.art.creatureResidency?.resident.length);}
+async function shortStage(stage,place){await goWorld(place);await enter('q11-'+stage);if(stage==='s1'){const entry=await snap();assert.equal(entry.view.wave.current,1);assert.equal(entry.renderer.art.creatureResidency.resident.length,2);}if(stage==='s1'&&allowTacticalProbe&&!tacticalProbed&&last.progress.checkpoint.squadIds.includes('ivan'))await probeKits();await move({x:630,y:380},true);await fight();if(stage==='s1'){const complete=await snap();assert.equal(complete.view.wave.current,2);assert.ok(complete.enemies.some(e=>e.definitionId==='volkolak'&&e.hp===0));}await returnWorld();await until('encounter packs released',s=>!s.renderer.art.creatureResidency?.resident.length);}
 async function mapDuringCheckpoint(){
  await page.evaluate(()=>{window.__holdMapCheckpoint=true;});
  try{
@@ -161,7 +252,10 @@ async function adventure(route){
 }
 try{
  mkdirSync('evidence',{recursive:true});
- for(const order of ['S3-S4','S4-S3']){
+ for(const order of orders){
+  // The tactical kit and corrupt-checkpoint cases belong to the forward order.
+  // Each independently runnable order retains its original real input and fresh profile.
+  allowTacticalProbe=order==='S3-S4'; tacticalProbed=false; faultInjected=false;checkpointProbe=null;
   context=await browser.newContext({viewport:{width:956,height:440},isMobile:true,hasTouch:true});await context.addInitScript(measureUploads);
   await context.addInitScript(()=>{
    const put=IDBObjectStore.prototype.put;
@@ -192,6 +286,6 @@ try{
   const saved=await snap();await goWorld('village');await page.locator('#map-open').click();const t2=Date.now();await page.locator('#map-travel').click();await until('legacy returned and sections freed',s=>s.regionId==='borderland'&&!s.renderer.art.sections);await record('all map sections freed '+order,{transitionMs:Date.now()-t2});
   assert.deepEqual(last.renderer.art.mapSurfaceKeys,[]);assert.deepEqual(last.progress.restoredIds,saved.progress.restoredIds);assert.deepEqual(last.progress.heroes,saved.progress.heroes);await context.close();
  }
- assert.deepEqual(errors,[]);writeFileSync('evidence/q11-graybox.json',JSON.stringify({status:'passed',source:build,elapsedMs:Date.now()-started,rows,errors,limitations:'Native browser input and headless WebGL; not physical iPhone, sustained FPS, heat, battery. Scoped S1/S4 objectives and integrated creature asset lifetime; no production tuning or physical device result.'},null,2));
-} catch(error){writeFileSync('evidence/q11-graybox.json',JSON.stringify({status:'failed',source:build,error:String(error),rows,errors,last},null,2));if(page)await capture('failure').catch(()=>{});throw error;}
+ assert.deepEqual(errors,[]);writeFileSync(reportPath,JSON.stringify({status:'passed',source:build,orders,elapsedMs:Date.now()-started,rows,errors,swapEvidence,readinessEvidence,checkpointProbe,limitations:'Native browser input and headless WebGL; not physical iPhone, sustained FPS, heat, battery. Scoped S1/S4 objectives and integrated creature asset lifetime; no production tuning or physical device result.'},null,2));
+} catch(error){writeFileSync(reportPath,JSON.stringify({status:'failed',source:build,orders,error:String(error),rows,errors,swapEvidence,readinessEvidence,checkpointProbe,last},null,2));if(page)await capture('failure').catch(()=>{});throw error;}
 finally{await browser.close();}
