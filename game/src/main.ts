@@ -26,7 +26,10 @@ const factoryMode = new URLSearchParams(location.search).get('combat') === 'fact
 import { heroLab } from './factory-content.js';
 const labMode = new URLSearchParams(location.search).get('combat') === 'hero-lab';
 const ordinary = grayboxContent(factoryMode ? factoryContent(DEFAULT_CONTENT) : unifiedContent(DEFAULT_CONTENT));
-const gameContent = labMode ? heroLab(ordinary) : ordinary;
+import { bestiaryTrial,trials } from './bestiary.js';
+const trialParam=new URLSearchParams(location.search).get('bestiary');
+const trial=labMode&&trialParam&&Object.hasOwn(trials,trialParam)?trialParam:null;
+const gameContent = trial?bestiaryTrial(heroLab(ordinary),trial):labMode ? heroLab(ordinary) : ordinary;
 
 const element = <T extends HTMLElement = HTMLElement>(id: string): T => {
   const found = document.getElementById(id); if (!found) throw new Error('Missing UI element: ' + id); return found as T;
@@ -154,7 +157,7 @@ async function executePending(): Promise<void> {
     }
     if(current.operation.action.type==='begin-encounter'){
       const encounter=getDefinition(gameContent.encounters,current.operation.action.encounterId);
-      if(encounter.enemySpawns.some(spawn=>getDefinition(gameContent.enemies,spawn.enemyId).art==='wolf')){
+      if(encounter.enemySpawns.some(spawn=>['wolf','bestiary'].includes(getDefinition(gameContent.enemies,spawn.enemyId).art??''))){
         // Validation and pack identity precede the durable entry, never the reverse.
         applyAction(save,current.operation.action,gameContent,Q2_LEDGER,false,Date.now());
         preparingEncounter=true;updateUI();
@@ -577,7 +580,7 @@ async function boot(): Promise<void> {
       text('update-note',status==='saving'?'Сохраняем прогресс перед обновлением…':status==='updating'?'Открываем новую версию…':status==='blocked'?'Обновление ждёт завершения действий в других окнах игры.':'Новая версия готова. Обновим игру после боя и сохранения.');show('update-note',true);
     }
   });
-  store = await openPersistence({ buildId: __PWA_BUILD_ID__, workerProof: platform.proof, dbName: labMode ? 'restore-hero-lab-v1' : factoryMode ? 'restore-factory-07-v1' : undefined, content: gameContent, config:Q2_LEDGER, allowMockCommerce: true,
+  store = await openPersistence({ buildId: __PWA_BUILD_ID__, workerProof: platform.proof, dbName: trial ? gameContent.configId+'-v1' : labMode ? 'restore-hero-lab-v1' : factoryMode ? 'restore-factory-07-v1' : undefined, content: gameContent, config:Q2_LEDGER, allowMockCommerce: true,
     onBlocked: () => fail(new ProgressionError('closed', 'Закройте другое окно RESTORE, чтобы открыть сохранение.')),
     onVersionChange: () => fail(new ProgressionError('closed', 'Другая версия изменила хранилище.')) });
   await loadCurrent();

@@ -22,7 +22,7 @@ export interface HeroDef {
 export interface WeaponDef { id: string; name: string; color: number; kind: WeaponKind; damage: number; range: number; cooldown: number; windup: number; projectile?: ProjectileSpec; emitter?: Vec2; gestureDuration?: number; skillRangeMultiplier?: number; appearance?: 'plain' | 'composite' }
 export interface EnemyDef {
   id: string; name: string; kind: 'boss' | 'mob' | 'object'; color: number; maxHp: number; damage: number; speed: number;
-  art?: 'wolf' | 'source';
+  art?: 'wolf' | 'source' | 'bestiary';
   projectileHurtProfile?: string; attackVisual?: 'blade' | 'pulse'; radius: number; attackRange: number; telegraphSeconds: number; telegraphRadius: number; cooldown: number;
 }
 export interface ArenaDef { id: string; name: string; zone: ZoneDef }
@@ -200,7 +200,7 @@ export function validateContent(c: Content): void {
     if (!['boss','mob','object'].includes(enemy.kind) || ![enemy.maxHp,enemy.radius,enemy.attackRange,enemy.telegraphSeconds,enemy.telegraphRadius,enemy.cooldown].every(positive) || enemy.maxHp<1) throw new Error('Invalid enemy');
     if(enemy.kind==='object'){
       if(enemy.art!=='source'||enemy.damage!==0||enemy.speed!==0)throw new Error('Invalid static objective');
-    }else if(!positive(enemy.damage)||!positive(enemy.speed)||enemy.art!==undefined&&(enemy.art!=='wolf'||enemy.kind!=='mob'))throw new Error('Invalid mobile enemy');
+    }else if(!positive(enemy.damage)||!positive(enemy.speed)||enemy.art!==undefined&&(enemy.art!=='wolf'&&enemy.art!=='bestiary'||enemy.kind!=='mob'))throw new Error('Invalid mobile enemy');
   }
   for (const arena of c.arenas) zone(arena.zone);
   for (const restoration of c.restorations) {

@@ -32,6 +32,14 @@ export function drawWarnings(g: Phaser.GameObjects.Graphics, s: GameState): void
     g.fillStyle(0xc82f30, .22 + progress * .12).fillEllipse(p.x, p.y, width, height);
     g.lineStyle(9, 0x291e1a, 1).strokeEllipse(p.x, p.y, width, height);
     g.lineStyle(4, 0xff7261, 1).strokeEllipse(p.x, p.y, width, height);
+    if(w.move==='drain'){
+      // Opposed fangs and an inner arc distinguish the long commitment without colour.
+      g.lineStyle(2,0xf6e6b8,1).strokeEllipse(p.x,p.y,width-14,height-9);
+      for(const sign of [-1,1]){
+        const x=p.x+sign*10;
+        g.fillStyle(0xffedb5,1).fillTriangle(x-5,p.y-7,x+5,p.y-7,x,p.y+9);
+      }
+    }
     // Segmented warm rim fills continuously, with no blinking or flashing.
     for (let i = 0; i < 32; i++) {
       const a = -Math.PI * .75 + i / 32 * TAU, b = a + TAU / 32 * .75;

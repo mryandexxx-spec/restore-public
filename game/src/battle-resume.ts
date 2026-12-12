@@ -1,3 +1,4 @@
+import {LIFE_BUDGET} from './bestiary.js';
 import type {Content,ProgressView,Vec2} from './content.js';
 import {canStand,getDefinition} from './content.js';
 import {getMap} from './graybox-layout.js';
@@ -94,6 +95,13 @@ export function restoreBattle(content:Content,progress:ProgressView,raw:unknown,
   const legacyWolf=def.id==='volkolak'&&def.art==='wolf'&&e.radius===34&&e.maxHp===144&&e.damage===16;
   const currentStats=e.radius===def.radius&&e.maxHp===def.maxHp&&e.damage===def.damage;
   assert(e.definitionId===def.id&&e.kind===def.kind&&e.art===def.art&&(currentStats||legacyWolf)&&e.color===def.color&&num(e.attackCooldown,0,3600),'enemy identity');
+  if(def.art==='bestiary'){
+   const cycle=e.cycle;
+   assert(!!cycle&&['claw','drain'].includes(cycle.next)&&int(cycle.healingLeft,0,LIFE_BUDGET)
+     &&(!cycle.recovery||['claw','drain'].includes(cycle.recovery)),'enemy cycle');
+   if(e.telegraph)assert(e.telegraph.move===cycle!.next&&e.telegraph.radius===def.telegraphRadius
+     &&e.telegraph.duration===(cycle!.next==='drain'?.95:def.telegraphSeconds),'enemy intent');
+  }else assert(!e.cycle&&!e.telegraph?.move,'unexpected enemy cycle');
   if(e.kind==='object')assert(e.x===spawn.x&&e.y===spawn.y&&e.telegraph===null,'static target');
   if(e.telegraph)assert(e.hp>0&&vec(e.telegraph)&&num(e.telegraph.radius,1,512)&&num(e.telegraph.duration,0,10)&&num(e.telegraph.remaining,0,e.telegraph.duration)&&int(e.telegraph.issuedTick,0,b.tick),'warning');
   if(e.status)assert(['markUntil','slowUntil','slowLockUntil','exposeUntil','stunUntil','controlLockUntil'].every(k=>int(e.status![k as keyof typeof e.status],0,b.tick+600)),'status timers');

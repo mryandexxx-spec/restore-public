@@ -1,3 +1,4 @@
+import { bestiaryData } from './bestiary-data.js';
 import type Phaser from 'phaser';
 import { creatureData } from './creature-data.js';
 
@@ -44,6 +45,8 @@ export class CreaturePacks {
           if(this.scene.textures.exists(asset.key))throw Error('Конфликт набора');
           this.scene.textures.addImage(asset.key,image);this.resident.set(asset.key,{asset,image});added.push(asset.key);
           for(const f of creatureData.frames.filter(f=>f.key===asset.key))this.scene.textures.get(asset.key).add(String(f.id),0,f.x,f.y,256,256);
+          const model=Object.values(bestiaryData).find(m=>m.asset.key===asset.key);
+          model?.masks.forEach((_,i)=>this.scene.textures.get(asset.key).add(String(i),0,(i%5)*256,Math.floor(i/5)*256,256,256));
           this.peak=Math.max(this.peak,this.diagnostics().estimatedRgbaBytes);
           if(this.diagnostics().estimatedRgbaBytes>48*1024*1024)throw Error('Превышен бюджет перехода');
         }finally{URL.revokeObjectURL(url);controller.signal.removeEventListener('abort',onAbort);}

@@ -61,10 +61,11 @@ export class SoundPort {
   play(kind:string,tier:FeedbackTier='auto',variation=0){
     const ctx=this.context;if(this.destroyed||this.paused||!this.wanted||this.status!=='running'||!ctx||ctx.state!=='running'||!this.bus)return;
     // Pitch variants share existing procedural buffers, including their voice limits.
-    const name=kind==='parry'?'blade-hit':kind==='mirror-release'?'ward':kind==='restore'?'victory':kind==='hit'?'blade-hit':kind==='skill'?'ward':kind;
+    const voiceCue=kind==='claw'?'blade-swing':kind==='drain'?'fire-release':kind==='absorb'?'ward':null;
+    const name=voiceCue??(kind==='parry'?'blade-hit':kind==='mirror-release'?'ward':kind==='restore'?'victory':kind==='hit'?'blade-hit':kind==='skill'?'ward':kind);
     if(!SOUND_KINDS.includes(name as SoundKind))return;
     const tone=name as SoundKind,priority=soundPriority(tone),now=ctx.currentTime;
-    const cue=kind==='parry'||kind==='mirror-release'?kind:tone;
+    const cue=voiceCue||kind==='parry'||kind==='mirror-release'?kind:tone;
     if(now-(this.recent.get(cue)??-Infinity)<.055){this.dropped++;return;}
     if(this.activeEffects.size>=6){
       const weakest=[...this.activeEffects].sort((a,b)=>a.priority-b.priority)[0]!;
@@ -80,6 +81,7 @@ export class SoundPort {
       buffer=ctx.createBuffer(1,samples.length,ctx.sampleRate);buffer.getChannelData(0).set(samples);this.effects.set(key,buffer);
     }
     const source=ctx.createBufferSource(),gain=ctx.createGain();source.buffer=buffer;
+    if(voiceCue)source.playbackRate.value=kind==='claw'?.65:kind==='drain'?.53:.74;
     if(kind==='mirror-release')source.playbackRate.value=1.85;
     if(kind==='parry')source.playbackRate.value=1.4;
     gain.gain.value=tier==='ultimate'?1.1:tier==='skill'?.95:.8;
