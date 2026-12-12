@@ -3,17 +3,18 @@ import type {GameState} from './core.js';
 import {getMap,CELL,SECTION,SECTION_CAP,visibleSections,walkableCell,pathPoints,pathGate,type PlayableMap} from './graybox-layout.js';
 import {project} from './projection.js';
 import {getWorldAsset} from './world-assets.js';
-import { LANDSCAPE_TEXTURE, landscapeFrame, registerLandscapeFrames } from './landscape-assets.js';
-import { prepareRegionalGround, regionalProps, regionalBuildingReady, type RegionalGroundPlan } from './regional-ground.js';
+import {RegionalScenery} from './regional-scenery.js';
+import { prepareRegionalGround, type RegionalGroundPlan } from './regional-ground.js';
 import { bakeRegionalGround } from './regional-ground-art.js';
 
 export class SectionLandscape {
  private chunks=new Map<string,{key:string;objects:Phaser.GameObjects.GameObject[]}>();
  private signature='';private serial=0;private peak=0;private created=0;private released=0;private bakeMs=0;private maxBakeMs=0;private gateInk:Phaser.GameObjects.Graphics;
+ private scenery?:RegionalScenery;
  private readonly regional:RegionalGroundPlan|null;
- constructor(private scene:Phaser.Scene,readonly map:PlayableMap){this.gateInk=scene.add.graphics().setDepth(-200);this.regional=map.id==='lesorechye'?prepareRegionalGround(map):null;if(this.regional)registerLandscapeFrames(scene);}
+ constructor(private scene:Phaser.Scene,readonly map:PlayableMap){this.gateInk=scene.add.graphics().setDepth(-200);this.regional=map.id==='lesorechye'?prepareRegionalGround(map):null;}
  private dispose(id:string):void {const chunk=this.chunks.get(id);if(!chunk)return;chunk.objects.forEach(o=>o.destroy());this.scene.textures.remove(chunk.key);this.chunks.delete(id);this.released++;}
- destroy():void {for(const id of [...this.chunks.keys()])this.dispose(id);this.gateInk.destroy();}
+ destroy():void {for(const id of [...this.chunks.keys()])this.dispose(id);this.scenery?.destroy();this.gateInk.destroy();}
  diagnostics(){return{mapId:this.map.id,sectionSize:SECTION,cap:SECTION_CAP,resident:this.chunks.size,peak:this.peak,created:this.created,released:this.released,bakeCpuMs:this.bakeMs,maxSectionBakeCpuMs:this.maxBakeMs,estimatedRgba:this.chunks.size*SECTION*SECTION*4,keys:[...this.chunks.values()].map(c=>c.key)};}
  private bake(id:string,left:number,top:number,state:GameState):void {
   const started=performance.now();
@@ -40,45 +41,38 @@ export class SectionLandscape {
   }
   }
   texture.refresh();const objects:Phaser.GameObjects.GameObject[]=[this.scene.add.image(left,top,key).setOrigin(0).setDepth(-7000)];
-  // Borrow accepted scenery at real blocked cells; no new assets or invisible obstacles.
   if(this.regional){
-   for(const prop of regionalProps(this.regional,left,top)){
-    const p=project(prop.x,prop.y);let image:Phaser.GameObjects.Image;
-    if(prop.kind==='pine'||prop.kind==='rock'){
-     const asset=getWorldAsset(prop.kind);image=this.scene.add.image(p.x,p.y,asset.key).setOrigin(asset.anchorX,asset.anchorY);
-    }else{
-     const frame=landscapeFrame(prop.kind);image=this.scene.add.image(p.x,p.y,LANDSCAPE_TEXTURE,frame.id).setOrigin(frame.anchorX,frame.anchorY);
-    }
-    image.setScale(prop.width/image.width).setDepth(p.y);objects.push(image);
-   }
-   for(const building of this.regional.buildings){
-    const p=project(building.x,building.y);if(p.x<left||p.x>=left+SECTION||p.y<top||p.y>=top+SECTION)continue;
-    const asset=getWorldAsset(regionalBuildingReady(building,state.progress.restoredIds)?'forge-ready':'forge-ruined');
-    const image=this.scene.add.image(p.x,p.y,asset.key).setOrigin(asset.anchorX,asset.anchorY).setDepth(p.y);
-    image.setScale(220/image.width);objects.push(image);
-   }
-  }else for(let y=y0;y<y1;y+=CELL*2)for(let x=x0;x<x1;x+=CELL*2){if(walkableCell(this.map,x,y))continue;
+   // Cover subpixel raster gaps between neighbouring transformed quads.
+   (objects[0] as Phaser.GameObjects.Image).setDisplaySize(SECTION+1,SECTION+1);
+  }else{
+   for(let y=y0;y<y1;y+=CELL*2)for(let x=x0;x<x1;x+=CELL*2){if(walkableCell(this.map,x,y))continue;
    const p=project(x+40,y+40);if(p.x<left||p.x>=left+SECTION||p.y<top||p.y>=top+SECTION)continue;
    const asset=getWorldAsset((x/CELL+y/CELL)%6?'pine':'rock');const scale=asset.id==='pine'?.52:.7;
    const image=this.scene.add.image(p.x,p.y,asset.key).setOrigin(asset.anchorX,asset.anchorY).setDepth(p.y).setAlpha(.8);
    image.setScale(asset.width*scale/image.width);objects.push(image);
   }
   for(const place of this.map.places){if(place.id==='secret'&&!(state.visitedPlaces??[]).includes('secret'))continue;const p=project(place.x,place.y);if(p.x<left||p.x>=left+SECTION||p.y<top||p.y>=top+SECTION)continue;
-   const done=place.id==='village'&&this.regional?state.progress.restoredIds.includes('q11-r1'):place.encounterId&&state.content.encounters.some(e=>e.id===place.encounterId&&state.progress.restoredIds.includes(e.restorationId));
+   const done=place.encounterId&&state.content.encounters.some(e=>e.id===place.encounterId&&state.progress.restoredIds.includes(e.restorationId));
    const ink=this.scene.add.graphics().setDepth(p.y-2);ink.fillStyle(done?0xa9d2a0:place.optional?0xb7b399:0xe9c786,.8).fillEllipse(p.x,p.y,54,23).lineStyle(4,0xb4a77a,.9).lineBetween(p.x,p.y,p.x,p.y-52);
    const label=this.scene.add.text(p.x,p.y-65,place.name+(done?' ✓':''),{fontFamily:'Georgia,serif',fontSize:'20px',color:done?'#d9efc2':'#f3d9a1',stroke:'#182e24',strokeThickness:5}).setOrigin(.5,1).setDepth(p.y+150);objects.push(ink,label);
-   if(!this.regional&&(place.id==='village'||place.id==='yard')){const asset=getWorldAsset(done||place.id==='village'?'forge-ready':'forge-ruined'),image=this.scene.add.image(p.x+80,p.y-20,asset.key).setOrigin(asset.anchorX,asset.anchorY).setDepth(p.y-20);image.setScale(220/image.width);objects.push(image);}
+   if(place.id==='village'||place.id==='yard'){const asset=getWorldAsset(done||place.id==='village'?'forge-ready':'forge-ruined'),image=this.scene.add.image(p.x+80,p.y-20,asset.key).setOrigin(asset.anchorX,asset.anchorY).setDepth(p.y-20);image.setScale(220/image.width);objects.push(image);}
+  }
   }
   this.chunks.set(id,{key,objects});this.created++;const elapsed=performance.now()-started;this.bakeMs+=elapsed;this.maxBakeMs=Math.max(this.maxBakeMs,elapsed);this.peak=Math.max(this.peak,this.chunks.size);
  }
  update(state:GameState):void {
   const signature=JSON.stringify([state.progress.restoredIds,(state.visitedPlaces??[]).includes('secret'),this.map.paths.filter(p=>p.openAt&&(state.visitedPlaces??[]).includes(p.openAt)).map(p=>p.id)]);
-  if(signature!==this.signature){for(const id of [...this.chunks.keys()])this.dispose(id);this.signature=signature;}
+  if(signature!==this.signature){for(const id of [...this.chunks.keys()])this.dispose(id);this.signature=signature;
+   if(this.regional){
+    this.scenery?.destroy();
+    this.scenery=new RegionalScenery(this.scene,this.regional,state.progress.restoredIds);
+   }}
   const camera=this.scene.cameras.main,view=camera.worldView;
   const sections=visibleSections({x:view.x,y:view.y,width:view.width,height:view.height}),wanted=new Set(sections.map(s=>s.id));
   // Release first so boundary crossings cannot double residency.
   for(const id of [...this.chunks.keys()])if(!wanted.has(id))this.dispose(id);
   for(const section of sections)if(!this.chunks.has(section.id))this.bake(section.id,section.x,section.y,state);
+  if(this.scenery){this.scenery.update(state,view);return;}
   this.gateInk.clear();
   for(const path of this.map.paths){const closed=path.requires&&!state.progress.restoredIds.includes(path.requires)||path.openAt&&!(state.visitedPlaces??[]).includes(path.openAt);if(!closed)continue;
    const r=pathGate(this.map,path),p=project(r.x,r.y),q=project(r.x+r.width,r.y+r.height);

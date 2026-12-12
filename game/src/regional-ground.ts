@@ -1,3 +1,4 @@
+import {landmarks, type Landmark} from './regional-sites.js';
 import type { Vec2 } from './content.js';
 import { CELL, SECTION, pathPoints, walkableCell, type PlayableMap } from './graybox-layout.js';
 import { project, ISO_X, ISO_Y } from './projection.js';
@@ -13,7 +14,7 @@ export interface RegionalProp extends Vec2 {id:string;kind:RegionalPropKind;widt
 export interface RegionalBuilding extends Vec2 {id:'village'|'yard';restorationId:string}
 export interface RegionalGroundPlan {
  map:PlayableMap;floor:ReadonlySet<string>;trails:readonly PreparedTrail[];
- buildings:readonly RegionalBuilding[];
+ sites:readonly Landmark[];buildings:readonly RegionalBuilding[];
 }
 const cellKey=(x:number,y:number)=>x+':'+y;
 export function isRegionalFloor(plan:RegionalGroundPlan,p:Vec2):boolean {
@@ -29,20 +30,10 @@ export function prepareRegionalGround(map:PlayableMap):RegionalGroundPlan {
   return {points,half,left:Math.min(...points.map(p=>p.x))-half*1.2,right:Math.max(...points.map(p=>p.x))+half*1.2,
    top:Math.min(...points.map(p=>p.y))-half*1.2,bottom:Math.max(...points.map(p=>p.y))+half*1.2};
  });
- const buildings:RegionalBuilding[]=[];
- // Reuse the accepted ruined/restored building pair for a first state-driven
- // composition. Anchor on actual non-walkable cells outside the clearing.
- for(const id of ['village','yard'] as const){
-  const at=map.places.find(p=>p.id===id);if(!at)continue;
-  const candidates=[[-280,-280],[280,-280],[-280,280],[280,280],[-360,0],[360,0],[0,-360],[0,360]];
-  for(const [dx,dy] of candidates){
-   const x=at.x+dx,y=at.y+dy;
-   if(x<map.bounds.x+CELL||y<map.bounds.y+CELL||x>=map.bounds.x+map.bounds.width-CELL||y>=map.bounds.y+map.bounds.height-CELL)continue;
-   if(floor.has(cellKey(Math.floor(x/CELL)*CELL,Math.floor(y/CELL)*CELL)))continue;
-   buildings.push({id,x,y,restorationId:id==='village'?'q11-r1':'q11-r5'});break;
-  }
- }
- return{map,floor,trails,buildings};
+ const sites=landmarks(map);
+ const buildings:RegionalBuilding[]=sites.filter(s=>s.frame==='abandoned'||s.frame==='forge-ruined')
+   .map(s=>({id:s.place as 'village'|'yard',x:s.x,y:s.y,restorationId:s.restorationId!}));
+ return{map,floor,trails,sites,buildings};
 }
 export function regionalBuildingReady(building:RegionalBuilding,restored:readonly string[]):boolean{
  return restored.includes(building.restorationId);
@@ -76,22 +67,32 @@ const sectionContains=(p:Vec2,left:number,top:number)=>p.x>=left&&p.x<left+SECTI
 export function regionalProps(plan:RegionalGroundPlan,left:number,top:number):RegionalProp[]{
  const {map}=plan,corners=[inverseRegionProjection(left,top),inverseRegionProjection(left+SECTION,top),
  inverseRegionProjection(left+SECTION,top+SECTION),inverseRegionProjection(left,top+SECTION)];
- const step=CELL*2, x0=Math.max(map.bounds.x,Math.floor(Math.min(...corners.map(p=>p.x))/step)*step-step),
- x1=Math.min(map.bounds.x+map.bounds.width,Math.ceil(Math.max(...corners.map(p=>p.x))/step)*step+step),
- y0=Math.max(map.bounds.y,Math.floor(Math.min(...corners.map(p=>p.y))/step)*step-step),
- y1=Math.min(map.bounds.y+map.bounds.height,Math.ceil(Math.max(...corners.map(p=>p.y))/step)*step+step);
+ const step=CELL*1.5, x0=Math.max(-1600,Math.floor(Math.min(...corners.map(p=>p.x))/step)*step-step),
+ x1=Math.min(map.bounds.width+1600,Math.ceil(Math.max(...corners.map(p=>p.x))/step)*step+step),
+ y0=Math.max(-1600,Math.floor(Math.min(...corners.map(p=>p.y))/step)*step-step),
+ y1=Math.min(map.bounds.height+1600,Math.ceil(Math.max(...corners.map(p=>p.y))/step)*step+step);
  const out:RegionalProp[]=[];
  for(let y=y0;y<y1;y+=step)for(let x=x0;x<x1;x+=step){
   const n=terrainNoise(x+719,y-139,71),j=terrainNoise(x-251,y+619,91);
   const at={x:x+40+(n-.5)*36,y:y+40+(j-.5)*36};
   if(isRegionalFloor(plan,at)||!sectionContains(project(at.x,at.y),left,top))continue;
-  if(plan.buildings.some(b=>Math.hypot(at.x-b.x,at.y-b.y)<170))continue;
+  if(plan.sites.some(b=>Math.hypot(at.x-b.x,at.y-b.y)<Math.max(170,b.width*.88)))continue;
+  if(streamDistance(at)<80)continue;
   const edge=[[-CELL,0],[CELL,0],[0,-CELL],[0,CELL],[-CELL,-CELL],[-CELL,CELL],[CELL,-CELL],[CELL,CELL]].some(([dx,dy])=>isRegionalFloor(plan,{x:at.x+dx,y:at.y+dy}));
   const grove=terrainNoise(x,y,280);
-  if(grove<.28&&n<.45)continue;
-  const kind:RegionalPropKind=edge?(n<.32?'rock':n<.75?'thicket':'stump'):(n<.56?'pine':n<.77?'sapling':n<.94?'thicket':'rock');
-  const nominal={pine:145,rock:62,sapling:87,thicket:85,stump:65}[kind];
-  out.push({...at,id:x+':'+y,kind,width:nominal*(.83+j*.34)});
+  if(grove<.26&&n<.4)continue;
+  const kind:RegionalPropKind=edge?(n<.32?'rock':n<.75?'thicket':'stump'):(n<.69?'pine':n<.88?'sapling':n<.94?'thicket':'rock');
+  const nominal={pine:155,rock:76,sapling:117,thicket:111,stump:70}[kind];
+  out.push({...at,id:x+':'+y,kind,width:nominal*(.82+j*.33)});
  }
  return out;
+}
+
+// A shallow ford on the existing crossing. The source and deep reaches
+// stay off the walkable floor. No new traversability or water physics.
+export function streamDistance(p:Vec2):number {
+ if(p.y<1680||p.x<1600||p.x>2560)return Infinity;
+ const y=Math.max(1770,p.y);
+ const x=1910+335*smooth(1800,2320,y)+42*Math.sin(y/83);
+ return Math.hypot(p.x-x,p.y-y);
 }

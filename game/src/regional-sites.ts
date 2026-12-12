@@ -1,0 +1,59 @@
+import type {Vec2} from './content.js';
+import {pathGate, type PlayableMap} from './graybox-layout.js';
+
+// Pixels measured in the delivery atlas. Preserve the two different rooflines
+// and register the foot of the wall, not the centre of the foundation flowers.
+export const siteFrames = {
+  abandoned: [2,3,231,222,.51,.88],
+  home: [234,2,236,223,.50,.88],
+  bath: [476,0,224,225,.52,.9],
+  oak: [0,227,234,224,.53,.88],
+  briar: [235,236,234,207,.5,.92],
+  arch: [474,230,226,217,.5,.91],
+  logs: [14,452,210,247,.51,.70],
+  weaver: [230,453,105,234,.54,.97],
+  farmer: [356,448,91,236,.50,.96],
+  market: [465,448,234,240,.49,.9]
+} as const;
+export type SiteFrame = keyof typeof siteFrames;
+export type Landmark = Vec2 & {
+  place:string; width:number; frame:SiteFrame|'forge-ready'|'forge-ruined'; restorationId?:string;
+  after?:SiteFrame|'forge-ready'; returning?:boolean;
+};
+export function landmarks(map:PlayableMap):Landmark[] {
+  const sites:Landmark[]=[];
+  function at(place:string,dx:number,dy:number,width:number,frame:Landmark['frame'],
+    restorationId?:string,after?:Landmark['after'],returning=false) {
+    const center=map.places.find(p=>p.id===place)!;
+    sites.push({place,x:center.x+dx,y:center.y+dy,width,frame,restorationId,after,returning});
+  }
+  at('village',-280,80,209,'abandoned','q11-r1','home');
+  at('village',200,-280,163,'market','q11-r1',undefined,true);
+  at('village',-245,218,40,'weaver','q11-r1',undefined,true);
+  at('village',256,-211,38,'farmer','q11-r1',undefined,true);
+  at('outskirts',95,-280,136,'logs','q11-r1','market');
+  at('outskirts',185,-260,40,'weaver','q11-r1',undefined,true);
+  at('bath',40,-280,218,'bath','q11-r2');
+  at('barricade',-280,80,158,'logs','q11-r3','oak');
+  at('crossroads',40,-280,274,'oak');
+  at('thicket',70,-280,212,'briar','q11-r4','arch');
+  at('yard',200,-280,268,'forge-ruined','q11-r5','forge-ready');
+  at('yard',272,-185,42,'farmer','q11-r5',undefined,true);
+  at('hill',-200,-280,160,'arch');
+  at('lair',40,-280,226,'arch');
+  return sites;
+}
+
+export function visibleLandmarks(sites:readonly Landmark[],restored:readonly string[]) {
+  return sites.filter(s=>!s.returning||restored.includes(s.restorationId!)).map(site=>{
+    const ready=!!site.restorationId&&restored.includes(site.restorationId);
+    return {...site,ready,frame:ready&&site.after?site.after:site.frame};
+  });
+}
+export function barriers(map:PlayableMap,restored:readonly string[]) {
+  return map.paths.filter(p=>p.requires&&!restored.includes(p.requires)).map(path=>{
+    const r=pathGate(map,path);
+    return {id:path.id,x:r.x+r.width/2,y:r.y+r.height/2,flip:r.height>r.width,
+      curse:path.requires==='q11-r4', label:path.requires==='q11-r4'?'Чаща':path.requires==='q11-r2'?'Баня':'Засека'};
+  });
+}
