@@ -139,3 +139,11 @@ test('successful parry and mirror release are distinct audio events, consumed on
  swap(s,V);use(s,'ability2');ticks(s,19);
  assert.equal(cues.read(s,true).filter(c=>c.kind==='mirror-release').length,1);
 });
+test('foreground wolf occlusion uses live mask, leaves simulation and contacts untouched',async()=>{
+ const {obscuresHero}=await import('../test-build/encounter-art-model.js');
+ const s=fixture(),e=s.enemies[0];assert.equal(obscuresHero(e,s.player),false);
+ const wolf={...e,art:'wolf',x:s.player.x+56,y:s.player.y,pose:'idle',facing:{x:-1,y:0}};
+ const before=structuredClone(wolf);assert.equal(obscuresHero(wolf,s.player),true);
+ assert.equal(obscuresHero(wolf,{x:wolf.x+70,y:wolf.y+70}),false);
+ assert.equal(obscuresHero(wolf,{x:wolf.x-500,y:wolf.y}),false);assert.deepEqual(wolf,before);
+});

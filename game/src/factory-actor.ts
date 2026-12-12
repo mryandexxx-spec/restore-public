@@ -1,3 +1,4 @@
+import { obscuresHero } from './encounter-art-model.js';
 import { applyAccent, type ActorAccent } from './actor-accent.js';
 import type Phaser from 'phaser';
 import { advanceLocomotion, type LocomotionState } from './actor-assets.js';
@@ -73,7 +74,10 @@ export class FactoryActor {
     index = clip === 'idle' ? index % length : Math.min(length - 1, index);
     const facing = action?.direction ?? actor.facing, mirrored = project(facing.x, facing.y).x < 0;
     const foot = project(actor.x, actor.y);
-    this.root.setPosition(foot.x, foot.y).setDepth(foot.y + .5);
+    let depth=foot.y+.5;
+    for(const enemy of state.enemies)if(obscuresHero(enemy,actor))
+      depth=Math.max(depth,project(enemy.x,enemy.y).y+1);
+    this.root.setPosition(foot.x, foot.y).setDepth(depth);
     this.figure.setScale(mirrored ? -1 : 1, 1);
     drawLayer(this.body, bodyKey, clip, index);
     const held = !!factoryFrames[itemKey][clip];

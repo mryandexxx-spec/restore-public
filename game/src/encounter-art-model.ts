@@ -4,7 +4,7 @@ import {frameAt} from './creature-reference-model.js';
 import {project} from './projection.js';
 import {projectileVisual} from './projectile-visual.js';
 import {segmentRect,type Projectile} from './projectiles.js';
-import type {Rect} from './content.js';
+import type {Rect,Vec2} from './content.js';
 export const WOLF_SCALE=1.08,WOLF_ORIGIN_X=128,WOLF_ORIGIN_Y=220;
 const attack=creatureData.clips['wolf-attack']!;
 export const WOLF_BITE_SECONDS=attack.event!/attack.fps;
@@ -53,4 +53,15 @@ export function encounterArtContact(shot:Projectile,travel:number,enemy:Enemy):n
   if(first!==null)return travel>0?(from+(to-from)*first)/travel:0;
  }
  return null;
+}
+
+/** Screen-space occlusion test using only the currently drawn wolf mask.
+ * Keep the active figure readable when its chest or head is hidden. */
+export function obscuresHero(enemy:Enemy, hero:Vec2):boolean {
+ if(enemy.art!=='wolf')return false;
+ const a=project(enemy.x,enemy.y),b=project(hero.x,hero.y);
+ if(a.y<b.y || a.y-b.y>135 || Math.abs(a.x-b.x)>145)return false;
+ const x=(b.x-a.x)*wolfMirror(enemy),y=b.y-a.y;
+ return masks.get(wolfFrame(enemy))!.bands.some(r=>
+   r.x<=x+8 && r.x+r.width>=x-8 && r.y<=y-58 && r.y+r.height>=y-100);
 }
