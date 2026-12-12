@@ -111,6 +111,17 @@ export function buildWorldTerrain(scene:Phaser.Scene,plan:MeadowPlan,courtyard?:
     }
   }
   bakeDaylight(ctx,plan.bounds,left,top,plan.mode);
+  const grade:Record<string,[string,string]>={
+    'village-green':['#fbd57530','#73925919'],'bath-springs':['#85c9dc36','#1c29564d'],
+    'timber-pass':['#a7d87920','#0f3e3a58'],'smith-yard':['#ffac5645','#552f3852']
+  };
+  const tones=grade[plan.zoneId];
+  if(tones){
+    ctx.save();ctx.globalCompositeOperation='source-atop';
+    const light=ctx.createRadialGradient(width*.44,height*.4,48,width*.44,height*.4,width*.41);
+    light.addColorStop(0,tones[0]);light.addColorStop(1,tones[1]);
+    ctx.fillStyle=light;ctx.fillRect(0,0,width,height);ctx.restore();
+  }
   texture.refresh();
   const buildCpuMs=performance.now()-started;
   const image=scene.add.image(left,top,surfaceKey).setOrigin(0,0).setDepth(-9600).setName(surfaceKey);

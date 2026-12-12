@@ -1,3 +1,5 @@
+import {arenaLayout} from './chapter-arenas.js';
+import {dressArena} from './arena-scenery.js';
 import type Phaser from 'phaser';
 import { getZone, type GameState } from './core.js';
 import { getDefinition, type Vec2 } from './content.js';
@@ -30,7 +32,8 @@ export function buildArenaArt(scene:Phaser.Scene,ground:Phaser.GameObjects.Graph
   const zone=getZone(state),bounds=zone.bounds;
   const meadowPlan=arenaMeadowPlan(state.content,encounter.id);
   const route=getDefinition(state.content.restorations,encounter.restorationId).kind==='route';
-  const seed=route?7181:7182,random=seeded(seed);
+  const layout=arenaLayout(encounter.arenaId);
+  const seed=layout?.seed??(route?7181:7182),random=seeded(seed);
   const objects:Phaser.GameObjects.GameObject[]=[],trees:Phaser.GameObjects.Image[]=[];
   const own=<T extends Phaser.GameObjects.GameObject>(object:T):T=>{objects.push(object);return object;};
   const shadows=own(scene.add.graphics().setDepth(-5800).setName('arena-ground-shadows'));
@@ -85,6 +88,11 @@ export function buildArenaArt(scene:Phaser.Scene,ground:Phaser.GameObjects.Graph
   if(!river)outside.push(
     {at:{x:bounds.x+bounds.width+70,y:bounds.y+bounds.height*.21},scale:1.49,tint:0xd5e2c9},
     {at:{x:bounds.x+bounds.width+113,y:bounds.y+bounds.height*.34},scale:1.12,tint:0xadc5af});
+  if(layout){
+    dressArena(scene,layout.id,bounds,zone.walls,shadows,objects,trees);
+    // Keep an open skyline behind the landmarks.
+    outside.splice(0,8,...outside.slice(0,8).filter((_,i)=>[1,3,6].includes(i)));
+  }
   outside.forEach(({at,scale,tint},index)=>{
     paintGroundPatch(ground,at,95*scale,63*scale,0x263e2e,seed+310+index*17,.52);
     trees.push(sprite('pine',at,scale).setTint(tint));

@@ -6,6 +6,7 @@ import {wolfFrame,wolfMirror,WOLF_SCALE,WOLF_ORIGIN_Y,WOLF_HEALTH_Y,SOURCE_BODY}
 import { CameraImpulse } from './combat-cues.js';
 import { isFactoryHero } from './factory-content.js';
 import { FOREST_FLOOR_COLOR } from './landscape-edge.js';
+import {drawSeal} from './arena-scenery.js';
 import Phaser from 'phaser';
 import { getZone, getWeapon, getView, getSkillRange, charmPlacement, CHARM_RADIUS, type Actor, type Enemy, type GameState, type MovementPort, type Rect, type Vec2 } from './core.js';
 import { getDefinition } from './content.js';
@@ -213,7 +214,8 @@ export function createRenderer(host: HTMLElement, options: RendererOptions): Ren
         }
       } else {
         const target=s.enemies.filter(e=>e.hp>0).sort((a,b)=>Math.hypot(a.x-s.player.x,a.y-s.player.y)-Math.hypot(b.x-s.player.x,b.y-s.player.y))[0];
-        const enemy=target?project(target.x,target.y):p;
+        const focus=s.waveArrival??target;
+        const enemy=focus?project(focus.x,focus.y):p;
         // Share the fighting frame between hero and nearest threat, including
         // portrait entry where the old player-only focus cropped the opponent.
         at={x:(p.x+enemy.x)*.5,y:(p.y+enemy.y)*.5-30};
@@ -319,6 +321,10 @@ export function createRenderer(host: HTMLElement, options: RendererOptions): Ren
         if(!v){v={body:this.add.graphics(),health:this.add.graphics()};this.sourceViews.set(enemy.id,v);}
         const g=v.body.clear().setDepth(p.y+.5),b=SOURCE_BODY;
         if(enemy.hp>0){
+          if(this.arenaArt?.arenaId==='bath-springs'){
+            drawSeal(g,p.x,p.y,reducedMotion.matches?0:options.getState().time,accent.warmth>.3);
+            health(v.health);return true;
+          }
           g.fillStyle(0x463b50).fillRect(p.x+b.x,p.y+b.y,b.width,b.height);
           g.lineStyle(3,0xb7a2dc,.95).strokeRect(p.x+b.x,p.y+b.y,b.width,b.height);
           g.fillStyle(accent.warmth>.3?0xff8383:0xcfbcff,.85).fillCircle(p.x,p.y-77,13);
@@ -408,6 +414,12 @@ export function createRenderer(host: HTMLElement, options: RendererOptions): Ren
       }
       this.projectileFeel.update(this.effects, s);
       if (!feedbackBaseline) { drawFeedback(this.feedbackInk, this.feedback, reducedMotion.matches, fpsLimit); drawWarnings(this.warningInk, s); }
+      if(s.waveArrival){
+        const p=project(s.waveArrival.x,s.waveArrival.y);
+        const size=90+45*(s.waveArrival.tick-s.tick)/90;
+        this.warningInk.lineStyle(5,0x4c2634).strokeEllipse(p.x,p.y,size,size*.5)
+          .lineStyle(2,0xffd69a).strokeEllipse(p.x,p.y,size,size*.5);
+      }
       const targetId=getView(s).targetId,target=s.enemies.find(e=>e.id===targetId&&e.hp>0);
       if(target){const p=project(target.x,target.y);this.effects.lineStyle(3,0xffdb9c,.95).strokeEllipse(p.x,p.y,95,46);}
       const p=project(s.player.x,s.player.y);
