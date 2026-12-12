@@ -370,3 +370,50 @@ test('two distant samples change Likho priority even after the player closes; cl
  assert.equal(chooseMove(e,94),'sweep');e.cycle.recovery='sweep';
  assert.equal(chooseMove(e,94),'axe');
 });
+
+test('a lethal parry settles the actual objective in the hit tick, including ward, reserve and last stand',()=>{
+ for(const mode of ['survive','ward','reserve','last']){
+  const s=stage(5),[boss]=s.enemies;
+  s.player.x=556;boss.hp=1;boss.attackCooldown=0;
+  if(mode!=='reserve')for(const id of s.progress.squad)if(id!=='dobrynya')s.heroHp[id]=0;
+  s.heroHp.dobrynya=s.player.hp=mode==='survive'?100:1;
+  tick(s,66);
+  assert.equal(boss.telegraph.move,'axe');
+  if(mode==='ward'){
+   s.heroCombat.vasilisa.wardBudget=0;
+   s.heroCombat.dobrynya.shield={source:'vasilisa',hp:24,chargeLeft:0,until:s.tick+100};
+  }
+  const restored=restoreBattle(integrated,s.progress,captureBattle(s));
+  for(const state of [s,restored]){
+   step(state,{x:0,y:0,ability1:true});
+   const outcome=mode==='last'?'defeat':'victory';
+   assert.equal(state.phase,'result',mode);
+   assert.equal(state.result.kind,outcome);
+   assert.equal(state.result.firstClear,outcome==='victory');
+   assert.equal(state.enemies[0].hp,outcome==='victory'?0:1);
+   assert.ok(state.enemies[1].hp>0);
+   assert.equal(state.activeHeroId==='dobrynya',mode!=='reserve');
+   assert.equal(state.player.hp>0,outcome==='victory');
+   const terminal=captureBattle(state);
+   assert.equal(restoreBattle(integrated,state.progress,terminal,outcome).result.kind,outcome);
+  }
+  assert.deepEqual(captureBattle(s),captureBattle(restored));
+ }
+});
+test('parry on the last enemy in wave one starts the second wave before checkpoint',()=>{
+ const s=stage(1),e=s.enemies[0];
+ s.player.x=e.x-90;s.player.y=e.y;e.hp=1;e.attackCooldown=0;
+ tick(s,36);assert.equal(e.telegraph.move,'claw');
+ step(s,{x:0,y:0,ability1:true});
+ assert.equal(s.phase,'arena');assert.equal(s.waveIndex,1);assert.equal(s.enemies[1].definitionId,'volkolak');
+ assert.equal(restoreBattle(integrated,s.progress,captureBattle(s)).waveIndex,1);
+});
+test('parrying the bath support leaves its source objective active and resumable',()=>{
+ const s=stage(2),support=s.enemies[1];
+ s.player.x=support.x-90;s.player.y=support.y;support.hp=1;support.attackCooldown=0;support.cycle.next='mischief';
+ tick(s,36);assert.equal(support.telegraph.move,'mischief');
+ step(s,{x:0,y:0,ability1:true});
+ assert.equal(support.hp,0);assert.equal(s.phase,'arena');assert.equal(s.result,null);
+ const resumed=restoreBattle(integrated,s.progress,captureBattle(s));
+ assert.equal(resumed.enemies[1].hp,0);assert.ok(resumed.enemies[2].hp>0);
+});

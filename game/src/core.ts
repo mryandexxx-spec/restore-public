@@ -477,13 +477,17 @@ function grantShield(s:GameState, id:string, source?:string):void {
     : {hp,until:s.tick+180,chargeLeft:s.content.combat.ultimateGainPerHit};
 }
 
-function parry(s:GameState, target:Enemy, amount:number):number {
-  const id=s.activeHeroId, combat=s.heroCombat[id]!, weapon=getWeapon(s);
+function parry(s:GameState):void {
+  const id=s.activeHeroId, combat=s.heroCombat[id]!;
   delete combat.parryUntil;
   combat.boostUntil ??= s.tick+240;
   gainUltimate(s,s.content.combat.ultimateGainPerHit,id);
   const flash=effect(s,'pulse',s.player,49,.24,0xffcf70);
   flash.heroId=id;flash.parried=true;
+}
+
+function counter(s:GameState, target:Enemy):void {
+  const id=s.activeHeroId, weapon=getWeapon(s);
   if(target.hp>0 && distance(s.player,target)<=weapon.range+target.radius && clearLine(s.player,target,getZone(s).walls)){
     const direction=unit({x:target.x-s.player.x,y:target.y-s.player.y});
     s.player.facing=direction;
@@ -491,7 +495,6 @@ function parry(s:GameState, target:Enemy, amount:number):number {
     slash.melee=true;slash.tier='skill';slash.heroId=id;
     hurtEnemy(s,target,Math.round(24*damageScale(s)),false,id,0,undefined,'skill','mark');
   }
-  return Math.round(amount*.35);
 }
 
 function hurtPlayer(s: GameState, damage: number, sourceId: string, move?:Move): void {
@@ -506,9 +509,11 @@ function hurtPlayer(s: GameState, damage: number, sourceId: string, move?:Move):
   }
   const passive = getActiveHero(s).passive;
   let amount = Math.max(1, Math.round(damage * (passive.kind === 'guard' && (!s.tactics || s.activeHeroId !== 'yaga') ? 1 - passive.amount : 1)));
+  let retaliation:Enemy|undefined;
   if((!move||patterns[move].kind==='melee') && s.tactics && source && source.kind!=='object' && (combat.parryUntil??0)>s.tick){
-    amount=parry(s,source,amount);
-    if(amount===0)return;
+    parry(s);
+    amount=Math.round(amount*.35);
+    retaliation=source;
   }
   if(s.tactics&&shield&&shield.until>s.tick&&shield.hp>0){
     const absorbed=Math.min(shield.hp,amount);shield.hp-=absorbed;amount-=absorbed;
@@ -524,8 +529,13 @@ function hurtPlayer(s: GameState, damage: number, sourceId: string, move?:Move):
       const charge=Math.min(shield.chargeLeft,absorbed*.4);shield.chargeLeft-=charge;gainUltimate(s,charge);
     }
     effect(s,'pulse',s.player,34,.24,0x88dcb7);
-    if(amount<=0)return;
   }
+  // Resolve the reduced hit and any ward first. A wiped squad cannot
+  // counter, even when the last objective is also one hit from death.
+  if(retaliation && (amount<s.player.hp || s.progress.squad.some(id=>id!==s.activeHeroId && s.heroHp[id]!>0))){
+    counter(s,retaliation);
+  }
+  if(amount<=0)return;
   const before = s.player.hp;
   s.player.hp = Math.max(0, s.player.hp - amount); s.heroHp[s.activeHeroId] = s.player.hp;
   effect(s, 'hit', s.player, 24, s.player.hp <= 0 ? .75 : .42, 0xf48691).feedback = { sourceId, targetId: 'player', heroId: s.activeHeroId,
@@ -947,6 +957,7 @@ export function step(s: GameState, input: Input, dt: number = FIXED_DT, movement
           const swipe=effect(s,'slash',enemy,100,.24,0xff8069,Math.atan2(dir.y,dir.x));
           swipe.melee=true;swipe.sourceId=enemy.id;
           if(inside)hurtPlayer(s,profile.damage,enemy.id,move);
+          if(enemy.hp<=0 && advanceObjective(s))return;
           continue;
         }
         if(enemy.art==='wolf'){
@@ -967,6 +978,7 @@ export function step(s: GameState, input: Input, dt: number = FIXED_DT, movement
         confirmDodge(s,enemy,warning,!inside||s.invulnerableFor>0);
         if(inside)hurtPlayer(s,enemy.damage,enemy.id);
         enemy.attackCooldown = def.cooldown;
+        if(enemy.hp<=0 && advanceObjective(s))return;
       }
     } else if (enemy.attackCooldown <= 0 && distance(enemy, s.player) < def.attackRange && clearLine(enemy, s.player, zone.walls)) {
       if(enemy.cycle){
