@@ -321,6 +321,11 @@ export function createRenderer(host: HTMLElement, options: RendererOptions): Ren
         if(!this.textures.exists(f.key))throw Error('Creature pack not prepared');
         if(!v){v={body:this.add.image(p.x,p.y,f.key,String(id)).setOrigin(.5,WOLF_ORIGIN_Y/256),health:this.add.graphics(),deathAge};this.wolfViews.set(enemy.id,v);}
         v.deathAge=deathAge;
+        // A foreground elite can mask an entire melee hero in projection.
+        // Fade only the overlapping paint, never the health bar or warning.
+        const hero=options.getState().player,h=project(hero.x,hero.y);
+        const overlap=Math.min(1,(60-Math.abs(h.x-p.x))/29,(102-(p.y-h.y))/45);
+        v.body.setAlpha(this.arenaArt&&options.getState().encounterId?.startsWith("q11-")&&p.y>=h.y&&overlap>0?1-.52*overlap:1);
         v.body.setTexture(f.key,String(id)).setPosition(p.x+accent.x,p.y+accent.y).setScale(wolfMirror(enemy)*scale,scale).setDepth(p.y+.5).setTint(accent.warmth>.3?0xff8a8a:0xffffff);
         health(v.health);
       }else{

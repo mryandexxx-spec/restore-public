@@ -1,4 +1,5 @@
 import type Phaser from 'phaser';
+import {LANDSCAPE_TEXTURE,landscapeFrame} from './landscape-assets.js';
 import {project} from './projection.js';
 import {getWorldAsset} from './world-assets.js';
 import {siteFrames,type SiteFrame} from './regional-sites.js';
@@ -41,6 +42,16 @@ export function dressArena(scene:Phaser.Scene,id:string,bounds:Rect,walls:Rect[]
   image.setTint(tint).setFlipX(flip).setDepth(p.y).setScale(width/image.width).setName('arena-'+frame);
   objects.push(image,createSceneryShadow(scene,contacts,image,'forge'));occluders.push(image);
  };
+ // The tall camera sees past both ends of the baked floor. A second,
+ // cooler tree line hides the open gaps without covering the playable plane.
+ const sapling=landscapeFrame('sapling');
+ for(const side of [-1,1])for(let i=0;i<13;i++){
+   const x=(i-6)*102+23*Math.sin(i*9);
+   const y=side<0?-32-Math.abs(x)*.12+28*Math.cos(i*4):812+26*Math.sin(i*11);
+   const width=113+29*Math.sin(i*2);
+   objects.push(scene.add.image(x,y,LANDSCAPE_TEXTURE,'sapling').setOrigin(sapling.anchorX,sapling.anchorY)
+     .setScale(width/sapling.width).setDepth(-9650+i).setTint(i%2?0x678884:0x829779).setAlpha(.82));
+ }
  objects.push(...buildForestDetails(scene,bounds));
  groups[id]!.forEach(place);
  if(id==='timber-pass'||id==='smith-yard')walls.forEach((w,i)=>

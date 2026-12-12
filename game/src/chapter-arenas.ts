@@ -26,7 +26,7 @@ export const layouts:Record<string,Layout>={
   id:'bath-springs',name:'Старая баня',seed:8132,water:true,
   zone:floor(860,695,point(218,365),wall(386,190,103,112),wall(548,477,136,68)),
   trails:[[64,[60,380,270,375,384,420,505,388,700,360,832,255]],[55,[250,370,285,150,500,100,690,195,720,336]]],
-  enemySpawns:[enemy('guardian','bannik',632,196),enemy('support','zlyden',422,570),enemy('source','charm-source',738,375)],
+  enemySpawns:[enemy('guardian','bannik',632,196),enemy('support','zlyden',473,519),enemy('source','charm-source',738,375)],
   objectiveSpawnIds:['source'],threat:'Камни прикроют от выстрелов. Выходите из пара. Сглаз усиливает один прямой удар.',
   objective:'Разбейте источник справа от бани. Можно обойти обоих стражей.'
  },

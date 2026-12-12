@@ -222,7 +222,9 @@ function saveWorld(): void {
 }
 function saveBattle(force=false):void{
   if(!canAct()||state?.phase!=='arena'||!save?.session?.attempt)return;
-  if(!force&&state.tick-save.session.attempt.resume.tick<180)return;
+  const previous=save.session.attempt.resume;
+  const waveChanged=previous.waveIndex!==(state.waveIndex??null)||previous.waveArrival?.tick!==state.waveArrival?.tick;
+  if(!force&&!waveChanged&&state.tick-previous.tick<180)return;
   if(state.tick<=save.session.attempt.resume.tick)return;
   perform({type:'checkpoint-battle',sessionId:save.session.id,runId,resume:captureBattle(state)},result=>{
     if(result.save.session?.attempt?.runId!==runId)throw new ProgressionError('session','Attempt resumed in another window');
