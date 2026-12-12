@@ -1,8 +1,11 @@
+import {grassFrame, GRASS_TEXTURE} from './grass-assets.js';
+import {getWorldAsset} from './world-assets.js';
+import {project} from './projection.js';
 import type Phaser from 'phaser';
 import { SECTION } from './graybox-layout.js';
 import { LANDSCAPE_TEXTURE, landscapeFrame } from './landscape-assets.js';
 import { terrainNoise } from './terrain-layout.js';
-import { inverseRegionProjection, streamDistance, streamX, regionalMaterial, type RegionalGroundPlan } from './regional-ground.js';
+import { inverseRegionProjection, isRegionalFloor, streamDistance, streamX, regionalMaterial, type RegionalGroundPlan } from './regional-ground.js';
 
 /** Reuse the existing painted material atlas inside each bounded section.
  * The low-resolution masks have a one-sample apron so interpolation is
@@ -25,8 +28,8 @@ export function bakeRegionalGround(scene:Phaser.Scene,ctx:CanvasRenderingContext
    const warm=[34,24,5];
    const d=streamDistance(p)+9*(m.grain-.5);
    const wet=Math.min(1,Math.max(0,(67-d)/18));
-   const water=m.floor?[87+32*m.grain,143+31*shade,137+24*shade]:
-     [28+35*m.grain,79+49*shade,89+40*shade];
+   const shoal=m.floor?Math.max(0,1-Math.abs(p.y-2240)/172):0;
+   const water=[32+33*m.grain+56*shoal,82+43*shade+53*shoal,86+40*shade+37*shoal];
    for(let c=0;c<3;c++)base.data[k*4+c]=Math.round(wet*water[c]+(1-wet)*(moss[c]*m.moss+litter[c]*m.litter+earth[c]*m.earth+warm[c]*m.light));
    base.data[k*4+3]=255;
    alpha[0][k]=Math.round(m.moss*178*(1-.82*wet));alpha[1][k]=Math.round(m.litter*178*(1-.82*wet));alpha[2][k]=Math.round(m.earth*178*(1-.82*wet));
@@ -55,17 +58,40 @@ export function bakeRegionalGround(scene:Phaser.Scene,ctx:CanvasRenderingContext
    dc.drawImage(mask,-apron,-apron,SECTION+2*apron,SECTION+2*apron);
    ctx.drawImage(detail,0,0);
   }
-  // Ripples and a gravel shoal, clipped in the same projected space as the road.
+  // Shore plants and small tufts use the same padded coordinates in both
+  // neighbours. They are part of the floor, never extra display objects.
+  const grass=scene.textures.get(GRASS_TEXTURE).getSourceImage() as HTMLImageElement;
+  const rock=scene.textures.get(getWorldAsset('rock').key).getSourceImage() as HTMLImageElement;
   ctx.save();ctx.translate(-left,-top);
-  for(let y=1780;y<3200;y+=13) {
-   const x=streamX(y);
-   const n=terrainNoise(x,y,13),px=(x-y)*.72+(n-.5)*68,py=(x+y)*.36;
-   ctx.fillStyle='rgba(201,238,211,.44)';
-   ctx.fillRect(px,py,6+n*17,1.4);
-   if(y>2070&&y<2380){
-    ctx.beginPath();ctx.ellipse(px,py+5,4+n*8,2+n*3,0,0,Math.PI*2);
-    ctx.fillStyle='#606854';ctx.fill();
-    ctx.fillStyle='#d3c59d';ctx.fillRect(px-4,py+2,4+n*6,2);
+  function tuft(x:number,y:number,id:string,width:number){
+   const f=grassFrame(id),r=f.rect,h=width*r.height/r.width;
+   ctx.drawImage(grass,r.x,r.y,r.width,r.height,x-width*f.anchorX,y-h*f.anchorY,width,h);
+  }
+  ctx.globalAlpha=.78;
+  for(let y=Math.floor((top-60)/44)*44;y<top+SECTION+60;y+=44){
+   for(let x=Math.floor((left-60)/44)*44;x<left+SECTION+60;x+=44){
+    const n=terrainNoise(x-28,y,31),j=terrainNoise(x+79,y-120,35);
+    if(n<.58)continue;
+    const px=x+32*(j-.5),py=y+29*(n-.5),p=inverseRegionProjection(px,py);
+    const m=regionalMaterial(plan,p,restored);
+    if(m.earth>.32||streamDistance(p)<78)continue;
+    tuft(px,py,j<.45?'tuft-wide':'tuft-low',18+16*j);
+   }
+  }
+  ctx.globalAlpha=1;
+  for(let y=1760;y<3200;y+=13) {
+   const x=streamX(y),center=project(x,y);
+   if(center.x<left-130||center.x>left+SECTION+130||center.y<top-100||center.y>top+SECTION+100)continue;
+   const n=terrainNoise(x,y,13),px=center.x+(n-.5)*53,py=center.y;
+   ctx.fillStyle='rgba(201,238,211,.46)';
+   ctx.fillRect(px,py,4+n*15,1+n);
+   // Flat cobbles sit in the ford. Taller reeds grow only on blocked banks.
+   if(y>2070&&y<2380)ctx.drawImage(rock,px-11,py-5,16+n*12,7+7*n);
+   for(const side of [-1,1]){
+    const edge=x+side*(65+12*n),p=project(edge,y);
+    if(isRegionalFloor(plan,{x:edge,y}))continue;
+    if(n>.62)tuft(p.x,p.y,'bank-grass',26+22*n);
+    else if(n<.36)ctx.drawImage(rock,p.x-10,p.y-8,20+n*26,12+n*12);
    }
   }
   ctx.restore();

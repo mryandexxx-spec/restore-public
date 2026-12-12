@@ -202,6 +202,14 @@ export function createRenderer(host: HTMLElement, options: RendererOptions): Ren
         at=project(Math.max(bounds.x+insetX,Math.min(bounds.x+bounds.width-insetX,s.player.x)),
           Math.max(bounds.y+insetY,Math.min(bounds.y+bounds.height-insetY,s.player.y)));
         at.y-=60;
+        // Reserve room for the second action in the restored courtyard.
+        // Frame the same approach on both sides of the restoration.
+        if(this.location==='world'&&this.sections?.map.id==='lesorechye'){
+          const yard=this.sections.map.places.find(place=>place.id==='yard')!;
+          const near=Math.max(0,Math.min(1,(370-Math.hypot(s.player.x-yard.x,s.player.y-yard.y))/200));
+          if(this.scale.height<=500)at.y+=62*near;
+          if(this.scale.width<500)at.x+=78*near;
+        }
       } else {
         const target=s.enemies.filter(e=>e.hp>0).sort((a,b)=>Math.hypot(a.x-s.player.x,a.y-s.player.y)-Math.hypot(b.x-s.player.x,b.y-s.player.y))[0];
         const enemy=target?project(target.x,target.y):p;

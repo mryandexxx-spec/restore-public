@@ -43,7 +43,7 @@ export class RegionalScenery {
       }else if(site.ready&&!site.returning){
         this.embers.push({...p,curse:false});
       }
-      this.fixed.push(this.root(image,site.width<60?'pine':'forge'));
+      this.fixed.push(this.root(image,site.frame==='rock'?'rock':site.width<60?'pine':'forge'));
     }
     for(const gate of barriers(plan.map,restored)){
       const p=project(gate.x,gate.y);
@@ -64,8 +64,8 @@ export class RegionalScenery {
     this.labels.push(this.scene.add.text(x,y,text,{fontFamily:'Georgia,serif',fontSize:'21px',
       color,stroke:'#142b22',strokeThickness:6}).setResolution(2).setOrigin(.5).setDepth(6000));
   }
-  private sprite(x:number,y:number,id:SiteFrame|'forge-ready'|'forge-ruined',width:number){
-    if(id==='forge-ruined'||id==='forge-ready'){
+  private sprite(x:number,y:number,id:SiteFrame|'rock'|'forge-ready'|'forge-ruined',width:number){
+    if(id==='rock'||id==='forge-ruined'||id==='forge-ready'){
       const asset=getWorldAsset(id),image=this.scene.add.image(x,y,asset.key);
       return image.setOrigin(asset.anchorX,asset.anchorY).setScale(width/image.width).setDepth(y);
     }
@@ -118,7 +118,9 @@ export class RegionalScenery {
     };
     this.trees.forEach(fade);this.fixed.forEach(fade);
     for(const label of this.labels){
-      label.setAlpha(Math.abs(p.x-label.x)<label.width/2+29&&p.y>label.y-20&&p.y<label.y+137 ? .12 : 1);
+      const overlap=Math.abs(p.x-label.x)<label.width/2+29&&p.y>label.y-20&&p.y<label.y+137;
+      const clipped=label.x-label.width/2<view.left||label.x+label.width/2>view.right;
+      label.setVisible(!overlap&&!clipped);
     }
     const t=this.reduce.matches?0:state.time;
     const g=this.light.clear();

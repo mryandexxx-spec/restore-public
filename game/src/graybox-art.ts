@@ -11,11 +11,13 @@ export class SectionLandscape {
  private chunks=new Map<string,{key:string;objects:Phaser.GameObjects.GameObject[]}>();
  private signature='';private serial=0;private peak=0;private created=0;private released=0;private bakeMs=0;private maxBakeMs=0;private gateInk:Phaser.GameObjects.Graphics;
  private scenery?:RegionalScenery;
+ private sceneryMs=0;
+ private maxSceneryMs=0;
  private readonly regional:RegionalGroundPlan|null;
  constructor(private scene:Phaser.Scene,readonly map:PlayableMap){this.gateInk=scene.add.graphics().setDepth(-200);this.regional=map.id==='lesorechye'?prepareRegionalGround(map):null;}
  private dispose(id:string):void {const chunk=this.chunks.get(id);if(!chunk)return;chunk.objects.forEach(o=>o.destroy());this.scene.textures.remove(chunk.key);this.chunks.delete(id);this.released++;}
  destroy():void {for(const id of [...this.chunks.keys()])this.dispose(id);this.scenery?.destroy();this.gateInk.destroy();}
- diagnostics(){return{mapId:this.map.id,sectionSize:SECTION,cap:SECTION_CAP,resident:this.chunks.size,peak:this.peak,created:this.created,released:this.released,bakeCpuMs:this.bakeMs,maxSectionBakeCpuMs:this.maxBakeMs,estimatedRgba:this.chunks.size*SECTION*SECTION*4,keys:[...this.chunks.values()].map(c=>c.key)};}
+ diagnostics(){return{mapId:this.map.id,sectionSize:SECTION,cap:SECTION_CAP,resident:this.chunks.size,peak:this.peak,created:this.created,released:this.released,bakeCpuMs:this.bakeMs,maxSectionBakeCpuMs:this.maxBakeMs,...(this.regional?{sceneryCpuMs:this.sceneryMs,maxSceneryUpdateCpuMs:this.maxSceneryMs}:{}),estimatedRgba:this.chunks.size*SECTION*SECTION*4,keys:[...this.chunks.values()].map(c=>c.key)};}
  private bake(id:string,left:number,top:number,state:GameState):void {
   const started=performance.now();
   const key='map-section-'+this.map.id+'-'+this.serial++,texture=this.scene.textures.createCanvas(key,SECTION,SECTION);
@@ -62,6 +64,7 @@ export class SectionLandscape {
   this.chunks.set(id,{key,objects});this.created++;const elapsed=performance.now()-started;this.bakeMs+=elapsed;this.maxBakeMs=Math.max(this.maxBakeMs,elapsed);this.peak=Math.max(this.peak,this.chunks.size);
  }
  update(state:GameState):void {
+  const start=this.regional?performance.now():0,baked=this.bakeMs;
   const signature=JSON.stringify([state.progress.restoredIds,(state.visitedPlaces??[]).includes('secret'),this.map.paths.filter(p=>p.openAt&&(state.visitedPlaces??[]).includes(p.openAt)).map(p=>p.id)]);
   if(signature!==this.signature){for(const id of [...this.chunks.keys()])this.dispose(id);this.signature=signature;
    if(this.regional){
@@ -73,7 +76,13 @@ export class SectionLandscape {
   // Release first so boundary crossings cannot double residency.
   for(const id of [...this.chunks.keys()])if(!wanted.has(id))this.dispose(id);
   for(const section of sections)if(!this.chunks.has(section.id))this.bake(section.id,section.x,section.y,state);
-  if(this.scenery){this.scenery.update(state,view);return;}
+  if(this.scenery){
+   this.scenery.update(state,view);
+   // Separately account for foreground work now that trees outlive their floor.
+   const elapsed=Math.max(0,performance.now()-start-(this.bakeMs-baked));
+   this.sceneryMs+=elapsed;this.maxSceneryMs=Math.max(this.maxSceneryMs,elapsed);
+   return;
+  }
   this.gateInk.clear();
   for(const path of this.map.paths){const closed=path.requires&&!state.progress.restoredIds.includes(path.requires)||path.openAt&&!(state.visitedPlaces??[]).includes(path.openAt);if(!closed)continue;
    const r=pathGate(this.map,path),p=project(r.x,r.y),q=project(r.x+r.width,r.y+r.height);

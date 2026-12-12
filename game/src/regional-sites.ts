@@ -17,7 +17,7 @@ export const siteFrames = {
 } as const;
 export type SiteFrame = keyof typeof siteFrames;
 export type Landmark = Vec2 & {
-  place:string; width:number; frame:SiteFrame|'forge-ready'|'forge-ruined'; restorationId?:string;
+  place:string; width:number; frame:SiteFrame|'rock'|'forge-ready'|'forge-ruined'; restorationId?:string;
   after?:SiteFrame|'forge-ready'; returning?:boolean;
 };
 export function landmarks(map:PlayableMap):Landmark[] {
@@ -35,12 +35,16 @@ export function landmarks(map:PlayableMap):Landmark[] {
   at('outskirts',185,-260,40,'weaver','q11-r1',undefined,true);
   at('bath',40,-280,218,'bath','q11-r2');
   at('barricade',-280,80,158,'logs','q11-r3','oak');
-  at('crossroads',40,-280,274,'oak');
-  at('thicket',70,-280,212,'briar','q11-r4','arch');
+  at('crossroads',117,-260,239,'oak');
+  at('thicket',268,-60,198,'briar','q11-r4','arch');
   at('yard',165,-249,248,'forge-ruined','q11-r5','forge-ready');
   at('yard',247,-181,42,'farmer','q11-r5',undefined,true);
-  at('hill',-200,-280,160,'arch');
-  at('lair',40,-280,226,'arch');
+  at('hill',-324,180,164,'rock');
+  at('hill',-291,269,113,'rock');
+  at('hill',-250,207,96,'rock');
+  at('lair',270,-45,227,'arch');
+  at('lair',262,-192,112,'rock');
+  at('lair',270,112,89,'rock');
   return sites;
 }
 
