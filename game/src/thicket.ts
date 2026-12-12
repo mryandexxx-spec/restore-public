@@ -1,10 +1,11 @@
 import {getDefinition,type Content,type EncounterDef,type Vec2,type ZoneDef} from './content.js';
 import {heroLab} from './factory-content.js';
-import {ADVENTURE_MAP} from './graybox-layout.js';
+import {ADVENTURE_MAP,THICKET} from './graybox-layout.js';
 import {navigationPath} from './map-navigation.js';
 import type {Enemy,GameState} from './core.js';
 
-export const THICKET='enchanted-thicket', CACHE='q11-root-cache';
+export {THICKET};
+export const CACHE='q11-root-cache';
 export const SOURCE='thicket-heart', SEAL='ruins-seal';
 export const pulse={radius:82,duration:1,damage:23};
 export const echo={radius:66,duration:.85,damage:15};
@@ -13,7 +14,7 @@ export function chapterAdventure(base:Content):Content{
  const original=getDefinition(base.arenas,ADVENTURE_MAP.id);
  const stone=getDefinition(base.enemies,'charm-source');
  const campaign=base.configId==='restore-foundation';
- const kit=campaign?heroLab(base):base;
+ const kit=campaign?heroLab({...base,heroes:base.heroes.filter(h=>h.id!=='dobrynya')}):base;
  return {...base,configVersion:base.configVersion+1,
   heroes:campaign?[...base.heroes,getDefinition(kit.heroes,'vasilisa')]:base.heroes,
   weapons:campaign?[...base.weapons,getDefinition(kit.weapons,'mirror')]:base.weapons,
@@ -31,6 +32,7 @@ export function chapterAdventure(base:Content):Content{
     {id:'seal',enemyId:SEAL,x:2400,y:3070},
     {id:'source',enemyId:SOURCE,x:4160,y:1520}]
   }),
+  restorations:base.restorations.map(r=>r.id!=='q11-r4'?r:{...r,description:'Чары рассеялись. Когда лесная засека и чаща свободны, от холма можно пройти к логову.'}),
   rewards:[...base.rewards.map(r=>campaign&&r.id==='q11-first-s4'?{...r,recruit:{hero:'vasilisa',weapon:'mirror'}}:r),
    {id:CACHE,bonusFor:'q11-first-s4',resources:{supplies:1}}]
  };
@@ -53,7 +55,7 @@ export function pursuit(e:Enemy,s:GameState,home:Vec2,zone:ZoneDef,visible:boole
  const territory=wolf?930:support?300:440;
  const d=dist(e,s.player),near=dist(home,e)<territory;
  const engaged=w.mode==='chase'||w.mode==='search';
- if(visible && (d<range||engaged&&d<range+145) && (near||d<range*.6)){
+ if(visible && (d<range||engaged&&d<range+145) && (near||d<(wolf?148:range*.6))){
    engage(e,s);
    // A pursuer may turn back towards its own ground, but never train across the map.
    return near||dist(home,s.player)<dist(home,e)?s.player:null;

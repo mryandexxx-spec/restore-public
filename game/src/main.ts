@@ -34,7 +34,7 @@ import { bestiaryTrial,trials } from './bestiary.js';
 const trialParam=new URLSearchParams(location.search).get('bestiary');
 const trial=labMode&&trialParam&&Object.hasOwn(trials,trialParam)?trialParam:null;
 import { chapterArenas } from './chapter-arenas.js';
-import {chapterAdventure,THICKET,SEAL,SOURCE,CACHE} from './thicket.js';
+import {chapterAdventure,THICKET,SOURCE,CACHE} from './thicket.js';
 const gameContent = regionMode?chapterAdventure(chapterArenas(bestiaryRegion(heroLab(ordinary)))):trial?bestiaryTrial(heroLab(ordinary),trial):labMode ? heroLab(ordinary) : factoryMode ? ordinary : chapterAdventure(chapterArenas(ordinary));
 
 const element = <T extends HTMLElement = HTMLElement>(id: string): T => {

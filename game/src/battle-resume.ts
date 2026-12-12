@@ -131,7 +131,7 @@ export function restoreBattle(content:Content,progress:ProgressView,raw:unknown,
   if(encounter.arenaId===THICKET&&e.kind==='mob'){
     const w=e.watch;
     assert(!!w&&['guard','chase','search','return'].includes(w.mode)&&vec(w.last)&&
-      canStand(w.last,0,zone.walls,zone.bounds)&&int(w.until,0,b.tick+90),'territorial memory');
+      canStand(w.last,1,zone.walls,zone.bounds)&&int(w.until,0,b.tick+90),'territorial memory');
   }else assert(!e.watch,'unexpected territorial memory');
   if(e.definitionId===SOURCE){
     const pattern=e.echoPending?echo:pulse,w=e.telegraph;

@@ -135,12 +135,27 @@ export class RegionalScenery {
     this.trees.forEach(fade);this.fixed.forEach(fade);
     for(const label of this.labels){
       const overlap=bodies.some(a=>Math.abs(a.x-label.x)<label.width/2+29&&a.y>label.y-20&&a.y<label.y+137);
-      const hidden=this.secrets.has(label)&&!state.visitedPlaces?.includes('secret');
+      const hidden=state.enemies.some(e=>e.telegraph)||this.secrets.has(label)&&!state.visitedPlaces?.includes('secret');
       const clipped=label.x-label.width/2<view.left||label.x+label.width/2>view.right;
       label.setVisible(!hidden&&!overlap&&!clipped);
     }
     const t=this.reduce.matches?0:state.time;
     const g=this.light.clear();
+    if(state.visitedPlaces?.includes('secret')){
+      // A stashed bundle in the roots. Reveal only after reaching the cul-de-sac.
+      const place=this.plan.map.places.find(a=>a.id==='secret')!;
+      const {x,y}=project(place.x-74,place.y-74);
+      g.fillStyle(0x30271c,.55).fillEllipse(x,y,54,18);
+      for(let i=1;i<=5;i++)g.fillStyle(0xf9cd73,.06).fillEllipse(x,y,22*i,11*i);
+      g.fillStyle(0x603824).fillRoundedRect(x-19,y-27,38,28,5)
+        .fillStyle(0xae7143).fillRoundedRect(x-16,y-26,32,14,4)
+        .fillStyle(0xe4b66d).fillRect(x-12,y-27,3,26).fillRect(x+9,y-27,3,26)
+        .fillStyle(0xffda85).fillRect(x-3,y-17,6,8);
+      for(let i=0;i<5;i++){
+        const f=(t*.35+i*.21)%1;
+        g.fillStyle(0xffdd85,Math.sin(Math.PI*f)).fillCircle(x+Math.cos(i*11+f)*23,y-20-42*f,2.4);
+      }
+    }
     for(const spot of this.embers){
       if(!near(spot.x,spot.y,view,210))continue;
       const color=spot.curse?0xa285e9:0xffbc53;

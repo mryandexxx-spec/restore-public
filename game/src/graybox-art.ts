@@ -15,7 +15,7 @@ export class SectionLandscape {
  constructor(private scene:Phaser.Scene,readonly map:PlayableMap){this.regional=prepareRegionalGround(map);}
  private dispose(id:string):void {const chunk=this.chunks.get(id);if(!chunk)return;chunk.objects.forEach(o=>o.destroy());this.scene.textures.remove(chunk.key);this.chunks.delete(id);this.released++;}
  destroy():void {for(const id of [...this.chunks.keys()])this.dispose(id);this.scenery?.destroy();}
- diagnostics(){return{mapId:this.map.id,sectionSize:SECTION,cap:SECTION_CAP,resident:this.chunks.size,peak:this.peak,created:this.created,released:this.released,bakeCpuMs:this.bakeMs,maxSectionBakeCpuMs:this.maxBakeMs,...(this.regional?{sceneryCpuMs:this.sceneryMs,maxSceneryUpdateCpuMs:this.maxSceneryMs}:{}),estimatedRgba:this.chunks.size*SECTION*SECTION*4,keys:[...this.chunks.values()].map(c=>c.key)};}
+ diagnostics(){return{mapId:this.map.id,sectionSize:SECTION,cap:SECTION_CAP,resident:this.chunks.size,peak:this.peak,created:this.created,released:this.released,bakeCpuMs:this.bakeMs,maxSectionBakeCpuMs:this.maxBakeMs,sceneryCpuMs:this.sceneryMs,maxSceneryUpdateCpuMs:this.maxSceneryMs,estimatedRgba:this.chunks.size*SECTION*SECTION*4,keys:[...this.chunks.values()].map(c=>c.key)};}
  private bake(id:string,left:number,top:number,state:GameState):void {
   const started=performance.now();
   const key='map-section-'+this.map.id+'-'+this.serial++,texture=this.scene.textures.createCanvas(key,SECTION,SECTION);

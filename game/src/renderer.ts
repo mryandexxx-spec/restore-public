@@ -342,6 +342,16 @@ export function createRenderer(host: HTMLElement, options: RendererOptions): Ren
         if(enemy.hp>0){
           if(this.arenaArt?.arenaId==='bath-springs'||enemy.definitionId==='thicket-heart'||enemy.definitionId==='ruins-seal'){
             drawSeal(g,p.x,p.y,reducedMotion.matches?0:options.getState().time,accent.warmth>.3);
+            if(enemy.definitionId==='thicket-heart'){
+              const armed=options.getState().enemies.some(e=>e.definitionId==='ruins-seal'&&e.hp>0);
+              const t=reducedMotion.matches?0:options.getState().time;
+              // The second pair of purple shards fades with the remote seal.
+              for(const side of [-1,1])for(let i=0;i<(armed?2:1);i++){
+                const x=p.x+side*(35+i*12),y=p.y-49+Math.sin(t*2+i)*6-i*25;
+                g.fillStyle(i?0xdba3f8:0xa590d9,.9).fillTriangle(x-6,y,x,y-14,x+6,y)
+                  .fillStyle(0x594277,.95).fillTriangle(x-6,y,x,y+11,x+6,y);
+              }
+            }
             health(v.health);return true;
           }
           g.fillStyle(0x463b50).fillRect(p.x+b.x,p.y+b.y,b.width,b.height);

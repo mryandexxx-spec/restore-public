@@ -323,6 +323,14 @@ export function getUpgradeQuote(save: SaveSnapshot, itemId: string, config: Ledg
   if (!positiveInteger(amount) || !positiveInteger(item.level + 1)) fail('balance', 'Upgrade arithmetic overflow');
   return { resourceId: config.upgrade.resourceId, amount, nextLevel: item.level + 1, available: item.level < config.upgrade.maximumLevel && (save.balances[config.upgrade.resourceId] ?? 0) >= amount };
 }
+// Changes that persist across section retirement cannot be reversed by a newer snapshot.
+function checkTrail(previous:BattleResume,next:BattleResume){
+  if(previous.arenaId!==THICKET)return;
+  if(previous.visitedPlaces.some(id=>!next.visitedPlaces.includes(id))||
+    previous.enemies.some(e=>next.enemies.some(n=>e.id===n.id&&n.hp>e.hp)))
+    fail('session','Attempt lost a discovery or restored a guardian');
+}
+
 /** Applies one command to a copy. Adapter adds revision/time and writes save+receipt atomically. */
 export function applyAction(current: SaveSnapshot, action: SaveAction, content: Content = DEFAULT_CONTENT, config: LedgerConfig = DEMO_LEDGER, mockAllowed = false,now=current.savedAt): { save: SaveSnapshot; outcome: string } {
   validateSave(current, content, config);
@@ -393,6 +401,7 @@ export function applyAction(current: SaveSnapshot, action: SaveAction, content: 
       const arena=save.session.attempt.resume.arenaId??stage.previous?.arenaId??stage.arenaId;
       try{
         const s=restoreBattle(content,toProgressView(save),action.resume);
+        checkTrail(save.session.attempt.resume,action.resume);
         if(action.resume.arenaId!==arena||s.encounterId!==save.session.encounterId||s.tick<save.session.attempt.resume.tick)fail('session','Stale battle checkpoint');
       }catch(cause){if(cause instanceof ProgressionError)throw cause;fail('invalid',cause instanceof Error?cause.message:'Invalid battle checkpoint');}
       save.session.attempt.resume=structuredClone(action.resume);outcome='battle-checkpoint';break;
@@ -407,6 +416,7 @@ export function applyAction(current: SaveSnapshot, action: SaveAction, content: 
         if(!action.proof)fail('session','Missing terminal battle proof');
         try{
           const s=restoreBattle(content,toProgressView(save),action.proof,action.outcome);
+          checkTrail(save.session.attempt.resume,action.proof);
           if(action.proof.arenaId!==(save.session.attempt.resume.arenaId??encounter.previous?.arenaId??encounter.arenaId)||s.encounterId!==encounter.id||s.tick<save.session.attempt.resume.tick)fail('session','Stale terminal proof');
         }catch(cause){if(cause instanceof ProgressionError)throw cause;fail('invalid',cause instanceof Error?cause.message:'Invalid terminal proof');}
         const reservation=save.attemptLedger![action.sessionId]!;
