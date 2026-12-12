@@ -29,12 +29,15 @@ export function drawWarnings(g: Phaser.GameObjects.Graphics, s: GameState): void
     const w = enemy.telegraph;
     if (enemy.hp <= 0 || !w || w.remaining <= 0) continue;
     const p = project(w.x, w.y), progress = Math.max(0, Math.min(1, 1 - w.remaining / w.duration));
-    if(w.start){lineTell(g,w,s,progress);continue;}
+    if(w.start){lineTell(g,w,progress);continue;}
     const radius = Math.max(0, w.radius - 3 / (ISO_Y * Math.SQRT2));
     const width = radius * 2 * ISO_X * Math.SQRT2, height = radius * 2 * ISO_Y * Math.SQRT2;
     g.fillStyle(0xc82f30, .22 + progress * .12).fillEllipse(p.x, p.y, width, height);
     g.lineStyle(9, 0x291e1a, 1).strokeEllipse(p.x, p.y, width, height);
     g.lineStyle(4, 0xff7261, 1).strokeEllipse(p.x, p.y, width, height);
+    if(w.move==='dance'){
+      for(const t of [.44,.68])g.lineStyle(2,0xc6fffa,.96).strokeEllipse(p.x,p.y,width*t,height*t);
+    }
     if(w.move==='drain'){
       // Opposed fangs and an inner arc distinguish the long commitment without colour.
       g.lineStyle(2,0xf6e6b8,1).strokeEllipse(p.x,p.y,width-14,height-9);

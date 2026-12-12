@@ -117,3 +117,76 @@ test('one committed danger, valid handoffs, forged shot geometry rejected',()=>{
   assert.ok(s.enemies.filter(e=>e.telegraph).length+(s.tactics.incoming?.length??0)+(s.tactics.fields?.length??0)<=1);tick(s);
  }
 });
+function river(move='bind',group='river'){
+ const s=fixture(group);s.player.x=362;
+ for(const e of s.enemies)e.attackCooldown=999;
+ const e=s.enemies[move==='dance'||move==='song'?1:0];
+ e.cycle.next=move;e.attackCooldown=0;tick(s);
+ assert.equal(e.telegraph.move,move);
+ return s;
+}
+test('thread band resolves once at frozen line, respects cover, walking exit and dodge',()=>{
+ for(const mode of ['stand','cover','walk','dodge']){
+  const s=river();const a=restoreBattle(s.content,s.progress,captureBattle(s));
+  if(mode==='cover')getZone(a).walls.push({x:455,y:320,width:3,height:140});
+  for(let i=0;i<60;i++)step(a,{x:0,y:mode==='walk'?1:0,dodge:mode==='dodge'&&i===57});
+  assert.equal(!!a.heroCombat.dobrynya.snared,mode==='stand');assert.equal(a.player.hp,125);
+ }
+});
+test('snared speed 75%, dodge and skill stay available, active and reserve timers cannot refresh',()=>{
+ const s=river('bind','hut'),d=s.heroCombat.dobrynya;
+ d.curse={owner:s.enemies[1].id,until:220};tick(s,60);
+ assert.deepEqual(d.snared,{until:166,lockUntil:286});assert.ok(d.curse);
+ const free=restoreBattle(s.content,s.progress,captureBattle(s));delete free.heroCombat.dobrynya.snared;
+ const x=s.player.x;for(const a of [s,free])step(a,{x:-1,y:0});
+ assert.ok(Math.abs((x-s.player.x)/(x-free.player.x)-.75)<.00001);
+ for(const a of [s,free])step(a,{x:0,y:1,dodge:true});
+ assert.equal(s.player.y,free.player.y);assert.ok(s.dodgeRemaining>0);
+ tick(s,12);step(s,{x:0,y:0,ability1:true});assert.ok(d.parryUntil>s.tick);
+ const e=s.enemies[0];
+ for(let i=0;i<2;i++){
+  e.cycle.next='bind';e.attackCooldown=0;tick(s,61);
+  assert.deepEqual(d.snared,{until:166,lockUntil:286});
+ }
+ const a=river();tick(a,60);command(a,{type:'swap',id:'vasilisa'});
+ assert.equal(a.activeHeroId,'vasilisa');assert.ok(a.heroCombat.dobrynya.snared);assert.ok(!a.heroCombat.vasilisa.snared);
+ const b=captureBattle(a);b.heroCombat.dobrynya.snared.lockUntil+=300;assert.throws(()=>restoreBattle(a.content,a.progress,b));
+ tick(a,225);assert.ok(!a.heroCombat.dobrynya.snared);
+});
+test('song and thread do direct damage, projectile survives caster death, never tracks or roots',()=>{
+ for(const move of ['thread','song']){
+  const s=river(move),e=s.enemies[move==='thread'?0:1];
+  tick(s,Math.round(e.telegraph.duration*60));assert.equal(s.tactics.incoming[0].move,move);
+  e.hp=1;e.x=s.player.x+81;e.y=s.player.y;step(s,{x:0,y:0,ability2:true});tick(s,16);
+  assert.equal(e.hp,0);assert.equal(s.tactics.incoming.length,1);tick(s,75);
+  assert.equal(s.player.hp,move==='thread'?113:110);assert.equal(s.heroCombat.dobrynya.snared,undefined);
+ }
+});
+test('dance after resume has four discrete pulses, time between pulses to cross, no slow or forced movement',()=>{
+ for(const mode of ['stay','cross','walk']){
+  const s=river('dance');tick(s,66);assert.equal(s.tactics.fields[0].move,'dance');
+  const a=restoreBattle(s.content,s.progress,captureBattle(s));
+  for(let i=1;i<=120;i++){
+    if(mode==='cross')a.player.y=i%30===0?550:380;
+    step(a,{x:0,y:mode==='walk'?1:0});
+    assert.equal(a.player.hp,125-6*(mode==='stay'?Math.floor(i/30):mode==='walk'&&i>=30?1:0));
+    if(mode==='stay')assert.equal(a.player.y,380);
+  }
+  assert.equal(a.tactics.fields.length,0);assert.ok(!a.heroCombat.dobrynya.snared);
+ }
+});
+test('E1 combinations share one danger slot, both actors commit, unchanged wolf definition',()=>{
+ for(const group of ['river','ford','pursuit','hut','steamhouse','bath']){
+  const s=fixture(group),seen=new Set();
+  for(const e of s.enemies)e.attackCooldown=0;
+  if(group==='pursuit'||group==='ford')
+    assert.deepEqual(s.content.enemies.find(d=>d.id==='volkolak'),ordinary.enemies.find(d=>d.id==='volkolak'));
+  for(let i=0;i<450;i++){
+    s.invulnerableFor=.1;tick(s);
+    const tells=s.enemies.filter(e=>e.telegraph);
+    for(const e of tells)seen.add(e.definitionId);
+    assert.ok(tells.length+(s.tactics.incoming?.length??0)+(s.tactics.fields?.length??0)<=1,group);
+  }
+  assert.equal(seen.size,2,group);
+ }
+});

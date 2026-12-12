@@ -103,7 +103,7 @@ export function restoreBattle(content:Content,progress:ProgressView,raw:unknown,
    if(e.telegraph){
      const p=patterns[cycle!.next];
      assert(e.telegraph.move===cycle!.next&&e.telegraph.radius===p.radius&&e.telegraph.duration===p.seconds&&
-       (p.kind==='shot'?vec(e.telegraph.start):e.telegraph.start===undefined),'enemy intent');
+       (p.kind==='shot'||p.kind==='band'?vec(e.telegraph.start):e.telegraph.start===undefined),'enemy intent');
    }
   }else assert(!e.cycle&&!e.telegraph?.move&&!e.telegraph?.start,'unexpected enemy cycle');
   if(e.kind==='object')assert(e.x===spawn.x&&e.y===spawn.y&&e.telegraph===null,'static target');
@@ -138,10 +138,13 @@ export function restoreBattle(content:Content,progress:ProgressView,raw:unknown,
  assert(int(b.dodgeCharges,0,content.combat.dodgeCharges)&&num(b.dodgeRechargeRemaining,0,content.combat.dodgeRechargeSeconds)&&num(b.dodgeRemaining,0,.16)&&num(b.invulnerableFor,0,.2)&&num(b.swapCooldown,0,content.combat.swapCooldown)&&dir(b.dodgeDirection),'dodge and swap');
  assert(rec(b.tactics)&&Array.isArray(b.tactics.zones)&&b.tactics.zones.length<=1,'tactical zones');
  for(const z of b.tactics.zones)assert(z.owner==='yaga'&&squad.includes(z.owner)&&vec(z)&&z.radius===CHARM_RADIUS&&num(z.damage,0)&&int(z.pulses,0,3)&&int(z.nextTick,b.tick+1,b.tick+30)&&canStand(z,6,zone.walls,zone.bounds),'charm state');
+ for(const h of Object.values(b.heroCombat))if(h.snared!==undefined)
+   assert(rec(h.snared)&&b.enemies.some(e=>e.definitionId==='kikimora')&&int(h.snared.until,0,b.tick+105)
+     &&h.snared.lockUntil===h.snared.until+120&&h.snared.lockUntil>b.tick,'thread timer');
  for(const h of Object.values(b.heroCombat))if(h.curse!==undefined)
    assert(rec(h.curse)&&b.enemies.some(e=>e.id===h.curse!.owner&&e.definitionId==='zlyden'&&e.hp>0)&&int(h.curse.until,0,b.tick+240),'curse');
  const {fields=[],incoming=[]}=b.tactics;
- assert(Array.isArray(fields)&&Array.isArray(incoming)&&fields.length+incoming.length<=1,'hazard budget');
+ assert(Array.isArray(fields)&&Array.isArray(incoming)&&fields.length+incoming.length+(b.enemies.some(e=>e.cycle)?b.enemies.filter(e=>e.telegraph).length:0)<=1,'hazard budget');
  for(const field of fields){
    const owner=b.enemies.find(e=>e.id===field.owner);
    assert(owner?.hp&&moves[owner.definitionId]?.includes(field.move)&&patterns[field.move].kind==='field'&&vec(field)

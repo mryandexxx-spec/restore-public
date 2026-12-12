@@ -28,13 +28,16 @@ export function threatened(actor:Vec2 & {radius:number},w:Telegraph){
 export function warning(s:GameState,e:Enemy,walls:readonly Rect[]):Telegraph|null{
   const move=e.cycle!.next,p=patterns[move];
   if(distance(e,s.player)>p.range)return null;
-  // Serialize major danger. Do not shift committed geometry or cancel it on dodge.
-  if(s.enemies.some(other=>other!==e&&other.hp>0&&other.telegraph)
-    ||s.tactics?.incoming?.length||s.tactics?.fields?.length)return null;
-  const line=p.kind==='shot';
+  if(dangerBusy(s,e))return null;
+  const line=p.kind==='shot'||p.kind==='band';
   const point=line?lineEnd(e,s.player,move,walls):xy(s.player);
   if(line&&distance(e,point)<distance(e,s.player)-s.player.radius)return null;
   return {...point,move,issuedTick:s.tick,remaining:p.seconds,duration:p.seconds,radius:p.radius,...(line?{start:xy(e)}:{})};
+}
+export function dangerBusy(s:GameState,e:Enemy){
+  // Serialize major danger. Do not shift committed geometry or cancel it on dodge.
+  return s.enemies.some(other=>other!==e&&other.hp>0&&other.telegraph)
+    ||!!s.tactics?.incoming?.length||!!s.tactics?.fields?.length;
 }
 export function release(s:GameState,e:Enemy,w:Telegraph,walls:readonly Rect[]){
   const move=w.move!,p=patterns[move],t=s.tactics!;
@@ -52,7 +55,7 @@ export function clearSource(s:GameState,id:string){
   if(s.tactics?.fields)s.tactics.fields=s.tactics.fields.filter(f=>f.owner!==id);
   for(const h of Object.values(s.heroCombat))if(h.curse?.owner===id)delete h.curse;
 }
-type Contact=(enemy:Enemy,move:Move)=>void;
+type Contact=(enemy:Enemy,move:Move,shot?:HostileShot)=>void;
 export function advanceHazards(s:GameState,walls:readonly Rect[],contact:Contact){
   const t=s.tactics;
   if(!t)return;
@@ -66,7 +69,7 @@ export function advanceHazards(s:GameState,walls:readonly Rect[],contact:Contact
     if(hit!==null||at<=1||left<=p.speed/60){
       t.incoming!.splice(t.incoming!.indexOf(shot),1);
       const source=s.enemies.find(e=>e.id===shot.owner);
-      if(source&&hit!==null&&hit<at&&!walls.some(r=>segmentRect(shot,s.player,r,0)!==null))contact(source,shot.move);
+      if(source&&hit!==null&&hit<at&&!walls.some(r=>segmentRect(shot,s.player,r,0)!==null))contact(source,shot.move,shot);
     }else Object.assign(shot,end);
   }
   for(const field of [...(t.fields??[])]){

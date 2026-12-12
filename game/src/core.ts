@@ -1,4 +1,4 @@
-import {advanceHazards,clearSource,release,threatened,warning as makeWarning,type Field,type HostileShot} from './hostile.js';
+import {advanceHazards,dangerBusy,clearSource,release,threatened,warning as makeWarning,type Field,type HostileShot} from './hostile.js';
 import {cycleFor,drainAmount,approach,moves,patterns,type EnemyCycle,type Move} from './bestiary.js';
 import {getMap,sessionGates} from './graybox-layout.js';
 import {encounterUnlocked} from './content.js';
@@ -30,6 +30,7 @@ export interface GameEvent { id: number; tick: number; type: 'scout' | 'enter' |
 export interface HeroCombatState {
   cooldowns: { auto: number; ability1: number; ability2: number }; ultimate: number;
   shield?: { hp: number; until: number; chargeLeft: number; source?: string }; focusUntil?: number;
+  snared?:{until:number;lockUntil:number};
   curse?:{owner:string;until:number};
   parryUntil?: number; boostUntil?: number; feastUntil?: number; wardBudget?: number;
 }
@@ -709,9 +710,13 @@ function recordDodge(s: GameState): void {
   const walls=getZone(s).walls;
   const threats=s.enemies.filter(e=>e.hp>0&&e.telegraph&&e.telegraph.issuedTick!==undefined&&threatened(s.player,e.telegraph)&&clearLine(e,s.player,walls))
     .map(e=>({enemyId:e.id,issuedTick:e.telegraph!.issuedTick!}));
+  for(const shot of s.tactics.incoming??[]){
+    if(segmentCircle(shot,shot.end,s.player,patterns[shot.move].radius+s.player.radius)!==null&&clearLine(shot,s.player,walls))
+      threats.push({enemyId:shot.owner,issuedTick:shot.issuedTick});
+  }
   if(threats.length)s.tactics.evade={heroId:s.activeHeroId,until:s.tick+42,threats};else delete s.tactics.evade;
 }
-function confirmDodge(s: GameState, enemy: Enemy, warning: Telegraph, avoided: boolean): void {
+function confirmDodge(s: GameState, enemy: Enemy, warning: Pick<Telegraph,'issuedTick'>, avoided: boolean): void {
   const evade=s.tactics?.evade;
   if(!evade||evade.until<s.tick||evade.heroId!==s.activeHeroId||!avoided||!evade.threats.some(t=>t.enemyId===enemy.id&&t.issuedTick===warning.issuedTick))return;
   const combat=s.heroCombat[evade.heroId]!;
@@ -726,6 +731,7 @@ export function step(s: GameState, input: Input, dt: number = FIXED_DT, movement
   for (const combat of Object.values(s.heroCombat)) {
     for (const key of ['auto','ability1','ability2'] as const) combat.cooldowns[key]=Math.max(0,combat.cooldowns[key]-dt);
     if(s.tactics){
+      if(combat.snared&&combat.snared.lockUntil<=s.tick)delete combat.snared;
       if(combat.curse&&combat.curse.until<=s.tick)delete combat.curse;
       if(combat.shield&&(combat.shield.until<=s.tick||combat.shield.hp<=0))delete combat.shield;
       for(const field of ['parryUntil','boostUntil','feastUntil'] as const)
@@ -762,7 +768,8 @@ export function step(s: GameState, input: Input, dt: number = FIXED_DT, movement
   const zone = getZone(s), hero = getActiveHero(s), dashing = s.dodgeRemaining > 0;
   // Free exploration has a brisker travel pace. Arena movement, dodge timing and
   // enemy pursuit retain their combat values; analogue strength and hero ratios stay intact.
-  const moveSpeed = hero.speed * (s.phase === 'world' ? 1.5 : 1);
+  const snared=(s.heroCombat[s.activeHeroId]!.snared?.until??0)>s.tick;
+  const moveSpeed = hero.speed * (s.phase === 'world' ? 1.5 : snared ? .75 : 1);
   const velocity = dashing ? { x: s.dodgeDirection.x * 650, y: s.dodgeDirection.y * 650 } : { x: move.x * moveSpeed, y: move.y * moveSpeed };
   const requests: MovementRequest[] = [{ id: 'player', x: s.player.x, y: s.player.y, radius: s.player.radius, vx: velocity.x, vy: velocity.y }];
   const alive = s.enemies.filter(e => e.hp > 0);
@@ -858,8 +865,11 @@ export function step(s: GameState, input: Input, dt: number = FIXED_DT, movement
       event(s, 'attack', 'player', target.id);
     }
   }
-  advanceHazards(s,zone.walls,(source,move)=>{
-    if(s.invulnerableFor>0)return;
+  advanceHazards(s,zone.walls,(source,move,shot)=>{
+    if(s.invulnerableFor>0){
+      if(shot)confirmDodge(s,source,shot,true);
+      return;
+    }
     const recipient=s.heroCombat[s.activeHeroId]!;
     if(move==='curse'){
       if(source.hp>0&&!recipient.curse){
@@ -884,6 +894,15 @@ export function step(s: GameState, input: Input, dt: number = FIXED_DT, movement
           enemy.cycle.next=move===pair[0]?pair[1]:pair[0];
           pose(enemy,'attack',.45);
           enemy.attackCooldown=profile.kind==='field'?3.1:drain?1.55:def.cooldown;
+          if(profile.kind==='band'){
+            const inside=threatened(s.player,warning)&&clearLine(warning.start!,s.player,zone.walls);
+            confirmDodge(s,enemy,warning,!inside||s.invulnerableFor>0);
+            if(inside&&s.invulnerableFor<=0&&!combat.snared){
+              combat.snared={until:s.tick+105,lockUntil:s.tick+225};
+              effect(s,'pulse',s.player,32,.32,0xff9672);
+            }
+            continue;
+          }
           if(profile.kind!=='melee'){
             release(s,enemy,warning,zone.walls);
             continue;
@@ -934,6 +953,7 @@ export function step(s: GameState, input: Input, dt: number = FIXED_DT, movement
         effect(s,'telegraph',intent,intent.radius,intent.duration,0xe58c73).tell=intent.move;
         continue;
       }
+      if(enemy.art==='wolf'&&s.enemies.some(actor=>actor.cycle)&&dangerBusy(s,enemy))continue;
       const duration=enemy.art==='wolf'?WOLF_BITE_SECONDS:def.telegraphSeconds;
       if(enemy.art==='wolf')enemy.facing=unit({x:s.player.x-enemy.x,y:s.player.y-enemy.y});
       enemy.telegraph = { x: s.player.x, y: s.player.y, radius: def.telegraphRadius, remaining: duration, duration, ...(s.tactics?{issuedTick:s.tick}:{}) };
