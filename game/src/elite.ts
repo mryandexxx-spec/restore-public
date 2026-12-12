@@ -42,7 +42,8 @@ export function sectorContact(actor:Vec2&{radius:number},w:Telegraph){
   const d=Math.hypot(dx,dy);
   if(d>w.radius+actor.radius)return false;
   const axis=Math.atan2(w.y-origin.y,w.x-origin.x);
-  const a=Math.acos(Math.max(-1,Math.min(1,Math.cos(Math.atan2(dy,dx)-axis))));
+  const relative=Math.atan2(dy,dx)-axis;
+  const a=Math.abs(Math.atan2(Math.sin(relative),Math.cos(relative)));
   const delta=a-halfArc(w.move!);
   if(delta<=0)return true;
   // Distance to the nearest point of the finite radial edge, including corners.

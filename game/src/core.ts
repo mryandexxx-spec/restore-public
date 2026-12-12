@@ -390,7 +390,11 @@ function clearLine(a: Vec2, b: Vec2, walls: readonly Rect[]): boolean {
   return true;
 }
 function steering(enemy: Enemy, target: Vec2, zone: ZoneDef): Vec2 {
-  if (enemy.kind==='object'||enemy.cycle&&enemy.pose==='attack'||enemy.cycle?.memory&&enemy.cycle.recovery&&enemy.attackCooldown>(enemy.cycle.recovery==='blight'?2:.1)||distance(enemy,target)<approach(enemy)||enemy.telegraph) return { x: 0, y: 0 };
+  // A hit pose must not move an elite out of the promised recovery window.
+  const recovery=enemy.cycle?.memory&&enemy.cycle.recovery;
+  const resting=recovery&&enemy.attackCooldown>(recovery==='blight'?2:.1);
+  if(enemy.kind==='object'||resting||enemy.telegraph||enemy.cycle&&enemy.pose==='attack'||
+     distance(enemy,target)<approach(enemy))return {x:0,y:0};
   const desired = unit({ x: target.x - enemy.x, y: target.y - enemy.y }), angle = Math.atan2(desired.y, desired.x);
   let best: Vec2 = { x: 0, y: 0 }, score = -Infinity;
   // The foundation has bounded local steering, not general pathfinding or adaptive AI.

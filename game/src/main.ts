@@ -433,7 +433,7 @@ function updateUI(): void {
       image.dataset.encounter=encounter.id;
       const sheet=!!foe;
       image.classList.toggle('foe-strip',sheet);
-      image.src=sheet?import.meta.env.BASE_URL+'actors/bestiary-scout.webp':artURL('sentinel');
+      image.src=sheet?artURL('bestiary-scout'):artURL('sentinel');
       image.style.setProperty('--frame',String(foe?Object.keys(bestiaryData).indexOf(foe):0));
     }
     image.alt=encounter.enemySpawns.map(e=>getDefinition(gameContent.enemies,e.enemyId).name).join(', ');

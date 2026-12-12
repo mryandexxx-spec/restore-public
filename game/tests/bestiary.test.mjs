@@ -333,3 +333,40 @@ test('elite memory is bounded per encounter, survives actual checkpoint, rejects
  assert.throws(()=>restoreBattle(integrated,a.progress,forged));
  assert.deepEqual(stage(3).enemies[0].cycle.memory,[]);
 });
+test('elite resume accepts every committed tick, rejects displaced pivots and forged clock',()=>{
+ for(const n of [3,5]){
+  const s=elite(n);
+  while(s.enemies[0].telegraph){
+   const b=captureBattle(s);
+   assert.deepEqual(captureBattle(restoreBattle(integrated,s.progress,b)),b);
+   const moved=structuredClone(b);
+   moved.enemies[0].telegraph.start.x+=12;
+   assert.throws(()=>restoreBattle(integrated,s.progress,moved));
+   b.enemies[0].telegraph.remaining+=.05;
+   assert.throws(()=>restoreBattle(integrated,s.progress,b));
+   tick(s);
+  }
+ }
+});
+test('second pulse uses the current hero and can be warded, a fatal hit cancels it',()=>{
+ for(const kill of [false,true]){
+  const s=stage(3),e=s.enemies[0];s.player.x=556;
+  e.cycle.memory=['early','early'];e.attackCooldown=0;tick(s,73);
+  assert.ok(e.telegraph.second);
+  if(kill){
+   e.hp=1;step(s,{x:0,y:0,ability2:true});tick(s,31);
+   assert.equal(s.result.kind,'victory');assert.equal(e.telegraph,null);assert.equal(s.player.hp,113);
+  }else{
+   assert.ok(command(s,{type:'swap',id:'vasilisa'}));
+   s.heroCombat.vasilisa.shield={source:'vasilisa',chargeLeft:0,hp:24,until:220};tick(s,30);
+   assert.equal(s.player.hp,100);assert.equal(s.heroCombat.vasilisa.shield.hp,12);assert.equal(s.heroHp.dobrynya,113);
+  }
+ }
+});
+test('two distant samples change Likho priority even after the player closes; close memory prefers sweep',()=>{
+ const s=stage(5),e=s.enemies[0];e.cycle.recovery='axe';e.cycle.memory=['far'];
+ assert.equal(chooseMove(e,94),'axe');e.cycle.memory.push('far');
+ assert.equal(chooseMove(e,94),'blight');e.cycle.memory=['near','near','far'];
+ assert.equal(chooseMove(e,94),'sweep');e.cycle.recovery='sweep';
+ assert.equal(chooseMove(e,94),'axe');
+});

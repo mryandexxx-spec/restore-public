@@ -15,6 +15,7 @@
   },
   "include": [
     "src/content.ts",
+    "src/ui-assets.ts",
     "src/world-assets.ts",
     "src/grass-assets.ts",
     "src/landscape-assets.ts",

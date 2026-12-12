@@ -1,6 +1,11 @@
 // Approved R5 production derivatives; see docs/ui-factory.md.
 import { heroPortraits } from './hero-atlases.js';
+export const scoutStrip = {
+  key:'bestiary-scout',file:'actors/bestiary-scout.webp',width:2048,height:256,bytes:104568,
+  sha256:'8fe7a7469fe3dbc47736e44cfe111f0c6cb1b8a7b05ab0fbad036a4b7965e08b'
+};
 export const UI_ART = {
+  'bestiary-scout':scoutStrip.file,
   'portrait-dobrynya': heroPortraits.dobrynya.file,
   'portrait-vasilisa': heroPortraits.vasilisa.file,
   "r4-hero-arch": "ui/r4-hero-arch-74ef8ec1c18d.png",

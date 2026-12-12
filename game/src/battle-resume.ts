@@ -107,6 +107,13 @@ export function restoreBattle(content:Content,progress:ProgressView,raw:unknown,
      const w=e.telegraph,p=patterns[cycle!.next];
      assert((w.second===undefined||w.second===true&&w.move==='echo')&&
        (w.early===undefined||w.early===true&&def.id==='solovey'),'pulse identity');
+     if(cycle?.memory){
+       assert(w.issuedTick!==undefined&&b.tick-w.issuedTick===Math.round((w.duration-w.remaining)*60)+(w.second?Math.round(patterns.echo.seconds*60):0),'elite timing');
+       if(w.second)assert(cycle.memory.filter(v=>v==='early').length>=2,'unannounced echo');
+       if(w.start)assert(w.start.x===e.x&&w.start.y===e.y,'elite pivot');
+       if(w.move==='cry')assert(w.x===e.x&&w.y===e.y,'burst pivot');
+       if(w.move==='blight')assert(Math.hypot(w.x-e.x,w.y-e.y)<=p.range+.001,'field range');
+     }
      assert(e.telegraph.move===cycle!.next&&e.telegraph.radius===p.radius&&e.telegraph.duration===(w.second?ECHO_DELAY:p.seconds)&&
        (p.kind==='shot'||p.kind==='band'||p.kind==='wave'||w.move==='axe'||w.move==='sweep'?vec(w.start)&&Math.hypot(w.x-w.start.x,w.y-w.start.y)<=p.range+.001:e.telegraph.start===undefined),'enemy intent');
    }

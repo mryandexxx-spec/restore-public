@@ -6,6 +6,8 @@ import { dirname, join, matchesGlob } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import { ACTOR_ART_ASSETS, ACTOR_TEXTURE_ASSETS, BODY_ART, WEAPON_ART, WALK_ART, advanceLocomotion, bodyForActor, locomotionProfile, sampleWalkCycle, sampleWalkLeg, selectActorPose } from '../test-build/actor-assets.js';
+import { heroPortraits } from '../test-build/hero-atlases.js';
+import { scoutStrip,UI_ART } from '../test-build/ui-assets.js';
 import { pwaOptions } from '../pwa.config.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..'), publicRoot = join(root, 'public');
@@ -50,7 +52,21 @@ test('painted actor assets match byte provenance, atlas bounds and the offline s
     assert.equal(record.source?.type, 'generated'); assert.equal(record.source?.tool, 'native-imagegen');
   }
   assert.deepEqual(provenance.assets.map(record => record.id).sort(), [...ids].sort());
-  assert.deepEqual(readdirSync(join(publicRoot, 'actors')).filter(file => file.endsWith('.webp') && !file.startsWith('direct-') && !file.startsWith('factory-')).map(file => 'actors/' + file).sort(), [...files].sort(), 'Unused PNG would enter the actor precache');
+  // Registered DOM previews are VP8X derivatives, separate from the OPT1
+  // lossless sprites. Verify each file before including it in the closed set.
+  for(const a of [...Object.values(heroPortraits),scoutStrip]){
+    assert.equal(UI_ART[a.key],a.file);assert.ok(!files.has(a.file));
+    const data=readFileSync(join(publicRoot,a.file));
+    assert.equal(data.length,a.bytes);assert.ok(a.bytes<=pwaOptions.workbox.maximumFileSizeToCacheInBytes);
+    assert.equal(createHash('sha256').update(data).digest('hex'),a.sha256);
+    assert.equal(data.toString('ascii',0,4),'RIFF');assert.equal(data.readUInt32LE(4)+8,data.length);
+    assert.equal(data.toString('ascii',8,16),'WEBPVP8X');
+    assert.equal(data.readUIntLE(24,3)+1,a.width);assert.equal(data.readUIntLE(27,3)+1,a.height);
+    assert.ok(pwaOptions.workbox.globPatterns.some(pattern=>matchesGlob(a.file,pattern)));
+    assert.ok(!pwaOptions.workbox.globIgnores.some(pattern=>matchesGlob(a.file,pattern)));
+    files.add(a.file);
+  }
+  assert.deepEqual(readdirSync(join(publicRoot, 'actors')).filter(file => file.endsWith('.webp') && !file.startsWith('direct-') && !file.startsWith('factory-')).map(file => 'actors/' + file).sort(), [...files].sort(), 'Unregistered WebP would enter the actor precache');
   let trimmedFrames = 0;
   for (const [id, body] of Object.entries(BODY_ART)) {
     assert.equal(body.id, id); assert.ok(Number.isFinite(body.scale) && body.scale > 0);

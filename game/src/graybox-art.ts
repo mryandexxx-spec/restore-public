@@ -83,6 +83,14 @@ export class SectionLandscape {
    this.sceneryMs+=elapsed;this.maxSceneryMs=Math.max(this.maxSceneryMs,elapsed);
    return;
   }
+  // A stationary landmark can land directly on an approaching actor's face.
+  // Hide only the conflicting caption and restore it as the actor passes.
+  const bodies=[state.player,...state.enemies.filter(e=>e.hp>0)].map(a=>project(a.x,a.y));
+  for(const chunk of this.chunks.values())for(const item of chunk.objects){
+   if(!(item instanceof Phaser.GameObjects.Text))continue;
+   item.setVisible(!bodies.some(p=>Math.abs(p.x-item.x)<item.width/2+57&&
+     p.y>item.y-item.height-5&&p.y<item.y+180));
+  }
   this.gateInk.clear();
   for(const path of this.map.paths){const closed=path.requires&&!state.progress.restoredIds.includes(path.requires)||path.openAt&&!(state.visitedPlaces??[]).includes(path.openAt);if(!closed)continue;
    const r=pathGate(this.map,path),p=project(r.x,r.y),q=project(r.x+r.width,r.y+r.height);
