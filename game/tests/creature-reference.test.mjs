@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync,readdirSync} from 'node:fs';
 import {createHash} from 'node:crypto';
+import {bestiaryData} from '../test-build/bestiary-data.js';
 import {creatureData as data} from '../test-build/creature-data.js';
 import {newBoss,damageHead,nextHead,heads,headWorld,headLocal,frameAt,skull,alphaContact,attackReach} from '../test-build/creature-reference-model.js';
 import {pwaOptions} from '../pwa.config.mjs';
@@ -11,8 +12,9 @@ test('creature export provenance, image size, fingerprint, frame bounds and opti
   const receipt=JSON.parse(readFileSync('art-masters/creatures/export-receipt.json'));
   for(const [file,sha]of Object.entries(receipt.inputs))assert.equal(hash(readFileSync('art-masters/creatures/'+file)),sha,file);
   assert.equal(data.frames.length,64);assert.equal(receipt.frameCount,64);
-  assert.deepEqual(readdirSync('public/creatures').sort(),data.assets.map(a=>a.file.slice('creatures/'.length)).sort());
-  for(const asset of data.assets){
+  const catalog=[...data.assets,...Object.values(bestiaryData).map(model=>model.asset)];
+  assert.deepEqual(readdirSync('public/creatures').sort(),catalog.map(a=>a.file.slice('creatures/'.length)).sort());
+  for(const asset of catalog){
     const bytes=readFileSync('public/'+asset.file);assert.equal(bytes.length,asset.bytes);assert.equal(hash(bytes),asset.sha256);
     assert.ok(asset.file.endsWith('-'+asset.sha256.slice(0,16)+'.webp'));assert.ok(bytes.length<=750000);
     assert.ok(asset.width<=2048&&asset.height<=2048&&asset.width*asset.height*4<=8*1024*1024);

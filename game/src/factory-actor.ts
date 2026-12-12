@@ -1,3 +1,4 @@
+import { obscuresHero } from './encounter-art-model.js';
 import { applyAccent, type ActorAccent } from './actor-accent.js';
 import type Phaser from 'phaser';
 import { advanceLocomotion, type LocomotionState } from './actor-assets.js';
@@ -51,10 +52,12 @@ export class FactoryActor {
     if (action) {
       clip = action.clip;
       // The simulation owns both the gesture clock and projectile release.
-      const phase = actor.poseTime % action.cycle;
+      const phase = (actor.poseTime+(action.clip==='sword'?1e-8:0)) % action.cycle;
       index = phase < action.windup - 1e-8
         ? Math.floor(phase / action.windup * item.release)
-        : item.release + Math.floor(Math.max(0, phase - action.windup + 1e-8) * item.fps);
+        : item.release + Math.floor(Math.max(0, phase - action.windup + 1e-8) * (action.clip==='sword'?(item.frames-item.release)/(action.cycle-action.windup):item.fps));
+    } else if ((state.heroCombat[hero]!.parryUntil??0)>state.tick) {
+      clip='sword';index=5;
     } else if (actor.pose === 'hit') {
       clip = 'hit';
       index = Math.floor(actor.poseTime / Math.max(.001, actor.poseRemaining + actor.poseTime) * 17);
@@ -71,7 +74,10 @@ export class FactoryActor {
     index = clip === 'idle' ? index % length : Math.min(length - 1, index);
     const facing = action?.direction ?? actor.facing, mirrored = project(facing.x, facing.y).x < 0;
     const foot = project(actor.x, actor.y);
-    this.root.setPosition(foot.x, foot.y).setDepth(foot.y + .5);
+    let depth=foot.y+.5;
+    for(const enemy of state.enemies)if(obscuresHero(enemy,actor))
+      depth=Math.max(depth,project(enemy.x,enemy.y).y+1);
+    this.root.setPosition(foot.x, foot.y).setDepth(depth);
     this.figure.setScale(mirrored ? -1 : 1, 1);
     drawLayer(this.body, bodyKey, clip, index);
     const held = !!factoryFrames[itemKey][clip];

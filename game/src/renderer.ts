@@ -1,6 +1,7 @@
 import {SectionLandscape,stateMap} from './graybox-art.js';
 import {CreaturePacks} from './creature-packs.js';
 import {creatureData} from './creature-data.js';
+import { bestiaryAssets,bestiaryFrame,BEAST_SCALE } from './bestiary.js';
 import {wolfFrame,wolfMirror,WOLF_SCALE,WOLF_ORIGIN_Y,WOLF_HEALTH_Y,SOURCE_BODY} from './encounter-art-model.js';
 import { CameraImpulse } from './combat-cues.js';
 import { isFactoryHero } from './factory-content.js';
@@ -202,6 +203,14 @@ export function createRenderer(host: HTMLElement, options: RendererOptions): Ren
         at=project(Math.max(bounds.x+insetX,Math.min(bounds.x+bounds.width-insetX,s.player.x)),
           Math.max(bounds.y+insetY,Math.min(bounds.y+bounds.height-insetY,s.player.y)));
         at.y-=60;
+        // Reserve room for the second action in the restored courtyard.
+        // Frame the same approach on both sides of the restoration.
+        if(this.location==='world'&&this.sections?.map.id==='lesorechye'){
+          const yard=this.sections.map.places.find(place=>place.id==='yard')!;
+          const near=Math.max(0,Math.min(1,(370-Math.hypot(s.player.x-yard.x,s.player.y-yard.y))/200));
+          if(this.scale.height<=500)at.y+=62*near;
+          if(this.scale.width<500)at.x+=78*near;
+        }
       } else {
         const target=s.enemies.filter(e=>e.hp>0).sort((a,b)=>Math.hypot(a.x-s.player.x,a.y-s.player.y)-Math.hypot(b.x-s.player.x,b.y-s.player.y))[0];
         const enemy=target?project(target.x,target.y):p;
@@ -292,15 +301,18 @@ export function createRenderer(host: HTMLElement, options: RendererOptions): Ren
     private specialActor(enemy:Enemy,delta:number):boolean {
       if(!enemy.art)return false;
       const p=project(enemy.x,enemy.y),accent=this.feedback.accent(enemy,reducedMotion.matches);
-      const health=(g:Phaser.GameObjects.Graphics)=>{const width=enemy.art==='wolf'?96:68,y=enemy.art==='wolf'?WOLF_HEALTH_Y:-136;g.clear();if(enemy.hp>0)g.fillStyle(0x152b2a,.9).fillRoundedRect(p.x-width/2,p.y+y,width,9,4).fillStyle(enemy.color).fillRoundedRect(p.x-width/2+3,p.y+y+3,(width-6)*enemy.hp/enemy.maxHp,3,1).setDepth(p.y+2);};
-      if(enemy.art==='wolf'){
+      const health=(g:Phaser.GameObjects.Graphics)=>{const width=enemy.art==='wolf'?96:68,y=enemy.art==='wolf'?WOLF_HEALTH_Y:enemy.art==='bestiary'?(enemy.cycle?.memory?-193:-176):-136;g.clear();if(enemy.hp>0)g.fillStyle(0x152b2a,.9).fillRoundedRect(p.x-width/2,p.y+y,width,9,4).fillStyle(enemy.color).fillRoundedRect(p.x-width/2+3,p.y+y+3,(width-6)*enemy.hp/enemy.maxHp,3,1).setDepth(p.y+2);};
+      if(enemy.art==='wolf'||enemy.art==='bestiary'){
         let v=this.wolfViews.get(enemy.id);
         const deathAge=enemy.hp<=0?Math.min(1,(v?.deathAge??0)+Math.max(0,delta)/1000):0;
-        const id=wolfFrame(enemy.hp<=0?{...enemy,poseTime:Math.max(enemy.poseTime,deathAge)}:enemy),f=creatureData.frames[id]!;
+        const sample=enemy.hp<=0?{...enemy,poseTime:Math.max(enemy.poseTime,deathAge)}:enemy;
+        const wolf=enemy.art==='wolf',scale=wolf?WOLF_SCALE:BEAST_SCALE;
+        const id=wolf?wolfFrame(sample):bestiaryFrame(sample);
+        const f=wolf?creatureData.frames[id]!: {key:'creature-'+enemy.definitionId};
         if(!this.textures.exists(f.key))throw Error('Creature pack not prepared');
         if(!v){v={body:this.add.image(p.x,p.y,f.key,String(id)).setOrigin(.5,WOLF_ORIGIN_Y/256),health:this.add.graphics(),deathAge};this.wolfViews.set(enemy.id,v);}
         v.deathAge=deathAge;
-        v.body.setTexture(f.key,String(id)).setPosition(p.x+accent.x,p.y+accent.y).setScale(wolfMirror(enemy)*WOLF_SCALE,WOLF_SCALE).setDepth(p.y+.5).setTint(accent.warmth>.3?0xff8a8a:0xffffff);
+        v.body.setTexture(f.key,String(id)).setPosition(p.x+accent.x,p.y+accent.y).setScale(wolfMirror(enemy)*scale,scale).setDepth(p.y+.5).setTint(accent.warmth>.3?0xff8a8a:0xffffff);
         health(v.health);
       }else{
         let v=this.sourceViews.get(enemy.id);
@@ -373,10 +385,19 @@ export function createRenderer(host: HTMLElement, options: RendererOptions): Ren
       }
       if(s.phase==='arena'&&s.tactics){
         const ring=(x:number,y:number,r:number,color:number,alpha:number)=>{const p=project(x,y);this.effects.fillStyle(color,alpha*.2).fillEllipse(p.x,p.y,r*2*ISO_X*Math.SQRT2,r*2*ISO_Y*Math.SQRT2).lineStyle(2.5,color,alpha).strokeEllipse(p.x,p.y,r*2*ISO_X*Math.SQRT2,r*2*ISO_Y*Math.SQRT2);};
+        for(const cue of s.effects)if(cue.healed){
+          const p=project(cue.x,cue.y),u=1-cue.ttl/cue.maxTtl;
+          for(let n=0;n<3;n++){
+            const t=u*4+n*2.094;
+            this.effects.fillStyle(0x9dffc1,1-u*.65).fillCircle(p.x+Math.cos(t)*28,p.y-42-u*61+Math.sin(t)*9,4-u);
+          }
+        }
         for(const z of s.tactics.zones)ring(z.x,z.y,z.radius,0xc0a1f2,.8);
         const combat=s.heroCombat[s.activeHeroId]!;
         if(combat.shield&&combat.shield.hp>0&&combat.shield.until>s.tick)ring(s.player.x,s.player.y,32,0x88e0bf,.9);
-        if((combat.focusUntil??0)>s.tick)ring(s.player.x,s.player.y,23,0xffdca0,.8);
+        if((combat.parryUntil??0)>s.tick)ring(s.player.x,s.player.y,41,0xffbf55,1);
+        if((combat.feastUntil??0)>s.tick)ring(s.player.x,s.player.y,27,0x9feaff,.95);
+        if(Math.max(combat.focusUntil??0,combat.boostUntil??0)>s.tick)ring(s.player.x,s.player.y,23,0xffdca0,.8);
         for(const enemy of s.enemies){
           const st=enemy.status;if(!st||enemy.hp<=0)continue;
           if(st.slowUntil>s.tick||st.stunUntil>s.tick)ring(enemy.x,enemy.y,enemy.radius+9,0x99c6ff,.82);
@@ -423,11 +444,13 @@ export function createRenderer(host: HTMLElement, options: RendererOptions): Ren
     async prepareEncounter(encounterId){
       if(!active||destroyed||contextLost)throw Error('Scene unavailable');
       const s=options.getState(),encounter=getDefinition(s.content.encounters,encounterId);
-      if(!encounter.enemySpawns.some(spawn=>getDefinition(s.content.enemies,spawn.enemyId).art==='wolf'))return;
-      const bytes=wolfAssets.reduce((sum,a)=>sum+a.width*a.height*4,0)+(factoryResidency?.diagnostics().estimatedRgbaBytes??0);
+      const defs=encounter.enemySpawns.map(spawn=>getDefinition(s.content.enemies,spawn.enemyId));
+      const assets=[...(defs.some(d=>d.art==='wolf')?wolfAssets:[]),...bestiaryAssets(defs.filter(d=>d.art==='bestiary').map(d=>d.id))];
+      if(!assets.length)return;
+      const bytes=assets.reduce((sum,a)=>sum+a.width*a.height*4,0)+(factoryResidency?.diagnostics().estimatedRgbaBytes??0);
       if(bytes>48*1024*1024)throw Error('Encounter image budget exceeded');
       creatures??=new CreaturePacks(active,import.meta.env.BASE_URL);encounterPinned=true;
-      const commit=await creatures.prepare(wolfAssets);commit();
+      const commit=await creatures.prepare(assets);commit();
     },
     cancelEncounterPreparation(){creatures?.cancel();},
     releaseEncounterPreparation(){encounterPinned=false;},

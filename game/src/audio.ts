@@ -1,6 +1,13 @@
 import { soundPriority } from './combat-cues.js';
 import { SOUND_KINDS, soundSamples, type SoundKind } from './sound-recipes.js';
 import type { FeedbackTier } from './core.js';
+const enemySounds:Record<string,[SoundKind,number]>={
+  whistle:['ice-release',1.81],cry:['fire-release',.83],echo:['ice-release',1.16],
+  axe:['blade-hit',.55],sweep:['blade-swing',.79],blight:['ward',.45],
+  thread:['bow-release',1.31],bind:['arrow-hit',.52],song:['ice-release',1.46],dance:['ward',1.19],
+  claw:['blade-swing',.65],drain:['fire-release',.53],absorb:['ward',.74],
+  stone:['fire-hit',.59],steam:['blade-swing',.42],curse:['ice-release',.56],mischief:['bow-release',.67],
+};
 type AudioStatus='off'|'running'|'suspended'|'blocked'|'unavailable';
 type Voice={source:AudioBufferSourceNode;gain:GainNode;priority:number};
 /** One WebAudio stack; synthesis is lazy and buffers are bounded by recipe × 2.
@@ -60,10 +67,14 @@ export class SoundPort {
   }
   play(kind:string,tier:FeedbackTier='auto',variation=0){
     const ctx=this.context;if(this.destroyed||this.paused||!this.wanted||this.status!=='running'||!ctx||ctx.state!=='running'||!this.bus)return;
-    const name=kind==='restore'?'victory':kind==='hit'?'blade-hit':kind==='skill'?'ward':kind;
+    // Pitch variants share existing procedural buffers, including their voice limits.
+    const variantCue=enemySounds[kind];
+    const voiceCue=variantCue?.[0];
+    const name=voiceCue??(kind==='parry'?'blade-hit':kind==='mirror-release'?'ward':kind==='restore'?'victory':kind==='hit'?'blade-hit':kind==='skill'?'ward':kind);
     if(!SOUND_KINDS.includes(name as SoundKind))return;
     const tone=name as SoundKind,priority=soundPriority(tone),now=ctx.currentTime;
-    if(now-(this.recent.get(tone)??-Infinity)<.055){this.dropped++;return;}
+    const cue=voiceCue||kind==='parry'||kind==='mirror-release'?kind:tone;
+    if(now-(this.recent.get(cue)??-Infinity)<.055){this.dropped++;return;}
     if(this.activeEffects.size>=6){
       const weakest=[...this.activeEffects].sort((a,b)=>a.priority-b.priority)[0]!;
       if(weakest.priority>=priority){this.dropped++;return;}
@@ -78,12 +89,15 @@ export class SoundPort {
       buffer=ctx.createBuffer(1,samples.length,ctx.sampleRate);buffer.getChannelData(0).set(samples);this.effects.set(key,buffer);
     }
     const source=ctx.createBufferSource(),gain=ctx.createGain();source.buffer=buffer;
+    if(variantCue)source.playbackRate.value=variantCue[1];
+    if(kind==='mirror-release')source.playbackRate.value=1.85;
+    if(kind==='parry')source.playbackRate.value=1.4;
     gain.gain.value=tier==='ultimate'?1.1:tier==='skill'?.95:.8;
     source.connect(gain);gain.connect(this.bus);
     const voice:Voice={source,gain,priority};this.activeEffects.add(voice);
     source.onended=()=>{this.activeEffects.delete(voice);source.disconnect();gain.disconnect();};
     try{source.start();}catch{this.stopVoice(voice);return;}
-    this.recent.set(tone,now);this.played++;this.counts[tone]=(this.counts[tone]??0)+1;this.peak=Math.max(this.peak,this.activeEffects.size);
+    this.recent.set(cue,now);this.played++;this.counts[cue]=(this.counts[cue]??0)+1;this.peak=Math.max(this.peak,this.activeEffects.size);
   }
   private stopVoice(voice:Voice){voice.source.onended=null;try{voice.source.stop();}catch{}voice.source.disconnect();voice.gain.disconnect();this.activeEffects.delete(voice);}
   private stopSources(){

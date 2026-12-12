@@ -1,0 +1,141 @@
+import type Phaser from 'phaser';
+import type {GameState} from './core.js';
+import {project} from './projection.js';
+import {SECTION} from './graybox-layout.js';
+import {getWorldAsset} from './world-assets.js';
+import {LANDSCAPE_TEXTURE, landscapeFrame, registerLandscapeFrames} from './landscape-assets.js';
+import {createSceneryShadow} from './scenery-light.js';
+import {regionalProps, type RegionalGroundPlan} from './regional-ground.js';
+import {barriers, siteFrames, visibleLandmarks, type SiteFrame} from './regional-sites.js';
+
+type Image = Phaser.GameObjects.Image;
+type Root = {image:Image; cast:Phaser.GameObjects.Container; contact:Phaser.GameObjects.Graphics};
+const atlas=getWorldAsset('lesorechye').key;
+const near=(x:number,y:number,view:Phaser.Geom.Rectangle,margin:number)=>
+  x>=view.left-margin && x<view.right+margin && y>=view.top-margin && y<view.bottom+margin+220;
+
+/** Keep tall crown and label extents independent of floor texture ownership.
+ * An overhanging tree survives retirement of the section containing its foot. */
+export class RegionalScenery {
+  private trees=new Map<string,Root>();
+  private fixed:Root[]=[];
+  private labels:Phaser.GameObjects.Text[]=[];
+  private light:Phaser.GameObjects.Graphics;
+  private embers:{x:number;y:number;curse:boolean}[]=[];
+  private viewKey='';
+  private readonly reduce=window.matchMedia('(prefers-reduced-motion: reduce)');
+  constructor(private scene:Phaser.Scene,private plan:RegionalGroundPlan,restored:readonly string[]) {
+    registerLandscapeFrames(scene);
+    const texture=scene.textures.get(atlas);
+    for(const [name,[x,y,w,h]] of Object.entries(siteFrames)){
+      if(!texture.has(name)&&!texture.add(name,0,x,y,w,h))throw Error('Missing landscape frame '+name);
+    }
+    this.light=scene.add.graphics().setDepth(-300);
+    for(const site of visibleLandmarks(plan.sites,restored)){
+      const p=project(site.x,site.y);
+      const image=this.sprite(p.x,p.y,site.frame,site.width);
+      if(site.frame==='bath'&&!site.ready){
+        // The upper 53px are chimney smoke. No lit hearth while cursed.
+        image.setCrop(0,53,image.width,image.height-53).setTint(0x85829e);
+      }
+      if(site.frame==='briar'||(site.frame==='bath'&&!site.ready)){
+        this.embers.push({...p,curse:true});
+      }else if(site.ready&&!site.returning){
+        this.embers.push({...p,curse:false});
+      }
+      this.fixed.push(this.root(image,site.frame==='rock'?'rock':site.width<60?'pine':'forge'));
+    }
+    for(const gate of barriers(plan.map,restored)){
+      const p=project(gate.x,gate.y);
+      const image=this.sprite(p.x,p.y,'logs',222).setFlipX(gate.flip);
+      if(gate.curse)image.setTint(0xbb8feb);
+      this.fixed.push(this.root(image,'forge'));
+      this.caption(p.x,p.y-126,'×  '+gate.label,gate.curse?'#efceff':'#ffd2aa');
+    }
+    for(const place of plan.map.places){
+      const p=project(place.x,place.y);
+      const site=plan.sites.find(s=>s.place===place.id);
+      const done=!!site?.restorationId&&restored.includes(site.restorationId);
+      const name=done&&place.id==='yard'?'Мастерская':done&&place.id==='thicket'?'Чаща без чар':place.name;
+      this.caption(p.x,p.y+34,name+(done?' ✓':''),done?'#d9efc2':'#ffe6b4');
+    }
+  }
+  private caption(x:number,y:number,text:string,color:string){
+    this.labels.push(this.scene.add.text(x,y,text,{fontFamily:'Georgia,serif',fontSize:'21px',
+      color,stroke:'#142b22',strokeThickness:6}).setResolution(2).setOrigin(.5).setDepth(6000));
+  }
+  private sprite(x:number,y:number,id:SiteFrame|'rock'|'forge-ready'|'forge-ruined',width:number){
+    if(id==='rock'||id==='forge-ruined'||id==='forge-ready'){
+      const asset=getWorldAsset(id),image=this.scene.add.image(x,y,asset.key);
+      return image.setOrigin(asset.anchorX,asset.anchorY).setScale(width/image.width).setDepth(y);
+    }
+    const [,,w,,ax,ay]=siteFrames[id];
+    return this.scene.add.image(x,y,atlas,id).setOrigin(ax,ay).setScale(width/w).setDepth(y);
+  }
+  private root(image:Image,kind:'forge'|'pine'|'rock'):Root{
+    const contact=this.scene.add.graphics().setDepth(-5900);
+    return {image,contact,cast:createSceneryShadow(this.scene,contact,image,kind)};
+  }
+  private retire({image,contact,cast}:Root){
+    cast.destroy();contact.destroy();image.destroy();
+  }
+  private populate(view:Phaser.Geom.Rectangle){
+    const key=[view.left,view.top,view.right,view.bottom].map(n=>Math.floor(n/80)).join('/');
+    if(this.viewKey===key)return;
+    this.viewKey=key;
+    for(const [id,root] of this.trees){
+      if(!near(root.image.x,root.image.y,view,280)){this.retire(root);this.trees.delete(id);}
+    }
+    const start=(n:number)=>Math.floor((n-200)/SECTION)*SECTION;
+    for(let top=start(view.top);top<=view.bottom+420;top+=SECTION){
+      for(let left=start(view.left);left<=view.right+200;left+=SECTION){
+        for(const prop of regionalProps(this.plan,left,top)){
+          if(this.trees.has(prop.id))continue;
+          const p=project(prop.x,prop.y);
+          if(!near(p.x,p.y,view,200))continue;
+          let image:Image;
+          if(prop.kind==='oak')image=this.sprite(p.x,p.y,'oak',prop.width);
+          else if(prop.kind==='pine'||prop.kind==='rock'){
+            const asset=getWorldAsset(prop.kind);
+            image=this.scene.add.image(p.x,p.y,asset.key).setOrigin(asset.anchorX,asset.anchorY);
+          }else{
+            const f=landscapeFrame(prop.kind);
+            image=this.scene.add.image(p.x,p.y,LANDSCAPE_TEXTURE,f.id).setOrigin(f.anchorX,f.anchorY);
+          }
+          image.setScale(prop.width/image.width).setDepth(p.y);
+          this.trees.set(prop.id,this.root(image,prop.kind==='rock'?'rock':'pine'));
+        }
+      }
+    }
+  }
+  update(state:GameState,view:Phaser.Geom.Rectangle){
+    this.populate(view);
+    const p=project(state.player.x,state.player.y);
+    // Keep feet and head legible when walking behind a foreground crown.
+    const fade=({image}:Root)=>{
+      const dx=Math.abs(image.x-p.x),dy=image.y-p.y;
+      image.setAlpha(dy>=0&&dy<image.displayHeight+30&&dx<image.displayWidth*.48+32 ? .32 : 1);
+    };
+    this.trees.forEach(fade);this.fixed.forEach(fade);
+    for(const label of this.labels){
+      const overlap=Math.abs(p.x-label.x)<label.width/2+29&&p.y>label.y-20&&p.y<label.y+137;
+      const clipped=label.x-label.width/2<view.left||label.x+label.width/2>view.right;
+      label.setVisible(!overlap&&!clipped);
+    }
+    const t=this.reduce.matches?0:state.time;
+    const g=this.light.clear();
+    for(const spot of this.embers){
+      if(!near(spot.x,spot.y,view,210))continue;
+      const color=spot.curse?0xa285e9:0xffbc53;
+      for(let i=1;i<=9;i++)g.fillStyle(color,.04).fillEllipse(spot.x,spot.y+20,36*i,14*i);
+      for(let i=0;i<8;i++){
+        const f=(t*.21+i*.37)%1;
+        g.fillStyle(color,Math.sin(Math.PI*f)*.9).fillCircle(spot.x+Math.sin(i*12+f)*107,spot.y+44-101*f,2.7);
+      }
+    }
+  }
+  destroy(){
+    this.trees.forEach(root=>this.retire(root));this.trees.clear();
+    this.fixed.forEach(root=>this.retire(root));this.labels.forEach(label=>label.destroy());this.light.destroy();
+  }
+}

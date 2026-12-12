@@ -1,10 +1,12 @@
+import {bestiaryData} from './bestiary-data.js';
+import {bestiaryFrame,BEAST_SCALE} from './bestiary.js';
 import type {Enemy} from './core.js';
 import {creatureData} from './creature-data.js';
 import {frameAt} from './creature-reference-model.js';
 import {project} from './projection.js';
 import {projectileVisual} from './projectile-visual.js';
 import {segmentRect,type Projectile} from './projectiles.js';
-import type {Rect} from './content.js';
+import type {Rect,Vec2} from './content.js';
 export const WOLF_SCALE=1.08,WOLF_ORIGIN_X=128,WOLF_ORIGIN_Y=220;
 const attack=creatureData.clips['wolf-attack']!;
 export const WOLF_BITE_SECONDS=attack.event!/attack.fps;
@@ -19,26 +21,33 @@ export function wolfFrame(enemy:Enemy):number{
 }
 export const wolfMirror=(e:Enemy)=>e.facing.x-e.facing.y<0?-1:1;
 const masks=new Map<number,{bounds:Rect;bands:Rect[]}>();
-for(const f of creatureData.frames.filter(f=>creatureData.wolfAssets.includes(f.key))){
+function occupied(mask:number[],scale:number){
  const bands:Rect[]=[];
  for(let y=0;y<32;y++){
   let run=-1;
   for(let x=0;x<=32;x++){
-   const filled=x<32&&!!((f.mask[y]!>>>x)&1);
+   const filled=x<32&&!!((mask[y]!>>>x)&1);
    if(filled&&run<0)run=x;
-   if(!filled&&run>=0){bands.push({x:(run*8-WOLF_ORIGIN_X)*WOLF_SCALE,y:(y*8-WOLF_ORIGIN_Y)*WOLF_SCALE,width:(x-run)*8*WOLF_SCALE,height:8*WOLF_SCALE});run=-1;}
+   if(!filled&&run>=0){bands.push({x:(run*8-WOLF_ORIGIN_X)*scale,y:(y*8-WOLF_ORIGIN_Y)*scale,width:(x-run)*8*scale,height:8*scale});run=-1;}
   }
  }
  if(!bands.length)throw Error('Empty creature frame');
  const x=Math.min(...bands.map(b=>b.x)),y=Math.min(...bands.map(b=>b.y));
- masks.set(f.id,{bounds:{x,y,width:Math.max(...bands.map(b=>b.x+b.width))-x,height:Math.max(...bands.map(b=>b.y+b.height))-y},bands});
+ return {bounds:{x,y,width:Math.max(...bands.map(b=>b.x+b.width))-x,height:Math.max(...bands.map(b=>b.y+b.height))-y},bands};
+}
+for(const f of creatureData.frames.filter(f=>creatureData.wolfAssets.includes(f.key)))masks.set(f.id,occupied(f.mask,WOLF_SCALE));
+const silhouettes=new Map<number[],ReturnType<typeof occupied>>();
+function beastMask(enemy:Enemy){
+ const bits=bestiaryData[enemy.definitionId]!.masks[bestiaryFrame(enemy)]!;
+ if(!silhouettes.has(bits))silhouettes.set(bits,occupied(bits,BEAST_SCALE));
+ return silhouettes.get(bits)!;
 }
 export const SOURCE_BODY:Rect={x:-30,y:-110,width:60,height:102};
 /** Keep the health bar above every painted pose as the shared body scale changes. */
 export const WOLF_HEALTH_Y=Math.min(...[...masks.values()].map(shape=>shape.bounds.y))-16;
 export function encounterArtContact(shot:Projectile,travel:number,enemy:Enemy):number|null{
- const foot=project(enemy.x,enemy.y),mirror=enemy.art==='wolf'?wolfMirror(enemy):1;
- const shape=enemy.art==='wolf'?masks.get(wolfFrame(enemy))!:{bounds:SOURCE_BODY,bands:[SOURCE_BODY]};
+ const foot=project(enemy.x,enemy.y),mirror=enemy.art==='source'?1:wolfMirror(enemy);
+ const shape=enemy.art==='bestiary'?beastMask(enemy):enemy.art==='wolf'?masks.get(wolfFrame(enemy))!:{bounds:SOURCE_BODY,bands:[SOURCE_BODY]};
  const box=(r:Rect)=>({x:foot.x+(mirror<0?-r.x-r.width:r.x),y:foot.y+r.y,width:r.width,height:r.height});
  const radius=shot.spec.visual==='arrow'?3:shot.spec.visual==='fire'?10:8;
  const cuts=[0,travel],bend=(shot.visualSpan??shot.maximum)-shot.travelled;
@@ -53,4 +62,15 @@ export function encounterArtContact(shot:Projectile,travel:number,enemy:Enemy):n
   if(first!==null)return travel>0?(from+(to-from)*first)/travel:0;
  }
  return null;
+}
+
+/** Screen-space occlusion test using only the currently drawn wolf mask.
+ * Keep the active figure readable when its chest or head is hidden. */
+export function obscuresHero(enemy:Enemy, hero:Vec2):boolean {
+ if(enemy.art!=='wolf')return false;
+ const a=project(enemy.x,enemy.y),b=project(hero.x,hero.y);
+ if(a.y<b.y || a.y-b.y>135 || Math.abs(a.x-b.x)>145)return false;
+ const x=(b.x-a.x)*wolfMirror(enemy),y=b.y-a.y;
+ return masks.get(wolfFrame(enemy))!.bands.some(r=>
+   r.x<=x+8 && r.x+r.width>=x-8 && r.y<=y-58 && r.y+r.height>=y-100);
 }

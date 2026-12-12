@@ -224,6 +224,35 @@
         "originalBytes": 1133861,
         "originalGitRef": "f54a0ed82eaa1f22e8c261a97999860bde9d696d"
       }
+    },
+    {
+      "id": "lesorechye",
+      "file": "world/lesorechye.webp",
+      "sha256": "47c731ff3dcae061854471285d74070047b4b8eb7da3d46988091e270bef7953",
+      "bytes": 697914,
+      "width": 700,
+      "height": 700,
+      "source": {
+        "type": "generated",
+        "tool": "native-imagegen",
+        "date": "2026-12-12",
+        "attempts": 1,
+        "origin": "Original village, inhabitants and woodland sprite sheet. No third-party inputs. Production provenance only, rights review separate.",
+        "variantOf": null,
+        "originalBytes": false
+      },
+      "encoding": {
+        "format": "lossless-webp",
+        "exactRgba": false,
+        "originalFile": "art-masters/world/lesorechye.png",
+        "originalSha256": "d95ddaa84414f677f12369e3f85b2d34c229807d046ca2c108dc3900d2bd881c",
+        "originalBytes": 2779085,
+        "originalSize": [
+          1254,
+          1254
+        ],
+        "resample": "ImageMagick 7.1.1-43 -filter Lanczos -resize 700x700 -define webp:lossless=true -define webp:method=6"
+      }
     }
   ]
 }

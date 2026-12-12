@@ -29,6 +29,7 @@ function layers(save: SaveSnapshot, content: Content, hero: string, tick = 0): L
       return layer(sourceFile(key), [x!,y!,w!,h!], -fx!, -fy!);
     });
   }
+  if (weapon.kind==='mirror') throw Error('Mirror requires the registered factory actor');
   const direct = !!getDefinition(content.heroes, hero).costumes && (save.settings.directClips || new URLSearchParams(location.search).get('combat') === 'direct' || weapon.kind === 'bow' || outfit === 'scarlet');
   let body: Layer, hand: Layer, hx: number, hy: number, bodyScale: number;
   if (direct) {

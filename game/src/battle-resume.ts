@@ -1,3 +1,5 @@
+import {ECHO_DELAY} from './elite.js';
+import {LIFE_BUDGET,moves,patterns} from './bestiary.js';
 import type {Content,ProgressView,Vec2} from './content.js';
 import {canStand,getDefinition} from './content.js';
 import {getMap} from './graybox-layout.js';
@@ -30,7 +32,7 @@ function safeJson(v:unknown,depth=0):boolean{
 function actor(a:Actor,zone:ReturnType<typeof getZone>){
  assert(rec(a)&&vec(a)&&num(a.radius,1,512)&&num(a.maxHp,1)&&num(a.hp,0,a.maxHp)&&dir(a.facing)&&['idle','walk','attack','skill','dodge','hit','dead'].includes(a.pose)&&num(a.poseTime)&&num(a.poseRemaining,0,1000),'actor fields');
  assert(canStand(a,a.radius,zone.walls,zone.bounds),'actor outside walkable geometry');
- if(a.action)assert(['bow','cast'].includes(a.action.clip)&&num(a.action.windup,0,10)&&num(a.action.cycle,0,10)&&num(a.action.duration,0,30)&&dir(a.action.direction),'gesture');
+ if(a.action)assert((['bow','cast'].includes(a.action.clip)||a.action.clip==='sword'&&a.heroId==='dobrynya')&&num(a.action.windup,.001,10)&&num(a.action.cycle,a.action.windup+.001,10)&&num(a.action.duration,0,30)&&dir(a.action.direction),'gesture');
 }
 function projectileSpec(v:unknown){
  assert(rec(v)&&['arrow','ice','fire'].includes(String(v.visual))&&num(v.speed,1,10000)&&num(v.radius,1,100),'projectile spec');
@@ -70,7 +72,12 @@ export function restoreBattle(content:Content,progress:ProgressView,raw:unknown,
   assert(num(b.heroHp[id],0,s.heroHp[id]!), 'hero HP');
   const h=b.heroCombat[id]!;
   assert(rec(h)&&rec(h.cooldowns)&&['auto','ability1','ability2'].every(k=>num(h.cooldowns[k as keyof typeof h.cooldowns],0,3600))&&num(h.ultimate,0,content.combat.ultimateMax),'hero combat');
-  if(h.shield)assert(id==='vanguard'&&num(h.shield.hp,0,30)&&int(h.shield.until,0,b.tick+180)&&num(h.shield.chargeLeft,0,content.combat.ultimateGainPerHit),'personal shield');
+  if(h.wardBudget!==undefined)assert(id==='vasilisa'&&num(h.wardBudget,0,content.combat.ultimateGainPerHit),'ward budget');
+  if(h.parryUntil!==undefined)assert(id==='dobrynya'&&id===b.activeHeroId&&int(h.parryUntil,0,b.tick+36),'parry');
+  if(h.boostUntil!==undefined)assert(['dobrynya','vasilisa'].includes(id)&&int(h.boostUntil,0,b.tick+(id==='dobrynya'?240:300)),'personal boost');
+  if(h.feastUntil!==undefined)assert(squad.includes('vasilisa')&&int(h.feastUntil,0,b.tick+420),'feast');
+  if(h.shield?.source!==undefined)assert(h.shield.source==='vasilisa'&&squad.includes('vasilisa')&&b.heroCombat.vasilisa?.wardBudget!==undefined&&num(h.shield.hp,0,24)&&int(h.shield.until,0,b.tick+360)&&h.shield.chargeLeft===0,'ward');
+  else if(h.shield)assert(id==='vanguard'&&num(h.shield.hp,0,30)&&int(h.shield.until,0,b.tick+180)&&num(h.shield.chargeLeft,0,content.combat.ultimateGainPerHit),'personal shield');
   if(h.focusUntil!==undefined)assert(id==='ivan'&&int(h.focusUntil,0,b.tick+240),'focus');
  }
  const weapon=progress.items[progress.equipment[b.activeHeroId]!]!.definitionId;
@@ -89,6 +96,28 @@ export function restoreBattle(content:Content,progress:ProgressView,raw:unknown,
   const legacyWolf=def.id==='volkolak'&&def.art==='wolf'&&e.radius===34&&e.maxHp===144&&e.damage===16;
   const currentStats=e.radius===def.radius&&e.maxHp===def.maxHp&&e.damage===def.damage;
   assert(e.definitionId===def.id&&e.kind===def.kind&&e.art===def.art&&(currentStats||legacyWolf)&&e.color===def.color&&num(e.attackCooldown,0,3600),'enemy identity');
+  if(def.art==='bestiary'){
+   const cycle=e.cycle;
+   const pair=moves[def.id]!;
+   assert(!!cycle&&pair.includes(cycle.next)&&int(cycle.healingLeft,0,def.id==='upyr'?LIFE_BUDGET:0)
+     &&(!cycle.recovery||pair.includes(cycle.recovery)),'enemy cycle');
+   assert(pair.length===3?Array.isArray(cycle?.memory)&&cycle.memory.length<=3&&
+     cycle.memory.every(v=>v==='near'||v==='far'||v==='early'&&def.id==='solovey'):cycle?.memory===undefined,'encounter memory');
+   if(e.telegraph){
+     const w=e.telegraph,p=patterns[cycle!.next];
+     assert((w.second===undefined||w.second===true&&w.move==='echo')&&
+       (w.early===undefined||w.early===true&&def.id==='solovey'),'pulse identity');
+     if(cycle?.memory){
+       assert(w.issuedTick!==undefined&&b.tick-w.issuedTick===Math.round((w.duration-w.remaining)*60)+(w.second?Math.round(patterns.echo.seconds*60):0),'elite timing');
+       if(w.second)assert(cycle.memory.filter(v=>v==='early').length>=2,'unannounced echo');
+       if(w.start)assert(w.start.x===e.x&&w.start.y===e.y,'elite pivot');
+       if(w.move==='cry')assert(w.x===e.x&&w.y===e.y,'burst pivot');
+       if(w.move==='blight')assert(Math.hypot(w.x-e.x,w.y-e.y)<=p.range+.001,'field range');
+     }
+     assert(e.telegraph.move===cycle!.next&&e.telegraph.radius===p.radius&&e.telegraph.duration===(w.second?ECHO_DELAY:p.seconds)&&
+       (p.kind==='shot'||p.kind==='band'||p.kind==='wave'||w.move==='axe'||w.move==='sweep'?vec(w.start)&&Math.hypot(w.x-w.start.x,w.y-w.start.y)<=p.range+.001:e.telegraph.start===undefined),'enemy intent');
+   }
+  }else assert(!e.cycle&&!e.telegraph?.move&&!e.telegraph?.start,'unexpected enemy cycle');
   if(e.kind==='object')assert(e.x===spawn.x&&e.y===spawn.y&&e.telegraph===null,'static target');
   if(e.telegraph)assert(e.hp>0&&vec(e.telegraph)&&num(e.telegraph.radius,1,512)&&num(e.telegraph.duration,0,10)&&num(e.telegraph.remaining,0,e.telegraph.duration)&&int(e.telegraph.issuedTick,0,b.tick),'warning');
   if(e.status)assert(['markUntil','slowUntil','slowLockUntil','exposeUntil','stunUntil','controlLockUntil'].every(k=>int(e.status![k as keyof typeof e.status],0,b.tick+600)),'status timers');
@@ -102,6 +131,8 @@ export function restoreBattle(content:Content,progress:ProgressView,raw:unknown,
  assert(int(b.projectileSerial)&&int(b.attackSerial)&&Array.isArray(b.pendingHits)&&b.pendingHits.length<=16&&Array.isArray(b.projectiles)&&b.projectiles.length<=96,'attack bounds');
  for(const h of b.pendingHits){
   assert(rec(h)&&h.heroId===b.activeHeroId&&num(h.remaining,0,10)&&num(h.damage,0)&&num(h.range,1,5000)&&dir(h.direction)&&num(h.coneCos,-1,1)&&['blade','bolt','wave','ward','ultimate'].includes(h.kind)&&(!h.contactTag||tags.includes(h.contactTag)),'pending strike');
+  if(h.support!==undefined)assert(h.heroId==='vasilisa'&&!h.shot&&
+    (h.support==='thread'&&h.kind==='wave'||h.support==='feast'&&h.kind==='ultimate'),'pending support');
   if(h.targetId!==null)assert(b.enemies.some(e=>e.id===h.targetId),'pending target');
   if(h.zoneAt)assert(h.heroId==='yaga'&&vec(h.zoneAt),'pending charm');
   if(h.shield)assert(h.heroId==='vanguard','pending shield');
@@ -113,11 +144,32 @@ export function restoreBattle(content:Content,progress:ProgressView,raw:unknown,
  assert(new Set(b.projectiles.map(p=>p.id)).size===b.projectiles.length,'projectile IDs');
  for(const p of b.projectiles){
   projectileSpec(p.spec);
+  if(p.tacticalTier!==undefined)assert(['auto','skill','ultimate'].includes(p.tacticalTier),'projectile tier');
   assert(int(p.id,1,b.projectileSerial)&&int(p.attackId,1,b.attackSerial)&&squad.includes(p.heroId)&&vec(p)&&dir(p.direction)&&num(p.damage,0)&&num(p.charge,0,content.combat.ultimateGainPerHit)&&num(p.maximum,1,5000)&&num(p.travelled,0,p.maximum+.000001)&&vec(p.emitter)&&int(p.color,0,0xffffff)&&(!p.contactTag||tags.includes(p.contactTag))&&(p.visualSpan===undefined||num(p.visualSpan,1,p.maximum+.000001)),'released projectile');
  }
  assert(int(b.dodgeCharges,0,content.combat.dodgeCharges)&&num(b.dodgeRechargeRemaining,0,content.combat.dodgeRechargeSeconds)&&num(b.dodgeRemaining,0,.16)&&num(b.invulnerableFor,0,.2)&&num(b.swapCooldown,0,content.combat.swapCooldown)&&dir(b.dodgeDirection),'dodge and swap');
  assert(rec(b.tactics)&&Array.isArray(b.tactics.zones)&&b.tactics.zones.length<=1,'tactical zones');
  for(const z of b.tactics.zones)assert(z.owner==='yaga'&&squad.includes(z.owner)&&vec(z)&&z.radius===CHARM_RADIUS&&num(z.damage,0)&&int(z.pulses,0,3)&&int(z.nextTick,b.tick+1,b.tick+30)&&canStand(z,6,zone.walls,zone.bounds),'charm state');
+ for(const h of Object.values(b.heroCombat))if(h.snared!==undefined)
+   assert(rec(h.snared)&&b.enemies.some(e=>e.definitionId==='kikimora')&&int(h.snared.until,0,b.tick+105)
+     &&h.snared.lockUntil===h.snared.until+120&&h.snared.lockUntil>b.tick,'thread timer');
+ for(const h of Object.values(b.heroCombat))if(h.curse!==undefined)
+   assert(rec(h.curse)&&b.enemies.some(e=>e.id===h.curse!.owner&&e.definitionId==='zlyden'&&e.hp>0)&&int(h.curse.until,0,b.tick+240),'curse');
+ const {fields=[],incoming=[]}=b.tactics;
+ assert(Array.isArray(fields)&&Array.isArray(incoming)&&fields.length+incoming.length+(b.enemies.some(e=>e.cycle)?b.enemies.filter(e=>e.telegraph).length:0)<=1,'hazard budget');
+ for(const field of fields){
+   const owner=b.enemies.find(e=>e.id===field.owner);
+   assert(owner?.hp&&moves[owner.definitionId]?.includes(field.move)&&patterns[field.move].kind==='field'&&vec(field)
+     &&int(field.remaining,1,4)&&int(field.nextTick,b.tick+1,b.tick+30),'hostile field');
+ }
+ for(const shot of incoming){
+   const owner=b.enemies.find(e=>e.id===shot.owner);
+   assert(owner&&moves[owner.definitionId]?.includes(shot.move)&&patterns[shot.move].kind==='shot'
+     &&vec(shot)&&vec(shot.start)&&vec(shot.end)&&int(shot.issuedTick,0,b.tick),'hostile shot');
+   const span=Math.hypot(shot.start.x-shot.end.x,shot.start.y-shot.end.y);
+   assert(span<=patterns[shot.move].range+.001&&Math.hypot(shot.x-shot.start.x,shot.y-shot.start.y)+
+     Math.hypot(shot.x-shot.end.x,shot.y-shot.end.y)<=span+.001,'hostile trajectory');
+ }
  const evade=b.tactics.evade;
  if(evade)assert(evade.heroId==='ivan'&&b.activeHeroId==='ivan'&&int(evade.until,b.tick,b.tick+42)&&Array.isArray(evade.threats)&&evade.threats.length<=b.enemies.length&&evade.threats.every(t=>b.enemies.some(e=>e.id===t.enemyId)&&int(t.issuedTick,0,b.tick)),'evade state');
  const copy=structuredClone(b);

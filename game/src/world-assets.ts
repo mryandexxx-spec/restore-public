@@ -12,6 +12,7 @@ export interface WorldAsset {
   readonly usage?: 'atlas';
 }
 export const WORLD_ASSETS: readonly WorldAsset[] = [
+  { id: 'lesorechye', key: 'world-lesorechye', file: 'world/lesorechye.webp', anchorX: .5, anchorY: 1, width: 700, usage: 'atlas' },
   { id: 'bridge-ready', key: 'world-bridge-ready', file: 'world/bridge-ready.webp', anchorX: .5, anchorY: .485, width: 310 },
   { id: 'bridge-ruined', key: 'world-bridge-ruined', file: 'world/bridge-ruined.webp', anchorX: .5, anchorY: .485, width: 310 },
   { id: 'forge-ready', key: 'world-forge-ready', file: 'world/forge-ready.webp', anchorX: .5, anchorY: .82, width: 320 },

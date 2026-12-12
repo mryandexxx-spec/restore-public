@@ -76,6 +76,7 @@ export class PaintedActor {
     if (this.actorId !== actor.id || body.id !== this.bodyArt.id) { this.motion = null; this.contacts = {}; }
     this.actorId = actor.id; this.bodyArt = body;
     const equipment = player ? getWeapon(state) : state.content.weapons[0]!;
+    if (equipment.kind==='mirror') throw Error('Mirror requires the registered factory actor');
     this.weaponId = equipment.kind === 'bow' ? 'staff' : equipment.kind; // Bow views are routed to DirectActor.
     this.pose = selectActorPose(actor, equipment.windup, !player, this.weaponId);
     const previous = this.motion, at = project(actor.x, actor.y), face = project(actor.facing.x, actor.facing.y);

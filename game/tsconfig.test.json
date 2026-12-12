@@ -15,6 +15,7 @@
   },
   "include": [
     "src/content.ts",
+    "src/ui-assets.ts",
     "src/world-assets.ts",
     "src/grass-assets.ts",
     "src/landscape-assets.ts",
@@ -40,7 +41,9 @@
     "src/sound-recipes.ts",
     "src/factory-plan.ts",
     "src/graybox-content.ts",
+    "src/bestiary-region.ts",
     "src/map-navigation.ts",
-    "src/creature-reference-model.ts"
+    "src/creature-reference-model.ts",
+    "src/regional-ground.ts"
   ]
 }
