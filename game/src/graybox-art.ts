@@ -1,4 +1,4 @@
-import type Phaser from 'phaser';
+import Phaser from 'phaser';
 import type {GameState} from './core.js';
 import {getMap,CELL,SECTION,SECTION_CAP,visibleSections,walkableCell,pathPoints,pathGate,type PlayableMap} from './graybox-layout.js';
 import {project} from './projection.js';
@@ -40,11 +40,12 @@ export class SectionLandscape {
    ctx.strokeStyle=open?'rgba(181,164,119,.44)':'rgba(98,92,76,.6)';ctx.beginPath();pathPoints(this.map,path).forEach((p,i)=>{const a=project(p.x,p.y);if(i)ctx.lineTo(a.x-left,a.y-top);else ctx.moveTo(a.x-left,a.y-top);});ctx.stroke();
   }
   }
-  texture.refresh();const objects:Phaser.GameObjects.GameObject[]=[this.scene.add.image(left,top,key).setOrigin(0).setDepth(-7000)];
-  if(this.regional){
-   // Cover subpixel raster gaps between neighbouring transformed quads.
-   (objects[0] as Phaser.GameObjects.Image).setDisplaySize(SECTION+1,SECTION+1);
-  }else{
+  // setWrap uploads the painted canvas in Phaser 4.2.1. A second refresh
+  // would restore REPEAT on power-of-two textures and sample the opposite edge.
+  if(this.regional)texture.setWrap(Phaser.Textures.WrapMode.CLAMP_TO_EDGE);
+  else texture.refresh();
+  const objects:Phaser.GameObjects.GameObject[]=[this.scene.add.image(left,top,key).setOrigin(0).setDepth(-7000)];
+  if(!this.regional){
    for(let y=y0;y<y1;y+=CELL*2)for(let x=x0;x<x1;x+=CELL*2){if(walkableCell(this.map,x,y))continue;
    const p=project(x+40,y+40);if(p.x<left||p.x>=left+SECTION||p.y<top||p.y>=top+SECTION)continue;
    const asset=getWorldAsset((x/CELL+y/CELL)%6?'pine':'rock');const scale=asset.id==='pine'?.52:.7;

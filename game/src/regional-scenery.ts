@@ -94,7 +94,8 @@ export class RegionalScenery {
           const p=project(prop.x,prop.y);
           if(!near(p.x,p.y,view,200))continue;
           let image:Image;
-          if(prop.kind==='pine'||prop.kind==='rock'){
+          if(prop.kind==='oak')image=this.sprite(p.x,p.y,'oak',prop.width);
+          else if(prop.kind==='pine'||prop.kind==='rock'){
             const asset=getWorldAsset(prop.kind);
             image=this.scene.add.image(p.x,p.y,asset.key).setOrigin(asset.anchorX,asset.anchorY);
           }else{
@@ -113,11 +114,11 @@ export class RegionalScenery {
     // Keep feet and head legible when walking behind a foreground crown.
     const fade=({image}:Root)=>{
       const dx=Math.abs(image.x-p.x),dy=image.y-p.y;
-      image.setAlpha(dy>=0&&dy<image.displayHeight+30&&dx<image.displayWidth*.48+32?.32:1);
+      image.setAlpha(dy>=0&&dy<image.displayHeight+30&&dx<image.displayWidth*.48+32 ? .32 : 1);
     };
     this.trees.forEach(fade);this.fixed.forEach(fade);
     for(const label of this.labels){
-      label.setAlpha(Math.abs(p.x-label.x)<label.width/2+29&&p.y>label.y-20&&p.y<label.y+137?.12:1);
+      label.setAlpha(Math.abs(p.x-label.x)<label.width/2+29&&p.y>label.y-20&&p.y<label.y+137 ? .12 : 1);
     }
     const t=this.reduce.matches?0:state.time;
     const g=this.light.clear();

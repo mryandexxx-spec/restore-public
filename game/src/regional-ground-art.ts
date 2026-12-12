@@ -2,7 +2,7 @@ import type Phaser from 'phaser';
 import { SECTION } from './graybox-layout.js';
 import { LANDSCAPE_TEXTURE, landscapeFrame } from './landscape-assets.js';
 import { terrainNoise } from './terrain-layout.js';
-import { inverseRegionProjection, streamDistance, regionalMaterial, type RegionalGroundPlan } from './regional-ground.js';
+import { inverseRegionProjection, streamDistance, streamX, regionalMaterial, type RegionalGroundPlan } from './regional-ground.js';
 
 /** Reuse the existing painted material atlas inside each bounded section.
  * The low-resolution masks have a one-sample apron so interpolation is
@@ -58,7 +58,7 @@ export function bakeRegionalGround(scene:Phaser.Scene,ctx:CanvasRenderingContext
   // Ripples and a gravel shoal, clipped in the same projected space as the road.
   ctx.save();ctx.translate(-left,-top);
   for(let y=1780;y<3200;y+=13) {
-   const x=1910+335*ease((y-1800)/520)+42*Math.sin(y/83);
+   const x=streamX(y);
    const n=terrainNoise(x,y,13),px=(x-y)*.72+(n-.5)*68,py=(x+y)*.36;
    ctx.fillStyle='rgba(201,238,211,.44)';
    ctx.fillRect(px,py,6+n*17,1.4);
@@ -71,5 +71,3 @@ export function bakeRegionalGround(scene:Phaser.Scene,ctx:CanvasRenderingContext
   ctx.restore();
  }finally{low.width=detail.width=mask.width=0;low.height=detail.height=mask.height=0;}
 }
-
-function ease(value:number){const t=Math.min(1,Math.max(0,value));return t*t*(3-2*t);}

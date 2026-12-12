@@ -49,3 +49,48 @@ test('adjacent projected sections own deterministic, unique and collision-safe s
  }
  assert.ok(count>0);assert.ok(kinds.size>=4);
 });
+
+import {siteFrames,visibleLandmarks,barriers} from '../test-build/regional-sites.js';
+import {pathGate} from '../test-build/graybox-layout.js';
+import {streamDistance} from '../test-build/regional-ground.js';
+import {readFileSync} from 'node:fs';
+import {createHash} from 'node:crypto';
+
+test('measured regional frames fit the registered atlas and have independent source pixels',()=>{
+ const provenance=JSON.parse(readFileSync('public/world/provenance.json')).assets.find(a=>a.id==='lesorechye');
+ const master=readFileSync(provenance.encoding.originalFile);
+ assert.equal(createHash('sha256').update(master).digest('hex'),provenance.encoding.originalSha256);
+ const seen=[];
+ for(const [x,y,w,h,ax,ay] of Object.values(siteFrames)){
+  assert.ok(x>=0&&y>=0&&w>0&&h>0&&x+w<=provenance.width&&y+h<=provenance.height);
+  assert.ok(ax>0&&ax<1&&ay>0&&ay<=1);
+  for(const [a,b,c,d] of seen)assert.ok(a+c<=x||b+d<=y||x+w<=a||y+h<=b);
+  seen.push([x,y,w,h]);
+ }
+});
+test('all fixed roots are off routes and all five states are driven by their own committed ID',()=>{
+ for(const site of plan.sites)assert.equal(isRegionalFloor(plan,site),false,site.place+' '+site.frame);
+ const initial=visibleLandmarks(plan.sites,[]);
+ assert.ok(initial.every(s=>!s.ready&&!s.returning));
+ for(const [i,place,frame] of [[1,'village','home'],[2,'bath','bath'],[3,'barricade','oak'],[4,'thicket','arch'],[5,'yard','forge-ready']]){
+  const id='q11-r'+i,sites=visibleLandmarks(plan.sites,[id]);
+  assert.ok(sites.some(s=>s.place===place&&s.ready&&s.frame===frame));
+  assert.deepEqual(sites.filter(s=>s.restorationId!==id),initial.filter(s=>s.restorationId!==id));
+  assert.equal(sites.filter(s=>s.place==='village'&&s.returning).length,i===1?3:0);
+ }
+ const ford=WORLD_MAP.places.find(p=>p.id==='ford');
+ assert.ok(isRegionalFloor(plan,ford)&&streamDistance(ford)<67);
+});
+test('four barriers follow collision midlines, including every independent combination of the two seals',()=>{
+ for(let bits=0;bits<8;bits++){
+  const restored=[2,3,4].filter(i=>bits&(1<<(i-2))).map(i=>'q11-r'+i);
+  const gates=barriers(WORLD_MAP,restored);
+  const paths=WORLD_MAP.paths.filter(p=>p.requires&&!restored.includes(p.requires));
+  assert.deepEqual(gates.map(g=>g.id),paths.map(p=>p.id));
+  for(const [index,path] of paths.entries()){
+   const rect=pathGate(WORLD_MAP,path),g=gates[index];
+   assert.equal(g.x,rect.x+rect.width/2);assert.equal(g.y,rect.y+rect.height/2);
+   assert.equal(g.flip,rect.height>rect.width);assert.equal(g.curse,path.requires==='q11-r4');
+  }
+ }
+});

@@ -27,18 +27,18 @@ export function landmarks(map:PlayableMap):Landmark[] {
     const center=map.places.find(p=>p.id===place)!;
     sites.push({place,x:center.x+dx,y:center.y+dy,width,frame,restorationId,after,returning});
   }
-  at('village',-280,80,209,'abandoned','q11-r1','home');
-  at('village',200,-280,163,'market','q11-r1',undefined,true);
-  at('village',-245,218,40,'weaver','q11-r1',undefined,true);
-  at('village',256,-211,38,'farmer','q11-r1',undefined,true);
+  at('village',-262,18,202,'abandoned','q11-r1','home');
+  at('village',166,-246,155,'market','q11-r1',undefined,true);
+  at('village',-245,114,40,'weaver','q11-r1',undefined,true);
+  at('village',244,-163,38,'farmer','q11-r1',undefined,true);
   at('outskirts',95,-280,136,'logs','q11-r1','market');
   at('outskirts',185,-260,40,'weaver','q11-r1',undefined,true);
   at('bath',40,-280,218,'bath','q11-r2');
   at('barricade',-280,80,158,'logs','q11-r3','oak');
   at('crossroads',40,-280,274,'oak');
   at('thicket',70,-280,212,'briar','q11-r4','arch');
-  at('yard',200,-280,268,'forge-ruined','q11-r5','forge-ready');
-  at('yard',272,-185,42,'farmer','q11-r5',undefined,true);
+  at('yard',165,-249,248,'forge-ruined','q11-r5','forge-ready');
+  at('yard',247,-181,42,'farmer','q11-r5',undefined,true);
   at('hill',-200,-280,160,'arch');
   at('lair',40,-280,226,'arch');
   return sites;
