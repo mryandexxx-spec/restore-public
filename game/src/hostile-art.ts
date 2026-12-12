@@ -1,6 +1,7 @@
 import type Phaser from 'phaser';
 import type {GameState,Telegraph} from './core.js';
 import {project,ISO_X,ISO_Y} from './projection.js';
+import {halfArc} from './elite.js';
 import {patterns} from './bestiary.js';
 // Offsets in projected pixels from the foot pivot to each release hand.
 const hands={stone:[77,89],curse:[56,61],thread:[63,78],song:[74,91]} as const;
@@ -10,6 +11,27 @@ function eye(g:Ink,x:number,y:number){
   g.fillStyle(0x261330,1).fillEllipse(x,y,30,17);
   g.lineStyle(2,0xe29cff,1).strokeEllipse(x,y,30,17);
   g.fillStyle(0xfddc6a,1).fillEllipse(x,y,6,12);
+}
+export function sectorTell(g:Ink,w:Telegraph,progress:number){
+  const origin=w.start!,center=project(origin.x,origin.y);
+  const angle=Math.atan2(w.y-origin.y,w.x-origin.x),half=halfArc(w.move!);
+  const point=(i:number,r:number)=>{
+    const a=angle-half+2*half*i/32;
+    return project(origin.x+r*Math.cos(a),origin.y+r*Math.sin(a));
+  };
+  for(let i=0;i<32;i++){
+    const a=point(i,w.radius),b=point(i+1,w.radius);
+    g.fillStyle(0xd94333,.24+progress*.16).fillTriangle(center.x,center.y,a.x,a.y,b.x,b.y);
+    g.lineStyle(7,0x331b23,1).lineBetween(a.x,a.y,b.x,b.y);
+    g.lineStyle(3,0xff8066,1).lineBetween(a.x,a.y,b.x,b.y);
+    const c=point(i,w.radius*progress),d=point(i+1,w.radius*progress);
+    g.lineStyle(3,0xffefa9,1).lineBetween(c.x,c.y,d.x,d.y);
+  }
+  for(const edge of [0,32]){
+    const p=point(edge,w.radius);
+    g.lineStyle(6,0x331b23,1).lineBetween(center.x,center.y,p.x,p.y);
+    g.lineStyle(2,0xffbb87,1).lineBetween(center.x,center.y,p.x,p.y);
+  }
 }
 export function lineTell(g:Ink,w:Telegraph,progress:number){
   const origin=w.start!,end=w;
@@ -21,6 +43,18 @@ export function lineTell(g:Ink,w:Telegraph,progress:number){
     g.lineStyle(5,0x28171c,.86).lineBetween(x,y,x+dx,y+dy);
     g.lineStyle(2,0xfa7666,1).lineBetween(x,y,x+dx,y+dy);
     g.lineStyle(2,0xffeca3,1).lineBetween(x,y,x+dx*progress,y+dy*progress);
+  }
+  if(w.move==='echo'||w.move==='whistle'){
+    const count=w.move==='echo'&&!w.second?2:1;
+    for(let i=0;i<count;i++){
+      const t=.32+i*.18,x=a.x+(b.x-a.x)*t,y=a.y+(b.y-a.y)*t;
+      const dx=(b.x-a.x)*.052,dy=(b.y-a.y)*.052;
+      for(const side of [-1,1]){
+        const endX=x-dx+side*normal.x*.68,endY=y-dy+side*normal.y*.68;
+        g.lineStyle(8,0x492215,1).lineBetween(endX,endY,x+dx,y+dy);
+        g.lineStyle(4,0xffdf7c,1).lineBetween(endX,endY,x+dx,y+dy);
+      }
+    }
   }
   if(w.move==='bind'){
     for(let i=0;i<16;i++){
@@ -68,6 +102,16 @@ export function hostileArt(g:Ink,s:GameState){
     const center=project(f.x,f.y),r=patterns[f.move].radius;
     const w=2*Math.SQRT2*ISO_X*r,h=2*Math.SQRT2*ISO_Y*r;
     const u=1-(f.nextTick-s.tick)/30;
+    if(f.move==='blight'){
+      g.fillStyle(0x371640,.46).fillEllipse(center.x,center.y,w,h);
+      g.lineStyle(4,0xff92f3,1).strokeEllipse(center.x,center.y,w,h);
+      g.lineStyle(2,0xffebbc,.93).strokeEllipse(center.x,center.y,w*(1-u),h*(1-u));
+      for(let i=0;i<8;i++){
+        const a=i*Math.PI/4,x=center.x+w*.44*Math.cos(a),y=center.y+h*.44*Math.sin(a);
+        g.lineStyle(4,0xffc7ea,.95).lineBetween(x,y,x-13*Math.cos(a),y-7*Math.sin(a));
+      }
+      continue;
+    }
     if(f.move==='dance'){
       g.fillStyle(0x06657d,.32).fillEllipse(center.x,center.y,w,h);
       g.lineStyle(4,0x173550,.94).strokeEllipse(center.x,center.y,w,h);

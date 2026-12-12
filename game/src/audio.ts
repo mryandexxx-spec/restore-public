@@ -2,6 +2,8 @@ import { soundPriority } from './combat-cues.js';
 import { SOUND_KINDS, soundSamples, type SoundKind } from './sound-recipes.js';
 import type { FeedbackTier } from './core.js';
 const enemySounds:Record<string,[SoundKind,number]>={
+  whistle:['ice-release',1.81],cry:['fire-release',.83],echo:['ice-release',1.16],
+  axe:['blade-hit',.55],sweep:['blade-swing',.79],blight:['ward',.45],
   thread:['bow-release',1.31],bind:['arrow-hit',.52],song:['ice-release',1.46],dance:['ward',1.19],
   claw:['blade-swing',.65],drain:['fire-release',.53],absorb:['ward',.74],
   stone:['fire-hit',.59],steam:['blade-swing',.42],curse:['ice-release',.56],mischief:['bow-release',.67],

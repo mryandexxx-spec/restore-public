@@ -200,7 +200,7 @@ export function validateContent(c: Content): void {
     if (!['boss','mob','object'].includes(enemy.kind) || ![enemy.maxHp,enemy.radius,enemy.attackRange,enemy.telegraphSeconds,enemy.telegraphRadius,enemy.cooldown].every(positive) || enemy.maxHp<1) throw new Error('Invalid enemy');
     if(enemy.kind==='object'){
       if(enemy.art!=='source'||enemy.damage!==0||enemy.speed!==0)throw new Error('Invalid static objective');
-    }else if(!positive(enemy.damage)||!positive(enemy.speed)||enemy.art!==undefined&&(enemy.art!=='wolf'&&enemy.art!=='bestiary'||enemy.kind!=='mob'))throw new Error('Invalid mobile enemy');
+    }else if(!positive(enemy.damage)||!positive(enemy.speed)||enemy.art!==undefined&&(enemy.art!=='bestiary'&&(enemy.art!=='wolf'||enemy.kind!=='mob')))throw new Error('Invalid mobile enemy');
   }
   for (const arena of c.arenas) zone(arena.zone);
   for (const restoration of c.restorations) {

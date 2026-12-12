@@ -40,11 +40,12 @@ def export(name):
         return
     frames, points = map(list,zip(*(register(sheet,reg,i) for i in range(16))))
     # Only blend matched poses. Preserve the authored silhouette at crossings.
-    for a,b in [(0,1),(0,6),(0,9),(11,0)]:
+    for a,b in ([] if reg.get("native") else [(0,1),(0,6),(0,9),(11,0)]):
         frames.append(morph(frames[a],frames[b],points[a],points[b],.5))
-    atlas = Image.new('RGBA',(5*256,4*256))
+    cols = len(frames)//4
+    atlas = Image.new('RGBA',(cols*256,4*256))
     for i,frame in enumerate(frames):
-        atlas.paste(frame,((i%5)*256,(i//5)*256))
+        atlas.paste(frame,((i%cols)*256,(i//cols)*256))
     key = 'creature-'+name
     temp = output/(key+'.webp')
     atlas.save(temp,quality=78,alpha_quality=100,method=6)
@@ -63,3 +64,20 @@ with (output/'src/bestiary-data.ts').open('w') as dst:
     print('// Generated from registered originals by scripts/creatures/bestiary.py',file=dst)
     print("import type { ReferenceImage } from './creature-packs.js';",file=dst)
     print('export const bestiaryData: Record<string,{asset:ReferenceImage;masks:number[][]}> = '+json.dumps(catalog,separators=(',',':'))+';',file=dst)
+
+# Scout previews use just the first registered cell of the installed atlases.
+# Keep the optional full packs out of the installation and the scouting path.
+scout = Image.new('RGBA',(2048,256))
+wolf = json.loads((ROOT/'src/creature-data.ts').read_text().split(' = ',1)[1].strip().removesuffix(';'))
+first = wolf['frames'][wolf['clips']['wolf-idle']['indices'][0]]
+assert first['x']==first['y']==0
+wolf_file = next(a for a in wolf['assets'] if a['key']==first['key'])
+for i,asset in enumerate([v['asset'] for v in catalog.values()]+[wolf_file]):
+    path = output/'public'/asset['file']
+    if not path.exists():
+        path = ROOT/'public'/asset['file']
+    assert sha(path.read_bytes())==asset['sha256']
+    with Image.open(path) as pack:
+        scout.paste(pack.crop((0,0,256,256)),(i*256,0))
+(output/'public/actors').mkdir(exist_ok=True)
+scout.save(output/'public/actors/bestiary-scout.webp',quality=84,method=6)

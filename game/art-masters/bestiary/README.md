@@ -26,3 +26,18 @@ For the isolated play profile append `?combat=hero-lab&bestiary=river`.
 The other groups are upyr, bath, pursuit, ford, hut and steamhouse. Visit
 the outskirts of Lesorechye and enter the trial. Each profile uses its own
 database. Ordinary encounters and starter inventory stay unchanged.
+
+## Named encounters and region integration
+
+The Solovey and Likho sheets are additional original works from the same
+project reference. Likho's first sheet required a transparency correction.
+Their crossed limbs, cloak and equipment use 16 native holds in 4 × 4
+atlases. Do not interpolate across these silhouettes. For a scoped build
+append `solovey likho`. The compiler also packs the first registered cell of
+each shipped creature into the offline scout strip, including the original
+wolf. Full motion packs remain optional and are verified before entry.
+
+Open Settings → Бестиарий Лесоречья or use `?combat=bestiary` for the
+integrated profile. Travel to Lesorechye, complete both outskirts waves,
+then choose the other existing landmarks. The profile keeps its own save.
+Use `?combat=hero-lab&bestiary=duel` or `yard` for targeted elite trials.

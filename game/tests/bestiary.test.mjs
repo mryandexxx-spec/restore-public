@@ -33,7 +33,7 @@ test('distinct optional pack identities, decoded caps, original campaigns unchan
   const {asset,masks}=bestiaryData[def.id],bytes=readFileSync('public/'+asset.file);
   assert.equal(bytes.length,asset.bytes);assert.equal(createHash('sha256').update(bytes).digest('hex'),asset.sha256);
   assert.ok(asset.bytes<=750000&&asset.width*asset.height*4<=8*1024**2);
-  assert.equal(masks.length,20);assert.ok(masks.every(m=>m.length===32&&m.some(n=>n>0)));
+  assert.equal(masks.length,def.kind==='boss'?16:20);assert.ok(masks.every(m=>m.length===32&&m.some(n=>n>0)));
   assert.ok(!ordinary.enemies.some(e=>e.id===def.id));
  }
  assert.deepEqual(ordinary.encounters.find(e=>e.id==='q11-s1').enemySpawns.map(e=>e.enemyId),['sentinel','volkolak']);
@@ -194,13 +194,13 @@ test('E1 combinations share one danger slot, both actors commit, unchanged wolf 
 import {encounterArtContact} from '../test-build/encounter-art-model.js';
 import {project,ISO_X,ISO_Y} from '../test-build/projection.js';
 
-test('100 frames × both mirrors share projectile contacts including transparent gaps',()=>{
+test('Every frame × both mirrors share projectile contacts including transparent gaps',()=>{
  for(const def of bestiaryDefs){
   const e={definitionId:def.id,x:640,y:320,art:def.art};
   const sampled=new Set(),foot=project(e.x,e.y);
   for(const move of moves[def.id])for(const pose of ['idle','walk','attack','hit','dead','skill']){
    for(let i=0;i<60;i++){
-    Object.assign(e,{pose,hp:pose==='dead'?0:1,poseTime:i/60,cycle:{recovery:move},
+    Object.assign(e,{pose,hp:pose==='dead'?0:1,poseTime:i/60,cycle:{recovery:move,...(def.kind==='boss'?{memory:[]}:{} )},
       telegraph:pose==='skill'?{duration:1,remaining:1-i/60,move}:null});
     const frame=bestiaryFrame(e);
     if(sampled.has(frame))continue;
@@ -217,6 +217,119 @@ test('100 frames × both mirrors share projectile contacts including transparent
     }
    }
   }
-  assert.equal(sampled.size,20);
+  assert.equal(sampled.size,def.kind==='boss'?16:20);
  }
+});
+
+import {bestiaryRegion} from '../test-build/bestiary-region.js';
+import {validateContent} from '../test-build/content.js';
+import {chooseMove} from '../test-build/elite.js';
+
+const integrated=bestiaryRegion(heroLab(ordinary));
+function stage(n){
+ const p=toProgressView(initialSave(integrated));
+ const def=integrated.encounters.find(e=>e.id==='q11-s'+n);
+ p.regionId=WORLD_MAP.id;p.point={x:def.x,y:def.y};
+ if(n!==1)p.restoredIds=['q11-r1'];
+ const s=createState(integrated,p);
+ assert.ok(command(s,{type:'scout',id:def.id})&&command(s,{type:'enter'}));
+ for(const hero of Object.values(s.heroCombat))hero.cooldowns.auto=999;
+ for(const e of s.enemies)e.attackCooldown=999;
+ return s;
+}
+function elite(n,range=100){
+ const s=stage(n);s.player.x=650-range;
+ s.enemies[0].attackCooldown=0;tick(s);
+ return s;
+}
+test('isolated Lesorechye uses all eight on the five existing stages, no forced support kills',()=>{
+ validateContent(integrated);validateContent(ordinary);
+ const roster=new Set();
+ for(const n of [1,2,3,4,5]){
+  const s=stage(n);
+  if(n===1){
+   assert.deepEqual(s.enemies.map(e=>e.definitionId),['upyr']);
+   s.enemies[0].hp=0;tick(s);assert.equal(s.waveIndex,1);assert.equal(s.enemies[1].definitionId,'volkolak');
+  }
+  for(const e of s.enemies)if(e.kind!=='object')roster.add(e.definitionId);
+  assert.deepEqual(captureBattle(restoreBattle(integrated,s.progress,captureBattle(s))),captureBattle(s));
+  if([2,4,5].includes(n)){
+   const target=s.enemies.find(e=>e.kind!=='mob');
+   target.hp=0;tick(s);assert.equal(s.result.kind,'victory');assert.ok(s.enemies.some(e=>e.hp>0));
+   assert.ok(restoreBattle(integrated,s.progress,captureBattle(s),'victory'));
+  }
+ }
+ assert.deepEqual(roster,new Set(['solovey','likho','kikimora','rusalka','zlyden','bannik','upyr','volkolak']));
+ assert.equal(ordinary.encounters.find(e=>e.id==='q11-s3').enemySpawns[0].enemyId,'sentinel');
+});
+test('whistle locks the lane, ignores parry, stops at cover, allows walking out',()=>{
+ for(const mode of ['stand','cover','walk','ward']){
+  const s=elite(3,255),e=s.enemies[0];assert.equal(e.telegraph.move,'whistle');
+  const h=s.heroCombat.dobrynya;h.parryUntil=100;
+  if(mode==='cover')getZone(s).walls.push({x:494,y:300,width:10,height:160});
+  if(mode==='ward')h.shield={source:'vasilisa',hp:24,chargeLeft:0,until:100};
+  for(let i=0;i<60;i++)step(s,{x:0,y:mode==='walk'?1:0});
+  assert.equal(s.player.hp,mode==='stand'?106:125);assert.equal(e.hp,e.maxHp);
+  if(mode==='ward')assert.equal(h.shield.hp,5);
+  assert.ok(e.attackCooldown>=1);assert.equal(e.telegraph,null);
+ }
+});
+test('repeated near observations unlock cry, repeated early dodges unlock a frozen second pulse',()=>{
+ for(const early of [false,true]){
+  const s=elite(3),e=s.enemies[0];
+  for(let i=0;i<2;i++){
+   assert.equal(e.telegraph.move,'whistle');
+   if(early){step(s,{x:0,y:1,dodge:true});tick(s,59);}else tick(s,60);
+   assert.equal(e.cycle.memory.length,i+1);
+   s.player.y=380;s.player.x=550;
+   for(let j=0;j<90&&!e.telegraph;j++)tick(s);
+  }
+  assert.equal(e.telegraph.move,early?'echo':'cry');
+  if(!early){
+   assert.equal(e.telegraph.x,e.x);s.player.x=402;const hp=s.player.hp;tick(s,69);assert.equal(s.player.hp,hp);continue;
+  }
+  const {x,y,start}=structuredClone(e.telegraph),hp=s.player.hp;
+  tick(s,72);assert.equal(e.telegraph.second,true);assert.equal(s.player.hp,hp-12);
+  assert.deepEqual([e.telegraph.x,e.telegraph.y,e.telegraph.start],[x,y,start]);
+  const resumed=restoreBattle(integrated,s.progress,captureBattle(s));
+  s.player.y=490;tick(s,30);tick(resumed,30);
+  assert.equal(s.player.hp,hp-12);assert.equal(resumed.player.hp,hp-24);
+  assert.equal(e.cycle.memory.length,3);assert.ok(e.attackCooldown>1);
+  assert.notEqual(chooseMove(e,106),'echo');
+ }
+});
+test('Likho directional and wide hits have finite edges, parry, rear exit and a real recovery',()=>{
+ for(const mode of ['front','behind','flank','sweep','parry','curse']){
+  const s=stage(5),[e,z]=s.enemies;
+  s.player.x=550;e.attackCooldown=0;
+  if(mode==='sweep')e.cycle.memory=['near','near'];
+  tick(s);assert.equal(e.telegraph.move,mode==='sweep'?'sweep':'axe');
+  if(mode==='behind')s.player.x=750;
+  if(mode==='flank'||mode==='sweep'){s.player.x=600;s.player.y=480;}
+  if(mode==='parry')s.heroCombat.dobrynya.parryUntil=100;
+  if(mode==='curse')s.heroCombat.dobrynya.curse={owner:z.id,until:220};
+  tick(s,mode==='sweep'?75:66);
+  assert.equal(s.player.hp,({front:99,behind:125,flank:125,sweep:104,parry:116,curse:92})[mode],mode);
+  if(mode==='parry')assert.ok(e.hp<e.maxHp);
+  assert.ok(!s.heroCombat.dobrynya.curse);
+  const x=e.x;tick(s,55);assert.equal(e.x,x);assert.equal(e.telegraph,null);
+ }
+});
+test('blight is fixed and finite, curse survives pulses, mixed encounter cannot overlap',()=>{
+ const s=elite(5,284),[e,z]=s.enemies;
+ assert.equal(e.telegraph.move,'blight');tick(s,72);
+ assert.equal(s.tactics.fields[0].remaining,4);s.heroCombat.dobrynya.curse={owner:z.id,until:300};
+ z.attackCooldown=0;tick(s,119);assert.equal(z.telegraph,null);tick(s);
+ assert.equal(s.player.hp,101);assert.equal(s.tactics.fields.length,0);assert.ok(s.heroCombat.dobrynya.curse);
+ assert.equal(z.telegraph.move,'curse');
+ const a=restoreBattle(integrated,s.progress,captureBattle(s));
+ tick(s,75);tick(a,75);assert.deepEqual(captureBattle(s),captureBattle(a));
+});
+test('elite memory is bounded per encounter, survives actual checkpoint, rejects tampered pulse and history',()=>{
+ const s=elite(3);tick(s,60);
+ const b=captureBattle(s);b.enemies[0].cycle.memory=Array(4).fill('early');
+ assert.throws(()=>restoreBattle(integrated,s.progress,b));
+ const a=elite(5),forged=captureBattle(a);forged.enemies[0].telegraph.second=true;
+ assert.throws(()=>restoreBattle(integrated,a.progress,forged));
+ assert.deepEqual(stage(3).enemies[0].cycle.memory,[]);
 });

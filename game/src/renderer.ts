@@ -301,7 +301,7 @@ export function createRenderer(host: HTMLElement, options: RendererOptions): Ren
     private specialActor(enemy:Enemy,delta:number):boolean {
       if(!enemy.art)return false;
       const p=project(enemy.x,enemy.y),accent=this.feedback.accent(enemy,reducedMotion.matches);
-      const health=(g:Phaser.GameObjects.Graphics)=>{const width=enemy.art==='wolf'?96:68,y=enemy.art==='wolf'?WOLF_HEALTH_Y:enemy.art==='bestiary'?-176:-136;g.clear();if(enemy.hp>0)g.fillStyle(0x152b2a,.9).fillRoundedRect(p.x-width/2,p.y+y,width,9,4).fillStyle(enemy.color).fillRoundedRect(p.x-width/2+3,p.y+y+3,(width-6)*enemy.hp/enemy.maxHp,3,1).setDepth(p.y+2);};
+      const health=(g:Phaser.GameObjects.Graphics)=>{const width=enemy.art==='wolf'?96:68,y=enemy.art==='wolf'?WOLF_HEALTH_Y:enemy.art==='bestiary'?(enemy.cycle?.memory?-193:-176):-136;g.clear();if(enemy.hp>0)g.fillStyle(0x152b2a,.9).fillRoundedRect(p.x-width/2,p.y+y,width,9,4).fillStyle(enemy.color).fillRoundedRect(p.x-width/2+3,p.y+y+3,(width-6)*enemy.hp/enemy.maxHp,3,1).setDepth(p.y+2);};
       if(enemy.art==='wolf'||enemy.art==='bestiary'){
         let v=this.wolfViews.get(enemy.id);
         const deathAge=enemy.hp<=0?Math.min(1,(v?.deathAge??0)+Math.max(0,delta)/1000):0;

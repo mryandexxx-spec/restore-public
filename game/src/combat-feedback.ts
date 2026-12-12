@@ -1,4 +1,4 @@
-import {hostileArt,lineTell} from './hostile-art.js';
+import {hostileArt,lineTell,sectorTell} from './hostile-art.js';
 import type Phaser from 'phaser';
 import type { GameState } from './core.js';
 import { ISO_X, ISO_Y, project } from './projection.js';
@@ -29,12 +29,17 @@ export function drawWarnings(g: Phaser.GameObjects.Graphics, s: GameState): void
     const w = enemy.telegraph;
     if (enemy.hp <= 0 || !w || w.remaining <= 0) continue;
     const p = project(w.x, w.y), progress = Math.max(0, Math.min(1, 1 - w.remaining / w.duration));
+    if(w.move==='axe'||w.move==='sweep'){sectorTell(g,w,progress);continue;}
     if(w.start){lineTell(g,w,progress);continue;}
     const radius = Math.max(0, w.radius - 3 / (ISO_Y * Math.SQRT2));
     const width = radius * 2 * ISO_X * Math.SQRT2, height = radius * 2 * ISO_Y * Math.SQRT2;
     g.fillStyle(0xc82f30, .22 + progress * .12).fillEllipse(p.x, p.y, width, height);
     g.lineStyle(9, 0x291e1a, 1).strokeEllipse(p.x, p.y, width, height);
     g.lineStyle(4, 0xff7261, 1).strokeEllipse(p.x, p.y, width, height);
+    if(w.move==='blight'||w.move==='cry'){
+      const ring=w.move==='cry'?progress:1-progress;
+      g.lineStyle(3,w.move==='cry'?0xffe480:0xff9aff,1).strokeEllipse(p.x,p.y,width*ring,height*ring);
+    }
     if(w.move==='dance'){
       for(const t of [.44,.68])g.lineStyle(2,0xc6fffa,.96).strokeEllipse(p.x,p.y,width*t,height*t);
     }

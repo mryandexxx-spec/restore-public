@@ -1,3 +1,4 @@
+import {ECHO_DELAY} from './elite.js';
 import {LIFE_BUDGET,moves,patterns} from './bestiary.js';
 import type {Content,ProgressView,Vec2} from './content.js';
 import {canStand,getDefinition} from './content.js';
@@ -100,10 +101,14 @@ export function restoreBattle(content:Content,progress:ProgressView,raw:unknown,
    const pair=moves[def.id]!;
    assert(!!cycle&&pair.includes(cycle.next)&&int(cycle.healingLeft,0,def.id==='upyr'?LIFE_BUDGET:0)
      &&(!cycle.recovery||pair.includes(cycle.recovery)),'enemy cycle');
+   assert(pair.length===3?Array.isArray(cycle?.memory)&&cycle.memory.length<=3&&
+     cycle.memory.every(v=>v==='near'||v==='far'||v==='early'&&def.id==='solovey'):cycle?.memory===undefined,'encounter memory');
    if(e.telegraph){
-     const p=patterns[cycle!.next];
-     assert(e.telegraph.move===cycle!.next&&e.telegraph.radius===p.radius&&e.telegraph.duration===p.seconds&&
-       (p.kind==='shot'||p.kind==='band'?vec(e.telegraph.start):e.telegraph.start===undefined),'enemy intent');
+     const w=e.telegraph,p=patterns[cycle!.next];
+     assert((w.second===undefined||w.second===true&&w.move==='echo')&&
+       (w.early===undefined||w.early===true&&def.id==='solovey'),'pulse identity');
+     assert(e.telegraph.move===cycle!.next&&e.telegraph.radius===p.radius&&e.telegraph.duration===(w.second?ECHO_DELAY:p.seconds)&&
+       (p.kind==='shot'||p.kind==='band'||p.kind==='wave'||w.move==='axe'||w.move==='sweep'?vec(w.start)&&Math.hypot(w.x-w.start.x,w.y-w.start.y)<=p.range+.001:e.telegraph.start===undefined),'enemy intent');
    }
   }else assert(!e.cycle&&!e.telegraph?.move&&!e.telegraph?.start,'unexpected enemy cycle');
   if(e.kind==='object')assert(e.x===spawn.x&&e.y===spawn.y&&e.telegraph===null,'static target');

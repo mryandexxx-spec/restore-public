@@ -26,10 +26,14 @@ const factoryMode = new URLSearchParams(location.search).get('combat') === 'fact
 import { heroLab } from './factory-content.js';
 const labMode = new URLSearchParams(location.search).get('combat') === 'hero-lab';
 const ordinary = grayboxContent(factoryMode ? factoryContent(DEFAULT_CONTENT) : unifiedContent(DEFAULT_CONTENT));
+import { bestiaryData } from './bestiary-data.js';
+import { eliteLabels } from './elite.js';
+import { bestiaryRegion } from './bestiary-region.js';
+const regionMode=new URLSearchParams(location.search).get('combat')==='bestiary';
 import { bestiaryTrial,trials } from './bestiary.js';
 const trialParam=new URLSearchParams(location.search).get('bestiary');
 const trial=labMode&&trialParam&&Object.hasOwn(trials,trialParam)?trialParam:null;
-const gameContent = trial?bestiaryTrial(heroLab(ordinary),trial):labMode ? heroLab(ordinary) : ordinary;
+const gameContent = regionMode?bestiaryRegion(heroLab(ordinary)):trial?bestiaryTrial(heroLab(ordinary),trial):labMode ? heroLab(ordinary) : ordinary;
 
 const element = <T extends HTMLElement = HTMLElement>(id: string): T => {
   const found = document.getElementById(id); if (!found) throw new Error('Missing UI element: ' + id); return found as T;
@@ -43,6 +47,11 @@ const buildShort = /^[a-f0-9]{40}$/.test(__BUILD_INFO__.sourceSha) ? __BUILD_INF
 text('release-label', 'v' + __BUILD_INFO__.appVersion + ' · ' + buildShort);
 text('build-label', 'Версия ' + __BUILD_INFO__.appVersion + ' · сборка ' + buildShort);
 element('release-label').title = 'Версия ' + __BUILD_INFO__.appVersion + ' · сборка ' + __BUILD_INFO__.sourceSha;
+const bestiaryLink=element<HTMLAnchorElement>('bestiary-link');
+if(regionMode){
+  bestiaryLink.textContent='Вернуться в основную игру';
+  bestiaryLink.href='./';
+}
 const id = () => 'op-' + crypto.randomUUID();
 const runId='run-'+crypto.randomUUID();
 
@@ -387,7 +396,9 @@ function updateUI(): void {
   const next=destination?gameContent.encounters.find(e=>e.id===destination.encounterId)??null:view.nextEncounter;
   text('objective',next?next.name:destination?'Путь к логову открыт':'Долина оживает');
   text('objective-hint',destination&&!next?'Идите к востоку от Обзорного холма. Баня и двор остаются добровольными.':destination&&state.progress.restoredIds.includes('q11-r1')&&!state.progress.restoredIds.includes('q11-r3')&&!state.progress.restoredIds.includes('q11-r4')?'Выберите засеку или чащу — порядок свободный. Баня и двор необязательны.':next?(view.canScout&&view.encounter?.id===next.id?'Разведайте угрозу и решите, готовы ли войти.':next.objective):'Используйте мастерскую и попробуйте другой стиль боя.');
-  show('journey', !combat && state.phase !== 'result'); show('battle-top', combat); text('battle-name', (view.encounter?.name ?? '') + (view.wave ? ' · '+view.wave.current+'/'+view.wave.total : ''));
+  show('journey', !combat && state.phase !== 'result'); show('battle-top', combat); const warning=view.boss?.telegraph;
+  const namedMove=warning?.move&&eliteLabels[warning.move];
+  text('battle-name', (namedMove?(warning?.second?'Второй свист':namedMove):(view.encounter?.name ?? '')) + (view.wave ? ' · '+view.wave.current+'/'+view.wave.total : ''));
   show('combat-actions', combat); show('world-help', !combat); show('explore', state.phase === 'world' && (view.canScout || !view.service));
   button('explore').disabled = !view.canScout || !(canAct()||canQueueScout()) || userPaused || !!modal;
   text('explore', view.canScout ? 'Разведать' + (state.progress.rewardedIds.includes(view.encounter!.rewardId) ? ' · повтор' : '') : 'Подойдите к цели');
@@ -416,7 +427,16 @@ function updateUI(): void {
   show('scout-panel', state.phase === 'scout' && !modal && !currentError && !userPaused);
   if (state.phase === 'scout' && view.encounter) {
     const encounter = view.encounter, reward = getDefinition(gameContent.rewards, encounter.rewardId);
-    (element('scout-portrait') as HTMLImageElement).alt=encounter.enemySpawns.map(e=>getDefinition(gameContent.enemies,e.enemyId).name).join(', ');
+    const image=element<HTMLImageElement>('scout-portrait');
+    const foe=encounter.enemySpawns.find(p=>p.enemyId in bestiaryData)?.enemyId;
+    if(image.dataset.encounter!==encounter.id){
+      image.dataset.encounter=encounter.id;
+      const sheet=!!foe;
+      image.classList.toggle('foe-strip',sheet);
+      image.src=sheet?import.meta.env.BASE_URL+'actors/bestiary-scout.webp':artURL('sentinel');
+      image.style.setProperty('--frame',String(foe?Object.keys(bestiaryData).indexOf(foe):0));
+    }
+    image.alt=encounter.enemySpawns.map(e=>getDefinition(gameContent.enemies,e.enemyId).name).join(', ');
     text('scout-title', encounter.name);
     text('scout-consequence', getDefinition(gameContent.restorations,encounter.restorationId).description);
     element('scout-place-icon').innerHTML=icon(getDefinition(gameContent.restorations,encounter.restorationId).kind==='workshop'?'crush':'miniBridge');
@@ -580,7 +600,7 @@ async function boot(): Promise<void> {
       text('update-note',status==='saving'?'Сохраняем прогресс перед обновлением…':status==='updating'?'Открываем новую версию…':status==='blocked'?'Обновление ждёт завершения действий в других окнах игры.':'Новая версия готова. Обновим игру после боя и сохранения.');show('update-note',true);
     }
   });
-  store = await openPersistence({ buildId: __PWA_BUILD_ID__, workerProof: platform.proof, dbName: trial ? gameContent.configId+'-v1' : labMode ? 'restore-hero-lab-v1' : factoryMode ? 'restore-factory-07-v1' : undefined, content: gameContent, config:Q2_LEDGER, allowMockCommerce: true,
+  store = await openPersistence({ buildId: __PWA_BUILD_ID__, workerProof: platform.proof, dbName: regionMode ? 'restore-bestiary-v1' : trial ? gameContent.configId+'-v1' : labMode ? 'restore-hero-lab-v1' : factoryMode ? 'restore-factory-07-v1' : undefined, content: gameContent, config:Q2_LEDGER, allowMockCommerce: true,
     onBlocked: () => fail(new ProgressionError('closed', 'Закройте другое окно RESTORE, чтобы открыть сохранение.')),
     onVersionChange: () => fail(new ProgressionError('closed', 'Другая версия изменила хранилище.')) });
   await loadCurrent();

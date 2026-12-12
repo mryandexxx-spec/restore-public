@@ -1,3 +1,4 @@
+import {observe,ECHO_DELAY} from './elite.js';
 import {advanceHazards,dangerBusy,clearSource,release,threatened,warning as makeWarning,type Field,type HostileShot} from './hostile.js';
 import {cycleFor,drainAmount,approach,moves,patterns,type EnemyCycle,type Move} from './bestiary.js';
 import {getMap,sessionGates} from './graybox-layout.js';
@@ -19,7 +20,7 @@ import type { ProjectileSpec } from './content.js';
 export const FIXED_DT = 1 / 60;
 export type Pose = 'idle' | 'walk' | 'attack' | 'skill' | 'dodge' | 'hit' | 'dead';
 export interface Actor extends Vec2 { id: string; radius: number; hp: number; maxHp: number; facing: Vec2; pose: Pose; poseTime: number; poseRemaining: number; heroId?: string; weaponId?: string; action?: { clip: 'bow' | 'cast' | 'sword'; windup: number; cycle: number; duration: number; direction: Vec2 } }
-export interface Telegraph extends Vec2 { move?: Move; start?:Vec2; radius: number; remaining: number; duration: number; issuedTick?: number }
+export interface Telegraph extends Vec2 { move?: Move; early?:boolean; second?:boolean; start?:Vec2; radius: number; remaining: number; duration: number; issuedTick?: number }
 export interface TacticalStatus { markUntil: number; slowUntil: number; slowLockUntil: number; exposeUntil: number; stunUntil: number; controlLockUntil: number }
 export interface Enemy extends Actor { definitionId: string; kind: 'boss' | 'mob' | 'object'; art?: 'wolf' | 'source' | 'bestiary'; cycle?:EnemyCycle; color: number; damage: number; attackCooldown: number; telegraph: Telegraph | null; status?: TacticalStatus }
 export type FeedbackTier = 'auto' | 'skill' | 'ultimate';
@@ -389,7 +390,7 @@ function clearLine(a: Vec2, b: Vec2, walls: readonly Rect[]): boolean {
   return true;
 }
 function steering(enemy: Enemy, target: Vec2, zone: ZoneDef): Vec2 {
-  if (enemy.kind==='object'||enemy.cycle&&enemy.pose==='attack'||distance(enemy,target)<approach(enemy)||enemy.telegraph) return { x: 0, y: 0 };
+  if (enemy.kind==='object'||enemy.cycle&&enemy.pose==='attack'||enemy.cycle?.memory&&enemy.cycle.recovery&&enemy.attackCooldown>(enemy.cycle.recovery==='blight'?2:.1)||distance(enemy,target)<approach(enemy)||enemy.telegraph) return { x: 0, y: 0 };
   const desired = unit({ x: target.x - enemy.x, y: target.y - enemy.y }), angle = Math.atan2(desired.y, desired.x);
   let best: Vec2 = { x: 0, y: 0 }, score = -Infinity;
   // The foundation has bounded local steering, not general pathfinding or adaptive AI.
@@ -754,6 +755,13 @@ export function step(s: GameState, input: Input, dt: number = FIXED_DT, movement
     if (input.dodge && s.dodgeCharges > 0 && s.dodgeRemaining <= 0) {
       delete s.heroCombat[s.activeHeroId]!.parryUntil;
       recordDodge(s);
+      // Observe a dodge that actually began in a threatened lane. The current
+      // attack cannot change, even if a different hero takes the second pulse.
+      for(const enemy of s.enemies){
+        const w=enemy.telegraph;
+        if(enemy.definitionId==='solovey'&&w&&!w.second&&w.remaining>w.duration/2
+          &&threatened(s.player,w)&&clearLine(enemy,s.player,getZone(s).walls))w.early=true;
+      }
       s.dodgeCharges--; if (s.dodgeRechargeRemaining <= 0) s.dodgeRechargeRemaining = s.content.combat.dodgeRechargeSeconds;
       s.dodgeDirection = length > 0.001 ? unit(raw) : { ...s.player.facing };
       s.dodgeRemaining = 0.16; s.invulnerableFor = 0.2; s.pendingHits = []; s.aim = null;
@@ -891,9 +899,22 @@ export function step(s: GameState, input: Input, dt: number = FIXED_DT, movement
           const move=warning.move,profile=patterns[move],drain=move==='drain';
           const pair=moves[enemy.definitionId]!;
           enemy.cycle.recovery=move;
-          enemy.cycle.next=move===pair[0]?pair[1]:pair[0];
-          pose(enemy,'attack',.45);
+          if(enemy.cycle.memory){
+            if(move!=='echo'||warning.second)observe(enemy,warning,s.player);
+          }else enemy.cycle.next=move===pair[0]?pair[1]:pair[0];
+          pose(enemy,'attack',enemy.cycle.memory?1.1:.45);
           enemy.attackCooldown=profile.kind==='field'?3.1:drain?1.55:def.cooldown;
+          if(profile.kind==='wave'||profile.kind==='burst'){
+            const inside=threatened(s.player,warning)&&clearLine(enemy,s.player,zone.walls);
+            confirmDodge(s,enemy,warning,!inside||s.invulnerableFor>0);
+            effect(s,'pulse',enemy,profile.kind==='burst'?warning.radius:62,.3,0xffd770);
+            if(move==='echo'&&!warning.second){
+              enemy.telegraph={...warning,second:true,remaining:ECHO_DELAY,duration:ECHO_DELAY};
+              effect(s,'telegraph',enemy,38,ECHO_DELAY,0xffbe55).tell=move;
+            }
+            if(inside)hurtPlayer(s,profile.damage,enemy.id,move);
+            continue;
+          }
           if(profile.kind==='band'){
             const inside=threatened(s.player,warning)&&clearLine(warning.start!,s.player,zone.walls);
             confirmDodge(s,enemy,warning,!inside||s.invulnerableFor>0);
@@ -916,7 +937,7 @@ export function step(s: GameState, input: Input, dt: number = FIXED_DT, movement
               enemy.x=to.x;enemy.y=to.y;
             }
           }
-          const inside=distance(s.player,warning)<=warning.radius+s.player.radius&&
+          const inside=threatened(s.player,warning)&&
             distance(enemy,s.player)<=profile.range+s.player.radius&&clearLine(enemy,s.player,zone.walls);
           confirmDodge(s,enemy,warning,!inside||s.invulnerableFor>0);
           const swipe=effect(s,'slash',enemy,100,.24,0xff8069,Math.atan2(dir.y,dir.x));

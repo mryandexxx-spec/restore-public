@@ -1,3 +1,4 @@
+import {chooseMove,sectorContact} from './elite.js';
 import type {Enemy,GameState,Telegraph} from './core.js';
 import type {Vec2,Rect} from './content.js';
 import {segmentCircle,segmentRect} from './projectiles.js';
@@ -22,17 +23,19 @@ export function lineEnd(start:Vec2,aim:Vec2,move:Move,walls:readonly Rect[]):Vec
   return ray(start,end,t*range);
 }
 export function threatened(actor:Vec2 & {radius:number},w:Telegraph){
+  if(w.move==='axe'||w.move==='sweep')return sectorContact(actor,w);
   if(w.start)return segmentCircle(w.start,w,actor,w.radius+actor.radius)!==null;
   return distance(actor,w)<=w.radius+actor.radius;
 }
 export function warning(s:GameState,e:Enemy,walls:readonly Rect[]):Telegraph|null{
-  const move=e.cycle!.next,p=patterns[move];
-  if(distance(e,s.player)>p.range)return null;
   if(dangerBusy(s,e))return null;
-  const line=p.kind==='shot'||p.kind==='band';
-  const point=line?lineEnd(e,s.player,move,walls):xy(s.player);
+  const d=distance(e,s.player),move=chooseMove(e,d);
+  if(!move||d>patterns[move].range)return null;
+  const p=patterns[move],line=p.kind==='shot'||p.kind==='band'||p.kind==='wave';
+  const point=line?lineEnd(e,s.player,move,walls):p.kind==='burst'?xy(e):xy(s.player);
   if(line&&distance(e,point)<distance(e,s.player)-s.player.radius)return null;
-  return {...point,move,issuedTick:s.tick,remaining:p.seconds,duration:p.seconds,radius:p.radius,...(line?{start:xy(e)}:{})};
+  e.cycle!.next=move;
+  return {...point,move,issuedTick:s.tick,remaining:p.seconds,duration:p.seconds,radius:p.radius,...(line||move==='axe'||move==='sweep'?{start:xy(e)}:{})};
 }
 export function dangerBusy(s:GameState,e:Enemy){
   // Serialize major danger. Do not shift committed geometry or cancel it on dodge.

@@ -40,6 +40,7 @@
     "src/sound-recipes.ts",
     "src/factory-plan.ts",
     "src/graybox-content.ts",
+    "src/bestiary-region.ts",
     "src/map-navigation.ts",
     "src/creature-reference-model.ts",
     "src/regional-ground.ts"
