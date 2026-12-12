@@ -136,7 +136,8 @@ export class RegionalScenery {
     for(const label of this.labels){
       const overlap=bodies.some(a=>Math.abs(a.x-label.x)<label.width/2+29&&a.y>label.y-20&&a.y<label.y+137);
       const hidden=state.enemies.some(e=>e.telegraph)||this.secrets.has(label)&&!state.visitedPlaces?.includes('secret');
-      const clipped=label.x-label.width/2<view.left||label.x+label.width/2>view.right;
+      const clipped=label.x-label.width/2<view.left||label.x+label.width/2>view.right||
+        (this.plan.map.id==='q11-adventure'&&(label.y<view.top+view.height*.29||label.y>view.bottom-view.height*.26));
       label.setVisible(!hidden&&!overlap&&!clipped);
     }
     const t=this.reduce.matches?0:state.time;

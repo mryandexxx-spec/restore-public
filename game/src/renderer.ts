@@ -331,8 +331,8 @@ export function createRenderer(host: HTMLElement, options: RendererOptions): Ren
         // A foreground elite can mask an entire melee hero in projection.
         // Fade only the overlapping paint, never the health bar or warning.
         const hero=options.getState().player,h=project(hero.x,hero.y);
-        const overlap=Math.min(1,(60-Math.abs(h.x-p.x))/29,(102-(p.y-h.y))/45);
-        v.body.setAlpha(this.arenaArt&&options.getState().encounterId?.startsWith("q11-")&&p.y>=h.y&&overlap>0?1-.52*overlap:1);
+        const overlap=Math.min(1,((wolf&&this.sections?102:60)-Math.abs(h.x-p.x))/29,(102-(p.y-h.y))/45);
+        v.body.setAlpha((this.arenaArt||this.sections)&&options.getState().encounterId?.startsWith("q11-")&&p.y>=h.y&&overlap>0?1-.52*overlap:1);
         v.body.setTexture(f.key,String(id)).setPosition(p.x+accent.x,p.y+accent.y).setScale(wolfMirror(enemy)*scale,scale).setDepth(p.y+.5).setTint(accent.warmth>.3?0xff8a8a:0xffffff);
         health(v.health);
       }else{
@@ -340,6 +340,8 @@ export function createRenderer(host: HTMLElement, options: RendererOptions): Ren
         if(!v){v={body:this.add.graphics(),health:this.add.graphics()};this.sourceViews.set(enemy.id,v);}
         const g=v.body.clear().setDepth(p.y+.5),b=SOURCE_BODY;
         if(enemy.hp>0){
+          const hero=options.getState().player,h=project(hero.x,hero.y);
+          g.setAlpha(this.sections&&p.y>=h.y&&p.y-h.y<100&&Math.abs(h.x-p.x)<48?.48:1);
           if(this.arenaArt?.arenaId==='bath-springs'||enemy.definitionId==='thicket-heart'||enemy.definitionId==='ruins-seal'){
             drawSeal(g,p.x,p.y,reducedMotion.matches?0:options.getState().time,accent.warmth>.3);
             if(enemy.definitionId==='thicket-heart'){

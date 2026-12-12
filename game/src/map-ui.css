@@ -17,4 +17,4 @@
 @media (orientation:portrait){.route-compass{left:auto;right:16px;transform:none;max-width:calc(100vw - 150px);top:calc(env(safe-area-inset-top) + 108px);max-height:68px;overflow:hidden}}
 /* Navigation must leave the native retreat action available in both layouts. */
 #app[data-phase=arena] .route-compass{top:calc(env(safe-area-inset-top) + 156px)}
-@media (orientation:landscape){#app[data-phase=arena] .route-compass{top:calc(env(safe-area-inset-top) + 125px)}}
+@media (orientation:landscape){#app[data-phase=arena] .route-compass{top:calc(env(safe-area-inset-top) + 74px);max-width:calc(100vw - 345px);padding:4px 10px}}
