@@ -2,6 +2,10 @@
 
 [Open the game](https://mryandexxx-spec.github.io/restore-public/game/)
 
+[Play the Lesorechye bestiary](https://mryandexxx-spec.github.io/restore-public/game/?combat=bestiary) · v0.1.10
+
+Choose **Карта → Лесоречье** and travel to the region. Start at **Околица** and scout the first encounter. Five locations feature eight enemy types. This preview uses a separate local save. In Settings, **Бестиарий Лесоречья · отдельная игра** opens the preview and **Вернуться в основную игру** returns to the original profile.
+
 A small playable foundation: explore the valley, scout an encounter, choose whether to enter a separate arena, fight with an equipped squad, permanently restore a useful place, and improve an owned weapon. This is early gameplay and placeholder art, not a finished content release or final balance.
 
 The header shows the running version and short build ID, also available in Settings, including offline. Combat presentation reuse and affected verification: [integration standard](docs/combat-integration.md).
