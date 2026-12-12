@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs';
 import {createHash} from 'node:crypto';
 import {DEFAULT_CONTENT} from '../test-build/content.js';
 import {heroLab,unifiedContent} from '../test-build/factory-content.js';
-import {bestiaryTrial,bestiaryFrame,bestiaryDefs,drainAmount} from '../test-build/bestiary.js';
+import {bestiaryTrial,bestiaryFrame,bestiaryDefs,BEAST_SCALE,moves,drainAmount} from '../test-build/bestiary.js';
 import {bestiaryData} from '../test-build/bestiary-data.js';
 import {grayboxContent} from '../test-build/graybox-content.js';
 import {WORLD_MAP} from '../test-build/graybox-layout.js';
@@ -188,5 +188,35 @@ test('E1 combinations share one danger slot, both actors commit, unchanged wolf 
     assert.ok(tells.length+(s.tactics.incoming?.length??0)+(s.tactics.fields?.length??0)<=1,group);
   }
   assert.equal(seen.size,2,group);
+ }
+});
+
+import {encounterArtContact} from '../test-build/encounter-art-model.js';
+import {project,ISO_X,ISO_Y} from '../test-build/projection.js';
+
+test('100 frames × both mirrors share projectile contacts including transparent gaps',()=>{
+ for(const def of bestiaryDefs){
+  const e={definitionId:def.id,x:640,y:320,art:def.art};
+  const sampled=new Set(),foot=project(e.x,e.y);
+  for(const move of moves[def.id])for(const pose of ['idle','walk','attack','hit','dead','skill']){
+   for(let i=0;i<60;i++){
+    Object.assign(e,{pose,hp:pose==='dead'?0:1,poseTime:i/60,cycle:{recovery:move},
+      telegraph:pose==='skill'?{duration:1,remaining:1-i/60,move}:null});
+    const frame=bestiaryFrame(e);
+    if(sampled.has(frame))continue;
+    sampled.add(frame);
+    const mask=bestiaryData[def.id].masks[frame];
+    for(const mirror of [-1,1]){
+     e.facing={x:mirror,y:0};
+     for(let row=0;row<32;row++)for(let col=0;col<32;col++){
+      const px=foot.x+(col*8+4-128)*BEAST_SCALE*mirror,py=foot.y+(row*8+4-220)*BEAST_SCALE;
+      const shot={x:(px/ISO_X+(py+72)/ISO_Y)/2,y:((py+72)/ISO_Y-px/ISO_X)/2,
+       direction:{x:1,y:0},travelled:1,maximum:1,emitter:{x:0,y:-72},spec:{visual:'arrow',speed:600,radius:3}};
+      assert.equal(encounterArtContact(shot,0,e)!==null,!!((mask[row]>>>col)&1),[def.id,frame,mirror,col,row].join('/'));
+     }
+    }
+   }
+  }
+  assert.equal(sampled.size,20);
  }
 });

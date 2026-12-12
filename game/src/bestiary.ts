@@ -27,7 +27,7 @@ export function bestiaryTrial(base:Content,trial:string):Content {
       const {waveSpawnIds,...single}=e;
       return {...single,name:'Околица · испытание',objective:'Победите противников на поляне.',
         threat:members.map(id=>enemies.find(d=>d.id===id)!.name).join(' · '),
-        enemySpawns:members.map((enemyId,i)=>({enemyId,id:'trial-'+i,x:650+i*80,y:380+(i===0?0:125)}))};
+        enemySpawns:members.map((enemyId,i)=>({enemyId,id:'trial-'+i,...(i===0?{x:650,y:380}:trial==='river'?{x:446,y:644}:{x:730,y:505})}))};
     })};
 }
 
