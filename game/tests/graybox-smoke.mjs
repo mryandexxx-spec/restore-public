@@ -205,7 +205,7 @@ async function mapDuringCheckpoint(){
 }
 async function adventure(route){
  await goWorld('thicket');await enter('q11-s4');const before=await snap(),returnPoint=before.progress.session.checkpoint.point;
- assert.equal(before.renderer.art.sections.mapId,ADVENTURE_MAP.id);assert.ok(before.renderer.art.sections.resident<=16);assert.equal(before.renderer.art.creatureResidency.resident.length,2);assert.equal(before.enemies.find(e=>e.id.endsWith(':source')).kind,'object');
+ assert.equal(before.renderer.art.sections.mapId,ADVENTURE_MAP.id);assert.ok(before.renderer.art.sections.resident<=16);assert.equal(before.renderer.art.creatureResidency.resident.length,5);assert.equal(before.enemies.find(e=>e.id.endsWith(':source')).kind,'object');
  await page.locator('#map-open').click();assert.equal(await page.locator('#map-places [data-place=secret]').count(),0,'Undiscovered secret leaked on map');await capture('adventure-map-'+route);await page.locator('#map-close').click();
  const pathIds=route==='upper'?['entry-fork','upper-a','upper-b','upper-c','last-a','last-b']:route==='lower'?['entry-fork','lower-a','lower-b','ruins-path','ruins-path','lower-c','last-a','last-b']:['entry-fork','middle-a','secret-path','secret-path','middle-b','last-a','last-b'];
  let reverse=false,reloaded=false;

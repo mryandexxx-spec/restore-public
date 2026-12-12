@@ -1,3 +1,4 @@
+import {THICKET,CACHE} from './thicket.js';
 import {encounterUnlocked} from './content.js';
 import {initialBattle,restoreBattle,type BattleResume} from './battle-resume.js';
 import { DEFAULT_CONTENT, COMBAT_KIT, canApproachEncounter, canStand, getDefinition, getWorldZone, validId, validateContent, type Content, type Costume, type ProgressView, type Vec2 } from './content.js';
@@ -147,7 +148,10 @@ export function validateSave(value: unknown, content: Content = DEFAULT_CONTENT,
   if (!uniqueIds(value.restoredIds) || !uniqueIds(value.rewardedIds)) fail('corrupt', 'Invalid restoration or reward ownership');
   if (value.restoredIds.some(id => !content.restorations.some(definition => definition.id === id)) || value.rewardedIds.some(id => !content.rewards.some(definition => definition.id === id))) fail('content-mismatch', 'Saved restoration or reward definition is unavailable');
   const restored = value.restoredIds, rewarded = value.rewardedIds;
-  if (restored.some(id => !content.encounters.some(e => e.restorationId === id && rewarded.includes(e.rewardId))) || rewarded.some(id => !content.encounters.some(e => e.rewardId === id && restored.includes(e.restorationId)))) fail('corrupt', 'Restoration and first-clear reward ownership disagree');
+  if (restored.some(id => !content.encounters.some(e => e.restorationId === id && rewarded.includes(e.rewardId))) || rewarded.some(id => {
+    const parent=getDefinition(content.rewards,id).bonusFor;
+    return parent?!rewarded.includes(parent):!content.encounters.some(e=>e.rewardId===id&&restored.includes(e.restorationId));
+  })) fail('corrupt', 'Restoration and first-clear reward ownership disagree');
   const save = value as unknown as SaveSnapshot;
   if (value.costumes !== undefined) {
     if (!record(value.costumes)) fail('corrupt', 'Malformed costumes');
@@ -422,6 +426,12 @@ export function applyAction(current: SaveSnapshot, action: SaveAction, content: 
           recruitFor(save,content,reward.id);
           save.rewardedIds.push(reward.id); if (!save.restoredIds.includes(encounter.restorationId)) save.restoredIds.push(encounter.restorationId);
           outcome = 'first-clear';
+        }
+        if(action.proof?.arenaId===THICKET&&action.proof.visitedPlaces.includes('secret')&&!save.rewardedIds.includes(CACHE)){
+          const bonus=getDefinition(content.rewards,CACHE);
+          if(bonus.bonusFor!==encounter.rewardId)fail('invalid','Wrong secret entitlement');
+          credit(save,'supplies',bonus.resources.supplies!);
+          save.rewardedIds.push(CACHE);
         }
       } else outcome = 'encounter-' + action.outcome;
       save.session = null; break;

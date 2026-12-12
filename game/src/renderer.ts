@@ -204,6 +204,13 @@ export function createRenderer(host: HTMLElement, options: RendererOptions): Ren
         at=project(Math.max(bounds.x+insetX,Math.min(bounds.x+bounds.width-insetX,s.player.x)),
           Math.max(bounds.y+insetY,Math.min(bounds.y+bounds.height-insetY,s.player.y)));
         at.y-=60;
+        if(this.location==='arena'){
+          const danger=s.enemies.find(e=>e.telegraph)??s.enemies.find(e=>e.hp>0&&e.watch?.mode==='chase');
+          const look=danger??{x:s.player.x+105*s.player.facing.x,y:s.player.y+105*s.player.facing.y};
+          const q=project(look.x,look.y);
+          at.x+=Math.max(-124,Math.min(124,(q.x-p.x)*.46));
+          at.y+=Math.max(-38,Math.min(58,(q.y-p.y)*.42+25));
+        }
         // Reserve room for the second action in the restored courtyard.
         // Frame the same approach on both sides of the restoration.
         if(this.location==='world'&&this.sections?.map.id==='lesorechye'){
@@ -333,7 +340,7 @@ export function createRenderer(host: HTMLElement, options: RendererOptions): Ren
         if(!v){v={body:this.add.graphics(),health:this.add.graphics()};this.sourceViews.set(enemy.id,v);}
         const g=v.body.clear().setDepth(p.y+.5),b=SOURCE_BODY;
         if(enemy.hp>0){
-          if(this.arenaArt?.arenaId==='bath-springs'){
+          if(this.arenaArt?.arenaId==='bath-springs'||enemy.definitionId==='thicket-heart'||enemy.definitionId==='ruins-seal'){
             drawSeal(g,p.x,p.y,reducedMotion.matches?0:options.getState().time,accent.warmth>.3);
             health(v.health);return true;
           }

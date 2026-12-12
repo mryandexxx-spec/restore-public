@@ -31,7 +31,7 @@ export function prepareRegionalGround(map:PlayableMap):RegionalGroundPlan {
    top:Math.min(...points.map(p=>p.y))-half*1.2,bottom:Math.max(...points.map(p=>p.y))+half*1.2};
  });
  const sites=landmarks(map);
- const buildings:RegionalBuilding[]=sites.filter(s=>s.frame==='abandoned'||s.frame==='forge-ruined')
+ const buildings:RegionalBuilding[]=sites.filter(s=>s.restorationId&&(s.frame==='abandoned'||s.frame==='forge-ruined'))
    .map(s=>({id:s.place as 'village'|'yard',x:s.x,y:s.y,restorationId:s.restorationId!}));
  return{map,floor,trails,sites,buildings};
 }
@@ -77,7 +77,7 @@ export function regionalProps(plan:RegionalGroundPlan,left:number,top:number):Re
   const at={x:x+40+(terrainNoise(x-138,y+72,31)-.5)*104,y:y+40+(terrainNoise(x+391,y+37,23)-.5)*104};
   if(isRegionalFloor(plan,at)||!sectionContains(project(at.x,at.y),left,top))continue;
   if(plan.sites.some(b=>Math.hypot(at.x-b.x,at.y-b.y)<Math.max(170,b.width*.88)))continue;
-  if(streamDistance(at)<80)continue;
+  if(waterDistance(map,at)<80)continue;
   const edge=[[-CELL,0],[CELL,0],[0,-CELL],[0,CELL],[-CELL,-CELL],[-CELL,CELL],[CELL,-CELL],[CELL,CELL]].some(([dx,dy])=>isRegionalFloor(plan,{x:at.x+dx,y:at.y+dy}));
   const grove=terrainNoise(x,y,280);
   if(grove<.26&&n<.4)continue;
@@ -90,6 +90,13 @@ export function regionalProps(plan:RegionalGroundPlan,left:number,top:number):Re
 
 // A shallow ford on the existing crossing. The source and deep reaches
 // stay off the walkable floor. No new traversability or water physics.
+// The marsh follows the south bank. Leave the ford and the spur to the ruins clear.
+export function marshY(x:number){return 2710+34*Math.sin(x/107)+19*Math.sin(x/46);}
+export function waterDistance(map:PlayableMap,p:Vec2){
+ if(map.id!=='q11-adventure')return streamDistance(p);
+ const x=Math.max(975,Math.min(2130,p.x));
+ return Math.hypot(p.x-x,p.y-marshY(x));
+}
 export function streamX(y:number):number {
  return 1910+335*smooth(1800,2320,y)+42*Math.sin(y/83);
 }

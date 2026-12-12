@@ -1,3 +1,4 @@
+import {THICKET,SEAL,SOURCE,echo,pulse} from './thicket.js';
 import {ECHO_DELAY} from './elite.js';
 import {LIFE_BUDGET,moves,patterns} from './bestiary.js';
 import type {Content,ProgressView,Vec2} from './content.js';
@@ -127,7 +128,20 @@ export function restoreBattle(content:Content,progress:ProgressView,raw:unknown,
        (p.kind==='shot'||p.kind==='band'||p.kind==='wave'||w.move==='axe'||w.move==='sweep'?vec(w.start)&&Math.hypot(w.x-w.start.x,w.y-w.start.y)<=p.range+.001:e.telegraph.start===undefined),'enemy intent');
    }
   }else assert(!e.cycle&&!e.telegraph?.move&&!e.telegraph?.start,'unexpected enemy cycle');
-  if(e.kind==='object')assert(e.x===spawn.x&&e.y===spawn.y&&e.telegraph===null,'static target');
+  if(encounter.arenaId===THICKET&&e.kind==='mob'){
+    const w=e.watch;
+    assert(!!w&&['guard','chase','search','return'].includes(w.mode)&&vec(w.last)&&
+      canStand(w.last,0,zone.walls,zone.bounds)&&int(w.until,0,b.tick+90),'territorial memory');
+  }else assert(!e.watch,'unexpected territorial memory');
+  if(e.definitionId===SOURCE){
+    const pattern=e.echoPending?echo:pulse,w=e.telegraph;
+    assert(e.echoPending===undefined||typeof e.echoPending==='boolean','pulse identity');
+    assert(!e.echoPending||b.enemies.some(a=>a.definitionId===SEAL&&a.hp>0),'echo without seal');
+    if(w)assert(w.duration===pattern.duration&&w.radius===pattern.radius&&
+      Math.hypot(w.x-e.x,w.y-e.y)<=490&&w.issuedTick!==undefined&&
+      b.tick-w.issuedTick===Math.round((w.duration-w.remaining)*60),'source warning');
+  }else assert(e.echoPending===undefined,'unexpected echo');
+  if(e.kind==='object')assert(e.x===spawn.x&&e.y===spawn.y&&(e.definitionId===SOURCE||e.telegraph===null),'static target');
   if(e.telegraph)assert(e.hp>0&&vec(e.telegraph)&&num(e.telegraph.radius,1,512)&&num(e.telegraph.duration,0,10)&&num(e.telegraph.remaining,0,e.telegraph.duration)&&int(e.telegraph.issuedTick,0,b.tick),'warning');
   if(e.status)assert(['markUntil','slowUntil','slowLockUntil','exposeUntil','stunUntil','controlLockUntil'].every(k=>int(e.status![k as keyof typeof e.status],0,b.tick+600)),'status timers');
  }

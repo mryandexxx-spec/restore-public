@@ -1,7 +1,7 @@
 import type Phaser from 'phaser';
 import type {GameState} from './core.js';
 import {project} from './projection.js';
-import {SECTION} from './graybox-layout.js';
+import {SECTION,pathGate} from './graybox-layout.js';
 import {getWorldAsset} from './world-assets.js';
 import {LANDSCAPE_TEXTURE, landscapeFrame, registerLandscapeFrames} from './landscape-assets.js';
 import {createSceneryShadow} from './scenery-light.js';
@@ -22,6 +22,8 @@ export class RegionalScenery {
   private labels:Phaser.GameObjects.Text[]=[];
   private light:Phaser.GameObjects.Graphics;
   private embers:{x:number;y:number;curse:boolean}[]=[];
+  private secrets=new Set<Phaser.GameObjects.Text>();
+  private latches=new Map<string,Root>();
   private viewKey='';
   private readonly reduce=window.matchMedia('(prefers-reduced-motion: reduce)');
   constructor(private scene:Phaser.Scene,private plan:RegionalGroundPlan,restored:readonly string[]) {
@@ -52,12 +54,21 @@ export class RegionalScenery {
       this.fixed.push(this.root(image,'forge'));
       this.caption(p.x,p.y-126,'×  '+gate.label,gate.curse?'#efceff':'#ffd2aa');
     }
+    for(const path of plan.map.paths)if(path.openAt){
+      const wall=pathGate(plan.map,path),p=project(wall.x+wall.width/2,wall.y+wall.height/2);
+      const gate=this.sprite(p.x,p.y,'logs',197);
+      const root=this.root(gate,'forge');
+      this.latches.set(path.openAt,root);
+      this.fixed.push(root);
+    }
     for(const place of plan.map.places){
+      if(place.id==='source')continue;
       const p=project(place.x,place.y);
       const site=plan.sites.find(s=>s.place===place.id);
       const done=!!site?.restorationId&&restored.includes(site.restorationId);
       const name=done&&place.id==='yard'?'Мастерская':done&&place.id==='thicket'?'Чаща без чар':place.name;
       this.caption(p.x,p.y+34,name+(done?' ✓':''),done?'#d9efc2':'#ffe6b4');
+      if(place.id==='secret')this.secrets.add(this.labels.at(-1)!);
     }
   }
   private caption(x:number,y:number,text:string,color:string){
@@ -111,16 +122,22 @@ export class RegionalScenery {
   update(state:GameState,view:Phaser.Geom.Rectangle){
     this.populate(view);
     const p=project(state.player.x,state.player.y);
+    const bodies=[p,...state.enemies.filter(e=>e.hp>0).map(e=>project(e.x,e.y))];
+    for(const [id,{image,cast,contact}] of this.latches){
+      const closed=!state.visitedPlaces?.includes(id);
+      image.setVisible(closed);cast.setVisible(closed);contact.setVisible(closed);
+    }
     // Keep feet and head legible when walking behind a foreground crown.
     const fade=({image}:Root)=>{
-      const dx=Math.abs(image.x-p.x),dy=image.y-p.y;
-      image.setAlpha(dy>=0&&dy<image.displayHeight+30&&dx<image.displayWidth*.48+32 ? .32 : 1);
+      const obscures=bodies.some(a=>image.y>=a.y&&image.y-a.y<image.displayHeight+30&&Math.abs(image.x-a.x)<image.displayWidth*.48+32);
+      image.setAlpha(obscures?.32:1);
     };
     this.trees.forEach(fade);this.fixed.forEach(fade);
     for(const label of this.labels){
-      const overlap=Math.abs(p.x-label.x)<label.width/2+29&&p.y>label.y-20&&p.y<label.y+137;
+      const overlap=bodies.some(a=>Math.abs(a.x-label.x)<label.width/2+29&&a.y>label.y-20&&a.y<label.y+137);
+      const hidden=this.secrets.has(label)&&!state.visitedPlaces?.includes('secret');
       const clipped=label.x-label.width/2<view.left||label.x+label.width/2>view.right;
-      label.setVisible(!overlap&&!clipped);
+      label.setVisible(!hidden&&!overlap&&!clipped);
     }
     const t=this.reduce.matches?0:state.time;
     const g=this.light.clear();

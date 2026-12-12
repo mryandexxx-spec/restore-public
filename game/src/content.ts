@@ -37,7 +37,7 @@ export interface EncounterDef extends Vec2 {
   id: string; regionId: string; arenaId: string; name: string; radius: number; enemySpawns: EnemySpawn[];
   rewardId: string; restorationId: string; threat: string; objective: string;
 }
-export interface RewardDef { recruit?: {hero:string;weapon:string}; id: string; resources: Record<string, number> }
+export interface RewardDef { bonusFor?:string; recruit?: {hero:string;weapon:string}; id: string; resources: Record<string, number> }
 export interface RestorationDef { id: string; regionId: string; name: string; kind: 'route' | 'workshop'; point: Vec2; description: string }
 export interface CombatConfig {
   defaultSquadSize: number; dodgeCharges: number; dodgeRechargeSeconds: number; swapCooldown: number;
@@ -238,6 +238,7 @@ export function validateContent(c: Content): void {
     }
   }
   for (const reward of c.rewards) {
+    if(reward.bonusFor&&(!rewardRestoration.has(reward.bonusFor)||rewardRestoration.has(reward.id)))throw Error('Invalid optional reward');
     if (!reward.resources || !Object.keys(reward.resources).length || Object.entries(reward.resources).some(([id, amount]) => !validId(id) || !natural(amount))) throw new Error('Invalid reward');
   }
   const rules = c.combat;
