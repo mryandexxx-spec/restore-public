@@ -2,7 +2,7 @@ import { getDefinition } from './content.js';
 import type { FeedbackTier, GameState } from './core.js';
 import { project } from './projection.js';
 
-export type CombatSound = 'bow-release' | 'ice-release' | 'fire-release' | 'blade-swing' | 'ward'
+export type CombatSound = 'parry' | 'mirror-release' | 'bow-release' | 'ice-release' | 'fire-release' | 'blade-swing' | 'ward'
   | 'blade-hit' | 'arrow-hit' | 'ice-hit' | 'fire-hit' | 'wall' | 'hurt' | 'kill' | 'dodge';
 export interface SoundCue { kind: CombatSound; tier: FeedbackTier; id: number }
 
@@ -22,7 +22,7 @@ export class CombatCues {
           if (!item) continue;
           const weapon = getDefinition(s.content.weapons, item.definitionId);
           const family = weapon.kind === 'bow' ? 'bow' : weapon.projectile?.visual === 'fire' ? 'fire' : 'ice';
-          cues.push({kind: family === 'bow' ? 'bow-release' : family === 'fire' ? 'fire-release' : 'ice-release', tier:'auto', id:event.id});
+          cues.push({kind: weapon.kind === 'mirror' ? 'mirror-release' : family === 'bow' ? 'bow-release' : family === 'fire' ? 'fire-release' : 'ice-release', tier:'auto', id:event.id});
         }
       }
       for (const effect of s.effects) if (effect.id > this.effect && effect.maxTtl - effect.ttl <= .14) {
@@ -32,6 +32,7 @@ export class CombatCues {
           cues.push({ kind: hit.targetId === 'player' ? 'hurt' : hit.fatal ? 'kill' : visual === 'arrow' ? 'arrow-hit' : visual === 'ice' ? 'ice-hit' : visual === 'fire' ? 'fire-hit' : 'blade-hit', tier:hit.tier, id:effect.id });
         } else if (effect.projectile?.outcome === 'wall') cues.push({kind:'wall', tier:'auto', id:effect.id});
         // Resolved swing, including a real miss; never the start of a cancelled windup.
+        else if (effect.parried) cues.push({kind:'parry',tier:'skill',id:effect.id});
         else if (effect.melee) cues.push({kind:'blade-swing', tier:effect.tier ?? 'auto', id:effect.id});
         else if (effect.heroId && effect.kind === 'pulse') cues.push({kind:'ward', tier:effect.tier ?? 'skill', id:effect.id});
       }

@@ -30,6 +30,14 @@ export class ProjectileFeel {
         g.lineStyle(arrow ? 2 : 10, shot.color, arrow ? .5 : .35).lineBetween(p.x-p.dx*trail,p.y-p.dy*trail,p.x,p.y);
         if (!arrow) g.lineStyle(1.3,fire?0xffd798:0xd9f9ff,.5).lineBetween(p.x-p.dx*trail*.7,p.y-p.dy*trail*.7,p.x,p.y);
       }
+      if(shot.heroId==='vasilisa'){
+        // Reflected light follows the registered core along the same collision ray.
+        g.lineStyle(1.6,0xffdf8d,.95).strokeCircle(p.x,p.y,11);
+        for(const sign of [-1,1]){
+          const x=p.x-p.dx*trail*.55-sign*p.dy*6, y=p.y-p.dy*trail*.55+sign*p.dx*6;
+          g.fillStyle(0xffeda9,.9).fillCircle(x,y,2);
+        }
+      }
       let image = this.views.get(shot.id);
       if (!image) {
         image = this.spare.pop() ?? this.scene.add.image(0, 0, KEY).setDepth(10001);

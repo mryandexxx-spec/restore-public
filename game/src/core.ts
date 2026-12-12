@@ -23,7 +23,7 @@ export interface Enemy extends Actor { definitionId: string; kind: 'boss' | 'mob
 export type FeedbackTier = 'auto' | 'skill' | 'ultimate';
 /** Immutable presentation facts; never consulted by gameplay or persistence. */
 export interface HitFeedback { sourceId: string; targetId: string; heroId?: string; damage: number; fatal: boolean; direction: Vec2; tier: FeedbackTier }
-export interface Effect extends Vec2 { id: number; kind: 'slash' | 'pulse' | 'telegraph' | 'hit' | 'bolt' | 'projectile-expire' | 'dodge-dust'; radius: number; ttl: number; maxTtl: number; color: number; angle?: number; projectile?: ProjectileContact; feedback?: HitFeedback; tier?: FeedbackTier; heroId?: string; melee?: boolean; sourceId?: string }
+export interface Effect extends Vec2 { id: number; kind: 'slash' | 'pulse' | 'telegraph' | 'hit' | 'bolt' | 'projectile-expire' | 'dodge-dust'; radius: number; ttl: number; maxTtl: number; color: number; angle?: number; parried?: boolean; projectile?: ProjectileContact; feedback?: HitFeedback; tier?: FeedbackTier; heroId?: string; melee?: boolean; sourceId?: string }
 export interface GameEvent { id: number; tick: number; type: 'scout' | 'enter' | 'attack' | 'hit' | 'skill' | 'dodge' | 'swap' | 'result' | 'return' | 'release'; sourceId?: string; targetId?: string }
 export interface HeroCombatState {
   cooldowns: { auto: number; ability1: number; ability2: number }; ultimate: number;
@@ -444,7 +444,7 @@ function hurtEnemy(s: GameState, enemy: Enemy, damage: number, grantsCharge = tr
   const source=s.heroCombat[owner];
   if(s.tactics && tier==='auto' && source && s.heroHp[owner]!>0){
     const bonus=((source.boostUntil??0)>s.tick?getDefinition(s.content.heroes,owner).passive.amount:0)
-      + ((source.feastUntil??0)>s.tick?.2:0);
+      + ((source.feastUntil??0)>s.tick ? .2 : 0);
     if(bonus>0){
       damage=Math.round(damage*(1+Math.min(.4,bonus)));
       delete source.boostUntil;delete source.feastUntil;
@@ -473,9 +473,11 @@ function parry(s:GameState, target:Enemy, amount:number):number {
   delete combat.parryUntil;
   combat.boostUntil ??= s.tick+240;
   gainUltimate(s,s.content.combat.ultimateGainPerHit,id);
-  effect(s,'pulse',s.player,49,.24,0xffcf70).heroId=id;
+  const flash=effect(s,'pulse',s.player,49,.24,0xffcf70);
+  flash.heroId=id;flash.parried=true;
   if(target.hp>0 && distance(s.player,target)<=weapon.range+target.radius && clearLine(s.player,target,getZone(s).walls)){
     const direction=unit({x:target.x-s.player.x,y:target.y-s.player.y});
+    s.player.facing=direction;
     const slash=effect(s,'slash',s.player,weapon.range,.28,weapon.color,Math.atan2(direction.y,direction.x));
     slash.melee=true;slash.tier='skill';slash.heroId=id;
     hurtEnemy(s,target,Math.round(24*damageScale(s)),false,id,0,undefined,'skill','mark');
@@ -628,7 +630,7 @@ function beginAbility(s: GameState, which: AimSkill, explicitAim?: Vec2, fractio
       effect(s,'pulse',s.player,33,.6,0xffce70).heroId=hero.id;
     }else{
       hit.remaining=.2;
-      hit.coneCos=which==='ability2'?.65:.2;
+      hit.coneCos=which==='ability2' ? .65 : .2;
       hit.contactTag=which==='ability2'?'precision':'heavy';
       gesture(s,hit,'sword',which==='ultimate'?3:1,.55);
     }

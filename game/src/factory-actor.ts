@@ -51,7 +51,7 @@ export class FactoryActor {
     if (action) {
       clip = action.clip;
       // The simulation owns both the gesture clock and projectile release.
-      const phase = (actor.poseTime+1e-8) % action.cycle;
+      const phase = (actor.poseTime+(action.clip==='sword'?1e-8:0)) % action.cycle;
       index = phase < action.windup - 1e-8
         ? Math.floor(phase / action.windup * item.release)
         : item.release + Math.floor(Math.max(0, phase - action.windup + 1e-8) * (action.clip==='sword'?(item.frames-item.release)/(action.cycle-action.windup):item.fps));

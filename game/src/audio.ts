@@ -60,10 +60,12 @@ export class SoundPort {
   }
   play(kind:string,tier:FeedbackTier='auto',variation=0){
     const ctx=this.context;if(this.destroyed||this.paused||!this.wanted||this.status!=='running'||!ctx||ctx.state!=='running'||!this.bus)return;
-    const name=kind==='restore'?'victory':kind==='hit'?'blade-hit':kind==='skill'?'ward':kind;
+    // Pitch variants share existing procedural buffers, including their voice limits.
+    const name=kind==='parry'?'blade-hit':kind==='mirror-release'?'ward':kind==='restore'?'victory':kind==='hit'?'blade-hit':kind==='skill'?'ward':kind;
     if(!SOUND_KINDS.includes(name as SoundKind))return;
     const tone=name as SoundKind,priority=soundPriority(tone),now=ctx.currentTime;
-    if(now-(this.recent.get(tone)??-Infinity)<.055){this.dropped++;return;}
+    const cue=kind==='parry'||kind==='mirror-release'?kind:tone;
+    if(now-(this.recent.get(cue)??-Infinity)<.055){this.dropped++;return;}
     if(this.activeEffects.size>=6){
       const weakest=[...this.activeEffects].sort((a,b)=>a.priority-b.priority)[0]!;
       if(weakest.priority>=priority){this.dropped++;return;}
@@ -78,12 +80,14 @@ export class SoundPort {
       buffer=ctx.createBuffer(1,samples.length,ctx.sampleRate);buffer.getChannelData(0).set(samples);this.effects.set(key,buffer);
     }
     const source=ctx.createBufferSource(),gain=ctx.createGain();source.buffer=buffer;
+    if(kind==='mirror-release')source.playbackRate.value=1.85;
+    if(kind==='parry')source.playbackRate.value=1.4;
     gain.gain.value=tier==='ultimate'?1.1:tier==='skill'?.95:.8;
     source.connect(gain);gain.connect(this.bus);
     const voice:Voice={source,gain,priority};this.activeEffects.add(voice);
     source.onended=()=>{this.activeEffects.delete(voice);source.disconnect();gain.disconnect();};
     try{source.start();}catch{this.stopVoice(voice);return;}
-    this.recent.set(tone,now);this.played++;this.counts[tone]=(this.counts[tone]??0)+1;this.peak=Math.max(this.peak,this.activeEffects.size);
+    this.recent.set(cue,now);this.played++;this.counts[cue]=(this.counts[cue]??0)+1;this.peak=Math.max(this.peak,this.activeEffects.size);
   }
   private stopVoice(voice:Voice){voice.source.onended=null;try{voice.source.stop();}catch{}voice.source.disconnect();voice.gain.disconnect();this.activeEffects.delete(voice);}
   private stopSources(){
