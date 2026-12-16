@@ -22,7 +22,11 @@ export class MapUI {
   const map=stateMap(state);this.compass.hidden=!map||!['world','arena'].includes(state.phase);if(!map){
    if(visible&&this.signature!=='intro-'+state.phase){
     this.list.replaceChildren();delete this.list.dataset.signature;
-    this.hint.textContent=state.phase==='world'?'Через лес лежит путь к логову Горыныча. Начните с Околицы. Чтобы вернуться в долину, откройте карту в поселении.':'Завершите бой или отступите, чтобы путешествовать.';
+    const journey=chapterGuide(state.progress.restoredIds);
+    this.hint.textContent=state.phase==='world'?
+     (journey.cleared.size?journey.summary:'Через лес лежит путь к логову Горыныча. Начните с Околицы.')+
+     ' Чтобы вернуться в долину, откройте карту в поселении.':
+     'Завершите бой или отступите, чтобы путешествовать.';
     this.canvas.textContent=state.phase==='world'?'Лесоречье':'Бой на арене';
     this.canvas.classList.add('map-intro');
     this.signature='intro-'+state.phase;

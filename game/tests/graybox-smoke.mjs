@@ -392,7 +392,7 @@ try{
   });page=await context.newPage();
   page.on('pageerror',e=>errors.push(e.message));page.on('console',m=>{if(m.type()==='error')errors.push(m.text());});
   const t=Date.now();await page.goto(process.env.GAME_BASE_URL||'http://127.0.0.1:4173/restore-public/game/');await waitForControlledBoot(page,65000);await until('legacy world ready',s=>s.phase==='world');await record('cold legacy '+order,{coldMs:Date.now()-t});
-  await page.locator('#map-open').click();const travel=Date.now();await page.locator('#map-travel').click();await until('new world ready',s=>s.regionId===WORLD_MAP.id&&s.renderer.art.sections?.mapId===WORLD_MAP.id);await record('travel new world '+order,{transitionMs:Date.now()-travel});
+  await page.locator('#map-open').click();assert.match(await page.locator('#map-hint').textContent(),/Начните с Околицы/);const travel=Date.now();await page.locator('#map-travel').click();await until('new world ready',s=>s.regionId===WORLD_MAP.id&&s.renderer.art.sections?.mapId===WORLD_MAP.id);await record('travel new world '+order,{transitionMs:Date.now()-travel});
   await capture('world-landscape');await page.setViewportSize({width:430,height:932});await page.waitForTimeout(300);await capture('world-portrait');
   await page.locator('#map-open').click();await capture('world-map-portrait');assert.match(await page.locator('#map-hint').textContent(),/0\/6/);await page.locator('#map-close').click();
   if(order==='S3-S4')await page.setViewportSize({width:956,height:440});
@@ -433,7 +433,8 @@ try{
   const saved=await snap();await goWorld('village');await page.locator('#map-open').click();const t2=Date.now();await page.locator('#map-travel').click();await until('legacy returned and sections freed',s=>s.regionId==='borderland'&&!s.renderer.art.sections);await record('all map sections freed '+order,{transitionMs:Date.now()-t2});
   await page.locator('#map-open').click();
   assert.equal(await page.locator('#map-places [data-place]').count(),0);
-  assert.match(await page.locator('#map-hint').textContent(),/Околицы/);
+  assert.match(await page.locator('#map-hint').textContent(),/Перевал свободен/);
+  await capture('valley-return-'+order);
   await page.locator('#map-close').click();await until('valley resumed',s=>!s.paused);
   assert.deepEqual(last.renderer.art.mapSurfaceKeys,[]);assert.deepEqual(last.progress.restoredIds,saved.progress.restoredIds);assert.deepEqual(last.progress.heroes,saved.progress.heroes);await context.close();
  }
