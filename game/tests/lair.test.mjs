@@ -102,3 +102,51 @@ test('real melee and ranged contacts settle one reward across different prioriti
  assert.deepEqual(repeat.save.restoredIds,first.save.restoredIds);
  assert.equal(repeat.save.balances.energy,16);
 });
+test('Ivan gains focus only for dodging inside the announced breath sector',()=>{
+ for(const inside of [true,false]){
+   const team=apply(fresh(),{type:'squad',squadIds:['ivan','vanguard','yaga'],activeHeroId:'ivan'}).save;
+   const s=load(begin(team)),center=s.enemies[1];
+   s.heroCombat.ivan.cooldowns.auto=50;
+   s.tactics.dragon.cursor=1;s.tactics.dragon.ready=s.tick;
+   Object.assign(s.player,{x:center.x-175,y:center.y});
+   wait(s,1);assert.equal(center.telegraph.move,'breath');
+   wait(s,70);
+   if(!inside)s.player.x=center.x+175;
+   step(s,{x:0,y:1,dodge:true});wait(s,6);
+   assert.equal(s.heroCombat.ivan.focusUntil>s.tick,inside);
+ }
+});
+test('one area hit can skip a phase, with one charge budget and a single settlement',()=>{
+ const save=begin(),s=load(save);
+ Object.assign(s.player,{x:573,y:508});
+ for(const e of s.enemies)e.hp=1;
+ s.heroCombat.vanguard.cooldowns.auto=99;
+ step(s,{x:0,y:0,ability1:true,aim:{x:1,y:0}});wait(s,30);
+ assert.equal(s.result?.kind,'victory');
+ assert.equal(s.events.filter(e=>e.type==='result').length,1);
+ assert.ok(Math.abs(s.heroCombat.vanguard.ultimate-c.combat.ultimateGainPerHit)<.001);
+ const done=finish(save,s);
+ assert.equal(done.outcome,'first-clear');
+ assert.equal(done.save.balances.energy,18);
+ assert.throws(()=>finish(done.save,s));
+});
+test('each possible last head chains three fixed warnings with a longer recovery, never a dead attack',()=>{
+ for(let last=0;last<3;last++){
+   const save=begin(),s=load(save);
+   const target=s.enemies[last];
+   for(const e of s.enemies)if(e!==target)e.hp=0;
+   Object.assign(s.player,{x:target.x-135,y:target.y});
+   s.heroCombat.vanguard.cooldowns.auto=50;
+   const breaks=[];
+   for(let i=0;i<680&&breaks.length<3;i++){
+     const was=target.telegraph;
+     wait(s,1);
+     if(was&&!target.telegraph){
+       assert.equal(was.move,roles[last]);
+       breaks.push(s.tactics.dragon.ready-s.tick);
+     }
+     assert.ok(s.enemies.every(e=>e.hp||!e.telegraph));
+   }
+   assert.deepEqual(breaks,[14,14,94]);
+ }
+});

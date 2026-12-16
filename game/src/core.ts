@@ -19,7 +19,6 @@ import { segmentCircle, segmentRect, shotPattern, type Projectile, type Projecti
 import type { ProjectileSpec } from './content.js';
 
 import {LAIR,direct,type Director} from './gorynych.js';
-import {sectorContact} from './elite.js';
 export const FIXED_DT = 1 / 60;
 export type Pose = 'idle' | 'walk' | 'attack' | 'skill' | 'dodge' | 'hit' | 'dead';
 export interface Actor extends Vec2 { id: string; radius: number; hp: number; maxHp: number; facing: Vec2; pose: Pose; poseTime: number; poseRemaining: number; heroId?: string; weaponId?: string; action?: { clip: 'bow' | 'cast' | 'sword'; windup: number; cycle: number; duration: number; direction: Vec2 } }
@@ -1063,7 +1062,7 @@ function advanceDragon(s:GameState,dt:number){
  d.ready=s.tick+(d.remaining?14:94);
  pose(e,'attack',.375);
  if(w.move==='fireball'){release(s,e,w,[]);return;}
- const inside=w.move==='breath'?sectorContact(s.player,w):threatened(s.player,w);
+ const inside=threatened(s.player,w);
  confirmDodge(s,e,w,!inside||s.invulnerableFor>0);
  if(w.move==='breath'){
    const angle=Math.atan2(w.y-e.y,w.x-e.x);

@@ -20,7 +20,10 @@ const content=grayboxContent(DEFAULT_CONTENT),rows=[],errors=[],swapEvidence=[],
 let checkpointProbe=null;
 const browser=await chromium.launch(process.env.RESTORE_RESOURCE_BROWSER_PATH?{executablePath:process.env.RESTORE_RESOURCE_BROWSER_PATH,args:['--use-angle=swiftshader','--enable-unsafe-swiftshader']}:{});
 let page,context,last,tacticalProbed=false,faultInjected=false,allowTacticalProbe=true;
-const snap=async()=>{last=await page.evaluate(()=>window.restoreGame?.snapshot());assert.equal(last?.error,null);if(last?.ready)assert.equal(last.buildId,build.pwaBuildId);assert.ok(Date.now()-started<560000,'Graybox smoke deadline');return last;};
+// Keep the original route budget intact. The added boss journey includes a
+// separate cold resume and full three-phase battle on software WebGL.
+let lairStart=0,lairElapsed=0;
+const snap=async()=>{last=await page.evaluate(()=>window.restoreGame?.snapshot());assert.equal(last?.error,null);if(last?.ready)assert.equal(last.buildId,build.pwaBuildId);if(lairStart)assert.ok(Date.now()-lairStart<240000,'S6 journey deadline');else assert.ok(Date.now()-started-lairElapsed<560000,'Graybox smoke deadline');return last;};
 const until=async(label,check,ms=20000)=>{const end=Date.now()+ms;while(Date.now()<end){const s=await snap();if(s?.ready&&!s.saving&&check(s))return s;await page.waitForTimeout(70);}throw Error(label+': '+JSON.stringify(last));};
 async function record(name,extra={}){const s=await snap();rows.push({name,elapsedMs:Date.now()-started,phase:s.phase,regionId:s.regionId,player:{x:s.player.x,y:s.player.y},restored:s.progress.restoredIds,visited:s.visitedPlaces,gl:await page.evaluate(()=>window.glSample()),sections:s.renderer.art.sections,textureCount:s.renderer.textureCount,...extra});console.log('PASS '+name);}
 async function capture(name){
@@ -228,7 +231,27 @@ async function lair(order){
  assert.deepEqual(back.tactics.dragon,back.progress.session.attempt.resume.tactics.dragon);
  await page.locator('#resume').click();await until('resume S6 action',v=>!v.paused);
 
- await fight();
+ const seen=new Set(),end=Date.now()+155000;
+ while(Date.now()<end){
+   const current=await snap();
+   if(current.phase==='result')break;
+   const living=current.enemies.filter(e=>e.hp>0);
+   if(!seen.has(living.length)){
+     seen.add(living.length);
+     await capture('heads-'+living.length+'-'+order);
+   }
+   const target=living[0],tell=living.find(e=>e.telegraph)?.telegraph;
+   if(tell&&tell.remaining<.22&&current.view.dodgeCharges>0){
+     await page.keyboard.press('Space');await page.waitForTimeout(240);continue;
+   }
+   if(Math.hypot(target.x-current.player.x,target.y-current.player.y)>130){
+     await move({x:target.x-90,y:target.y},true);continue;
+   }
+   await page.keyboard.press('1');await page.keyboard.press('2');
+   if(current.view.canUltimate)await page.keyboard.press('3');
+   await page.waitForTimeout(120);
+ }
+ assert.equal((await snap()).result?.kind,'victory');
  const won=await until('three heads settled',v=>v.result?.committed);
  assert.ok(won.enemies.every(e=>!e.hp&&!e.telegraph));assert.equal(won.view.bossHp,0);
  assert.equal(won.progress.attemptLedger[session].status,'settled');
@@ -322,7 +345,7 @@ try{
   else{await adventure('middle');await shortStage('s3','barricade');}
   await goWorld('lair');assert.equal(await page.locator('#objective').textContent(),'Путь к логову открыт');await record('final physically reached '+order);assert.ok(last.progress.restoredIds.includes('q11-r3')&&last.progress.restoredIds.includes('q11-r4'));assert.equal(last.progress.restoredIds.includes('q11-r2'),order==='S3-S4');assert.equal(last.progress.restoredIds.includes('q11-r5'),false);
   await capture('final-'+order);await context.setOffline(true);await page.reload();await waitForControlledBoot(page,65000);await until('offline map checkpoint',s=>s.regionId===WORLD_MAP.id);await record('offline durable map '+order);
-  await lair(order);
+  lairStart=Date.now();await lair(order);lairElapsed+=Date.now()-lairStart;lairStart=0;
   const saved=await snap();await goWorld('village');await page.locator('#map-open').click();const t2=Date.now();await page.locator('#map-travel').click();await until('legacy returned and sections freed',s=>s.regionId==='borderland'&&!s.renderer.art.sections);await record('all map sections freed '+order,{transitionMs:Date.now()-t2});
   assert.deepEqual(last.renderer.art.mapSurfaceKeys,[]);assert.deepEqual(last.progress.restoredIds,saved.progress.restoredIds);assert.deepEqual(last.progress.heroes,saved.progress.heroes);await context.close();
  }

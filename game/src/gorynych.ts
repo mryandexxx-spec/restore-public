@@ -1,7 +1,7 @@
 import type {Content,EnemyDef,Vec2} from './content.js';
 import type {Enemy,GameState,Telegraph} from './core.js';
 import {patterns} from './bestiary.js';
-import {headWorld,skull} from './creature-reference-model.js';
+import {frameAt,headWorld,skull} from './creature-reference-model.js';
 import {project,ISO_X,ISO_Y} from './projection.js';
 import {WORLD_MAP} from './graybox-layout.js';
 import {ray} from './hostile.js';
@@ -62,7 +62,6 @@ export function direct(s:GameState):Enemy|undefined{
  }
 }
 
-import {frameAt} from './creature-reference-model.js';
 export function headPose(e:Enemy){
  const clip=!e.hp?'head-down':e.telegraph||e.pose==='attack'?'head-attack':e.pose==='hit'?'head-hit':'head-idle';
  const time=e.telegraph?.duration ? .625*(1-e.telegraph.remaining/e.telegraph.duration)
