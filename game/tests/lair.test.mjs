@@ -161,10 +161,10 @@ test('last head beyond reach explains the spent skill, deliberate aim still cost
      const hp=target.hp;
      step(s,{x:0,y:0,ability1:true,aim});
      assert.ok(s.heroCombat.vanguard.cooldowns.ability1>0);
-     if(!aim)assert.match(s.note.text,/Подойдите.*потрачен/);
+     if(!aim)assert.match(combatNote(s).text,/Подойдите.*потрачен/);
      for(let i=0;i<16;i++)step(s,{x:0,y:0});
      assert.equal(target.hp,hp);
-     assert.match(s.note.text,aim?/Промах/:/Подойдите/);
+     assert.match(combatNote(s).text,aim?/Промах/:/Подойдите/);
      assert.ok(!('note' in captureBattle(s)));
    }
  }

@@ -14,7 +14,7 @@ import { CollectionUI, installUIFactory, icon, portrait, skillIcons, skillLabels
 installUIFactory();
 import { factoryContent, unifiedContent } from './factory-content.js';
 import { DEFAULT_CONTENT, getDefinition } from './content.js';
-import { createState, applyProgress, command, getCheckpoint, getView, step, approachHint, getWeapon, getAbility, canAimSecond, type GameState } from './core.js';
+import { createState, applyProgress, command, getCheckpoint, getView, step, combatNote, approachHint, getWeapon, getAbility, canAimSecond, type GameState } from './core.js';
 import { Q2_LEDGER, ProgressionError, applyAction, canonical, getUpgradeQuote, toProgressView, attemptQuote, type CommitResult, type Operation, type SaveAction, type SaveSnapshot } from './progression.js';
 import { openPersistence, type GameStore } from './persistence.js';
 import {captureBattle,restoreBattle} from './battle-resume.js';
@@ -449,7 +449,7 @@ function updateUI(): void {
     bar.max=view.maxBossHp;bar.value=view.bossHp;
   }
   text('battle-name', dragon?(namedMove??'Горыныч')+' · '+state.enemies.filter(e=>e.hp>0).length+'/3':heart?(heart.echoPending?'Эхо печати':'Удар чар'):state.waveArrival?'Волна '+((state.waveIndex??0)+2)+' · '+Math.ceil((state.waveArrival.tick-state.tick)/60)+' с':(namedMove?(warning?.second?'Второй свист':namedMove):(view.encounter?.name ?? '')) + (view.wave ? ' · '+view.wave.current+'/'+view.wave.total : ''));
-  const note=combat && state.note && state.note.until>state.tick ? state.note : null;
+  const note=combat ? combatNote(state) : null;
   const hint=combat&&!view.targetId&&!state.waveArrival?approachHint(state,getWeapon(state).range):'';
   text('combat-note',note?.text??(hint?'Авто · '+hint:''));
   show('combat-note',!!(note||hint));

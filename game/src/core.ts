@@ -53,7 +53,6 @@ export interface Aim { skill: AimSkill; direction: Vec2; fraction?: number }
 // Ephemeral UI only. Never persisted, never used to resolve an attack.
 export interface CombatNote { text:string; until:number; priority:number }
 export interface GameState {
-  note?:CombatNote;
   phase: 'world' | 'scout' | 'arena' | 'result'; tick: number; time: number; content: Content; progress: ProgressView; regionId: string;
   player: Actor; enemies: Enemy[]; effects: Effect[]; events: GameEvent[]; eventSerial: number; effectSerial: number;
   activeHeroId: string; selectedWeaponId: string; heroHp: Record<string, number>; heroCombat: Record<string, HeroCombatState>;
@@ -346,7 +345,7 @@ export function command(s: GameState, action: Command): boolean {
     resetCombat(s); s.player.x = arena.spawn.x; s.player.y = arena.spawn.y; s.player.facing = { x: 1, y: 0 }; pose(s.player, 'idle', 0);
     if (encounter.waveSpawnIds) s.waveIndex = 0; else delete s.waveIndex;
     s.enemies = spawnWave(s, encounter, 0);
-    s.phase = 'arena'; delete s.note; s.result = null; s.effects = [];
+    s.phase = 'arena'; notes.delete(s); s.result = null; s.effects = [];
     if (encounter.tacticalRules === 'reference-v1') s.tactics = {zones:[]};
     if(encounter.arenaId===LAIR)s.tactics!.dragon={cursor:0,remaining:0,ready:s.tick+90};
     if(getMap(encounter.arenaId))s.visitedPlaces=[];else delete s.visitedPlaces;
@@ -691,9 +690,15 @@ function gesture(s:GameState, hit:PendingHit, clip:'sword'|'cast', count:number,
   s.player.action={clip,windup:hit.remaining,cycle,duration,direction:{...hit.direction}};
 }
 
+const notes=new WeakMap<GameState,CombatNote>();
+export function combatNote(s:GameState) {
+  const cue=notes.get(s);
+  return cue && cue.until>s.tick ? cue : undefined;
+}
 function signal(s:GameState, text:string, priority=1, duration=60):void {
-  if(s.note && s.note.until>s.tick && (s.note.priority>priority || (priority===1 && s.note.priority===1)))return;
-  s.note={text,until:s.tick+duration,priority};
+  const current=combatNote(s);
+  if(current && (current.priority>priority || (priority===1 && current.priority===1)))return;
+  notes.set(s,{text,until:s.tick+duration,priority});
 }
 
 export function approachHint(s:GameState, range:number):string {
