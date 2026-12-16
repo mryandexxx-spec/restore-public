@@ -21,7 +21,7 @@
  #app .ability small{line-height:11px}
  #app .combat-actions{gap:2px}
  #app .interaction{bottom:74px}
- #app .interaction button{min-height:46px;padding:9px 16px}
+ #app .interaction button{min-height:56px;padding:9px 16px}
  #app .hero-name{font-size:9px!important}
  #app[data-phase=arena] .play-controls{bottom:10px}
  #app[data-phase=arena] .route-compass{top:calc(env(safe-area-inset-top) + 52px);max-width:calc(100vw - 398px)}
@@ -47,8 +47,8 @@
  #app[data-phase=arena] #lesson{top:calc(env(safe-area-inset-top) + 55px);
  right:max(126px,calc(env(safe-area-inset-right) + 108px));width:min(284px,calc(100vw - 396px - env(safe-area-inset-left) - env(safe-area-inset-right)));font-size:12px}
  #app[data-phase=arena]:has(#lesson:not([hidden])) #combat-note{max-width:210px}
- #app[data-phase=world] .interaction:has(#workshop-open:not([hidden])){flex-direction:row;width:300px;gap:6px}
- #app[data-phase=world] .interaction:has(#workshop-open:not([hidden])) button{font-size:13px;padding:8px;width:auto;flex:1}
+ #app[data-phase=world] .interaction:has(#workshop-open:not([hidden])){left:max(calc(env(safe-area-inset-left) + 10px),3vw);transform:none;bottom:128px;width:210px;gap:5px}
+ #app[data-phase=world] .interaction:has(#workshop-open:not([hidden])) button{font-size:14px;padding:9px;width:100%}
 }
 .purse{display:grid;justify-items:center;gap:1px;color:#ffe5ac;line-height:1}
 .purse .supplies{font-size:13px;padding:0}
@@ -69,4 +69,12 @@
  #homecoming{width:46%;float:left;margin:6px 15px 6px 0}
  #resident,.result-book #result-reward{font-size:14px}
  .result-book #result-reward{clear:both}
+}
+
+#app .hero-name{font-size:9px!important;letter-spacing:-.3px}
+#lesson.pointing::before{content:"";flex:none;border:7px solid transparent;border-left:13px solid #ffd678;border-right:none;
+ transform:rotate(var(--tip-angle));margin:0 10px 0 1px}
+#map-places b svg{vertical-align:middle}
+@media (orientation:landscape) and (max-height:500px){
+ #app[data-phase=world] .interaction:has(#explore:disabled){left:max(20px,env(safe-area-inset-left));width:205px;transform:none;bottom:128px}
 }

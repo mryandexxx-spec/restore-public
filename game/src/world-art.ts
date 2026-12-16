@@ -253,7 +253,8 @@ export function buildWorldArt(scene: Phaser.Scene, ground: Phaser.GameObjects.Gr
         // The source has transparent side margins and an open side bay. Keep a
         // hero beside the left post from fading the whole enlarged pavilion.
         const behind=p.x>rect.left+rect.width*.2&&p.x<rect.right-rect.width*.18&&p.y>rect.top+rect.height*.22&&p.y<forgePoint.y+22;
-        forgeSprite.setAlpha(behind?.42:1);
+        const byPost=p.x<=rect.left+rect.width*.2 && p.y>forgePoint.y-60;
+        forgeSprite.setDepth(byPost?Math.min(p.y-1,forgePoint.y+14):forgePoint.y+14).setAlpha(behind?.42:1);
       }
       atmosphere.update(s.time);
       const feet=project(s.player.x,s.player.y);

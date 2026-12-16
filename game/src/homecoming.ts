@@ -11,7 +11,7 @@ export const pages:Record<string,Page>={
   'old-bridge':{title:'Два берега снова вместе',before:'bridge-ruined',after:'bridge-ready',voice:'«Слышишь колёса? Первый воз уже на том берегу!» — ткачиха'},
   'old-forge':{title:'Горн разгорелся',before:'forge-ruined',after:'forge-ready',voice:'«Заходи с припасами, поправим снаряжение». — Кузнец'},
   'q11-r1':{title:'На Околице снова торгуют',before:'logs',after:'market',voice:'«Завтра привезу полотна. Впервые за всю весну!» — ткачиха'},
-  'q11-r2':{title:'Над баней поднялся пар',before:'bath',after:'bath',voice:'«Дорога домой теперь вдвое короче!» — путник'},
+  'q11-r2':{title:'Над баней поднялся пар',before:'bath',after:'bath',voice:'«Теперь домой можно по южной тропе!» — путник'},
   'q11-r3':{title:'Засека разобрана',before:'logs',after:'oak',voice:'«Видишь холм? Больше в обход идти не придётся». — Путник'},
   'q11-r4':{title:'Чаща отпустила путников',before:'briar',after:'arch',voice:'«Столько дней ходили кругами. А за аркой — наша тропа!» — путница'},
   'q11-r5':{title:'Двор наполнился звоном',before:'forge-ruined',after:'forge-ready',voice:'«Больше не надо идти в долину за починкой!» — кузнец'},
@@ -40,6 +40,17 @@ export function paintPage(textures:Phaser.Textures.TextureManager,canvas:HTMLCan
     ctx.fillStyle=sky;ctx.fillRect(x-180,0,360,232);
     ctx.fillStyle=i?'#3c512c':'#242337';
     ctx.beginPath();ctx.ellipse(x,228,246,64,0,0,Math.PI*2);ctx.fill();
+    // Ground the old and new buildings in the same patch of forest.
+    const tree=textures.get(getWorldAsset('pine').key).getSourceImage() as HTMLImageElement;
+    ctx.globalAlpha=.5;
+    for(const dx of [-180,-145,118,167])ctx.drawImage(tree,x+dx-84,dx%2?-6:-42,166,224);
+    ctx.globalAlpha=1;
+    if(id==='old-bridge'){
+      ctx.fillStyle=i?'#3c8080':'#3e4c61';
+      ctx.beginPath();ctx.moveTo(x-180,92);ctx.lineTo(x-90,92);
+      ctx.lineTo(x+180,202);ctx.lineTo(x+180,241);ctx.lineTo(x+50,241);
+      ctx.lineTo(x-180,127);ctx.fill();
+    }
     if(!i)ctx.filter='saturate(.58) brightness(.77)';
     stamp(frame,x,221,320,214);
     if(i){

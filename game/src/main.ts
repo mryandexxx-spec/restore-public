@@ -433,6 +433,8 @@ function updateUI(): void {
   const travel=!destination && state.regionId==='borderland' && state.progress.restoredIds.includes('old-forge');
   const tip=tips.read(state,view);
   text('tip',tip);
+  element('lesson').classList.toggle('pointing',tips.bearing!==null);
+  if(tips.bearing!==null)element('lesson').style.setProperty('--tip-angle',tips.bearing+'rad');
   show('lesson',!!tip && !modal && !userPaused && !currentError && (combat||!!element('objective-detail').hidden));
   const liberated=destination&&state.progress.restoredIds.includes('q11-r6');
   text('objective',travel?'Отправьтесь в Лесоречье':liberated?'Свободный перевал':next?.id==='q11-s6'?'Путь к логову открыт':next?next.name:destination?'Путь к логову открыт':'Долина оживает');
