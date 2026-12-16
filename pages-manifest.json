@@ -1,0 +1,560 @@
+{
+  "schema": 1,
+  "kind": "restore-pages-package",
+  "repository": "mryandexxx-spec/restore-public",
+  "sourceSha": "8065a36b21db48132f348eec02ff332ce7401afe",
+  "sourceTree": "e7e455b53da3173ff56702ef75d3c68b466feae4",
+  "reportSha256": "7fc450cb4662d23242a39e6573d3e1705b9998775dde0507153b8672fd792020",
+  "preparationSha256": "92599fc0fd469274ac7b5f64153ff9dedede785e653c7811c70e80d712d1777d",
+  "distDigest": "e466a023070b374e0ca36a7ed5167585df98129dd264a61fcb19ecd75d77d43b",
+  "files": {
+    "game/THIRD_PARTY_NOTICES.txt": {
+      "bytes": 24132,
+      "sha256": "b55ed2024237d9548c59e22f854c1608b8796ed11a5ef9b211cf72d26466f01d"
+    },
+    "game/actors/README.md": {
+      "bytes": 641,
+      "sha256": "8beefe71231ef23ddcb7cec0c8ade63650cc0b68efd04eb5690ab543a6c3cf03"
+    },
+    "game/actors/bestiary-scout.webp": {
+      "bytes": 104568,
+      "sha256": "8fe7a7469fe3dbc47736e44cfe111f0c6cb1b8a7b05ab0fbad036a4b7965e08b"
+    },
+    "game/actors/direct-forest-base.webp": {
+      "bytes": 169456,
+      "sha256": "c6908d5bc35d5ea445e7201d721e6f8baab0f12949b735026e04014dd58ea5d2"
+    },
+    "game/actors/direct-forest-bow.webp": {
+      "bytes": 154778,
+      "sha256": "f00889c998327ad4ac435862f2f6e6e80dd8b96aeacff4644f04f096594791f7"
+    },
+    "game/actors/direct-forest-cast.webp": {
+      "bytes": 172898,
+      "sha256": "c07283c37bd6203dad6bf4d04c7af7a37da20823aacac11a54ff8523d3e29360"
+    },
+    "game/actors/direct-forest-composite.webp": {
+      "bytes": 170356,
+      "sha256": "8fb02252ab93be964933fb7011b28928aecc33a117a70d865c5e991fa3a71e46"
+    },
+    "game/actors/direct-held-bows.webp": {
+      "bytes": 11364,
+      "sha256": "abad7e2166b06e97db1cf83fd6df75968c6da64cb2e164b6db0a08ae436f26f9"
+    },
+    "game/actors/direct-provenance.json": {
+      "bytes": 4962,
+      "sha256": "a4ec45c2c6d628e32f94a36eda6eff40af3cb381ecd2209f35a93b532eb95dad"
+    },
+    "game/actors/direct-scarlet-base.webp": {
+      "bytes": 148888,
+      "sha256": "8b5f611f66938eb3d652af03a3be4c82be9e8b7710337ddd187b10c6d9a658e0"
+    },
+    "game/actors/direct-scarlet-bow.webp": {
+      "bytes": 154888,
+      "sha256": "1a1d5b7e567c4ae0836fc1da1099b1d90d5074adc648c193e07be2587a440aeb"
+    },
+    "game/actors/direct-scarlet-cast.webp": {
+      "bytes": 134726,
+      "sha256": "53b9fbcb6550d0e9ada147867f83dea5fa04805ce01979a1d561f974d026cf7a"
+    },
+    "game/actors/direct-scarlet-composite.webp": {
+      "bytes": 157372,
+      "sha256": "168cbca852b5056be5e792c15bf8462f4c5c4352f78d99d3caef02376cc99340"
+    },
+    "game/actors/equipment.webp": {
+      "bytes": 271334,
+      "sha256": "1b6773f296cbce24e4f27a2d35f397d3aaaa411576fac79173ffdcb09a573014"
+    },
+    "game/actors/factory-dobrynya-mail-8c5d90816b9cab7e.webp": {
+      "bytes": 232176,
+      "sha256": "8c5d90816b9cab7e705586e1abc1cac6d49831d9901be3aee7cc04ead555060a"
+    },
+    "game/actors/factory-dobrynya-sun-f3644cc1564f8b5e.webp": {
+      "bytes": 31570,
+      "sha256": "f3644cc1564f8b5e41560f8dac46b9c1abc69fe5be25d8f96c0855dcb1eacd3b"
+    },
+    "game/actors/factory-ivan-birch-d8f618a925937d86.webp": {
+      "bytes": 67104,
+      "sha256": "d8f618a925937d86ff398ec4f0880d77fa99a95b5dffdb8f9a5153f4c29ff294"
+    },
+    "game/actors/factory-ivan-hunter-85274fc2dbac7996.webp": {
+      "bytes": 56242,
+      "sha256": "85274fc2dbac79966e1001bc08a0e88b031a7b834115ab22c487a5ba0e9fd4a0"
+    },
+    "game/actors/factory-ivan-prince-fc64e6d64791fd89.webp": {
+      "bytes": 279326,
+      "sha256": "fc64e6d64791fd894da4a96b4365962b1a997943a84a59d5225ced9fd5dc930d"
+    },
+    "game/actors/factory-ivan-travel-e0e7d5ebcaeb170f.webp": {
+      "bytes": 280864,
+      "sha256": "e0e7d5ebcaeb170fd646553b6d8747b65dfd5c90a233f06f18c5bb2b9e497b96"
+    },
+    "game/actors/factory-vasilisa-jade-9f02570a08676392.webp": {
+      "bytes": 266048,
+      "sha256": "9f02570a086763926646c19ef67be50f91cbd1ee5f7b5d9ca6e9615d37f97c84"
+    },
+    "game/actors/factory-vasilisa-mirror-ab94cddcb4d61e49.webp": {
+      "bytes": 34206,
+      "sha256": "ab94cddcb4d61e49669ba808cf39b79650b2e7787304fe539ad3287fc03f337f"
+    },
+    "game/actors/factory-yaga-broom-f9ab768366371349.webp": {
+      "bytes": 73658,
+      "sha256": "f9ab76836637134940e71987423251f6574f21aac65ce14d2a094f25e4a65b8a"
+    },
+    "game/actors/factory-yaga-forest-ae0490f9ef1b6c9b.webp": {
+      "bytes": 245758,
+      "sha256": "ae0490f9ef1b6c9bc9ec2c6922647afd1e4088452f715b060cc47137e2e5e172"
+    },
+    "game/actors/factory-yaga-staff-05797db3508c3f80.webp": {
+      "bytes": 74716,
+      "sha256": "05797db3508c3f80a80559407c4d4fcb0b3e9a8e5292a3b0a5dae17679eeaac8"
+    },
+    "game/actors/factory-yaga-winter-6a90aba67ffad2b3.webp": {
+      "bytes": 278966,
+      "sha256": "6a90aba67ffad2b3d357c4aacb4d4c3dd474bfba0d6729b139357a0207e79289"
+    },
+    "game/actors/guardian-variant.webp": {
+      "bytes": 936898,
+      "sha256": "d1c62a6e085c95bdb99b95f668779d4b664e43de7c38eb973853bf29b0a173bc"
+    },
+    "game/actors/guardian.webp": {
+      "bytes": 888758,
+      "sha256": "8e579bfc2dc55cade8372248308b3a52bf482e4e559e2f77f63f459debfc4ebf"
+    },
+    "game/actors/portrait-dobrynya-40018bbe8054c8da.webp": {
+      "bytes": 9706,
+      "sha256": "40018bbe8054c8da666e28b955513930cd38eaa876db9dda1a56c82fc652bc56"
+    },
+    "game/actors/portrait-vasilisa-b62de72ade60d887.webp": {
+      "bytes": 8090,
+      "sha256": "b62de72ade60d8874d764c8a0e74c143dd5687613b82a97739e1e042e55a32df"
+    },
+    "game/actors/projectile-feel.svg": {
+      "bytes": 2567,
+      "sha256": "bbcf0e6af02760fe5e2fde60d1ecd6764a96a253243394681d7e7f0d0fea1b61"
+    },
+    "game/actors/provenance.json": {
+      "bytes": 3550,
+      "sha256": "3f21e7c9c040a4bf5756ca5c83ec64fe62d8cf1ed319aaa1fd19a2ed0579cb53"
+    },
+    "game/actors/shadow-guardian.webp": {
+      "bytes": 1158152,
+      "sha256": "9d2573d93f38ec8e8fa1a1e8c53cb74eecbcac68ccafee06043047225b252206"
+    },
+    "game/actors/technical-atlas.json": {
+      "bytes": 4028,
+      "sha256": "5ad45f892acffc2be9347924a4b159ae6e718a6bc76cfc5c42cdcdcdb535289b"
+    },
+    "game/actors/technical-atlas.svg": {
+      "bytes": 21358,
+      "sha256": "10061835148394a5a205938b8fd44477e8e1e85d77e577fa405c137366965865"
+    },
+    "game/assets/creature-packs-ZSLDefr2.js": {
+      "bytes": 1478412,
+      "sha256": "050fc3763a2a07bef136e080f676954a377d9108e73e1fb7441b6969297b0564"
+    },
+    "game/assets/creatures-DpcSLq5P.css": {
+      "bytes": 3011,
+      "sha256": "c73d0f9bf0e97c41eb31dbe3a4253bf222126ae64b6f531692d67faf98b95691"
+    },
+    "game/assets/creatures-aQCJ7K1V.js": {
+      "bytes": 21936,
+      "sha256": "d6af69a8100340e1d715fc6730db605678565167d469276c79e707161ac4f409"
+    },
+    "game/assets/game-BP3m3OeY.css": {
+      "bytes": 37815,
+      "sha256": "fb52777b0b4e72d0bdd7b2ba2310f8301c17b84ce8d9bfe6d1d0ab41b489ba82"
+    },
+    "game/assets/game-wuwHprbx.js": {
+      "bytes": 374101,
+      "sha256": "3567f4e5cb7f18709138ff86de1cae75b17bd401cd6a18faa144a9a724a9e6da"
+    },
+    "game/build-info-sw.js": {
+      "bytes": 352,
+      "sha256": "edb79a731bd8618759ce0943f6413a632a3331f03e6f84191efb71a18fe8ff61"
+    },
+    "game/build-info.json": {
+      "bytes": 1345,
+      "sha256": "764680a6dc3acaa3e65eb4d980d530e0caf28c2127e88b6a1fdf14ab765626bd"
+    },
+    "game/build-sha.txt": {
+      "bytes": 41,
+      "sha256": "eceab040a798c8876669cc1236ffe9495006c1ab257d7ada306977f6f517e82f"
+    },
+    "game/creatures.html": {
+      "bytes": 2962,
+      "sha256": "6ab19a02775f94fe8b2e891a2284657cf5cd95895c4e355a77e8d5b7789b2db1"
+    },
+    "game/creatures/creature-bannik-51f38d7553dd38ff.webp": {
+      "bytes": 245522,
+      "sha256": "51f38d7553dd38ff4d4dd64814a528ed563cdd833b978312e935d17f4b4bf386"
+    },
+    "game/creatures/creature-body-4015aa2357c60a2b.webp": {
+      "bytes": 33258,
+      "sha256": "4015aa2357c60a2bd4fc30169e43baa9e1536805ddf8a0c785d1ecd7c62f7365"
+    },
+    "game/creatures/creature-heads-a-9fc1b010fa969387.webp": {
+      "bytes": 289216,
+      "sha256": "9fc1b010fa969387134faccb3f80112ac009c81845e685c14e760d510c31961c"
+    },
+    "game/creatures/creature-kikimora-841cae76aa6e1a1f.webp": {
+      "bytes": 199186,
+      "sha256": "841cae76aa6e1a1fbd3cd652d746eb68cc498433f0bb33f5107bfa225e11999f"
+    },
+    "game/creatures/creature-likho-9bb348634c31f750.webp": {
+      "bytes": 249628,
+      "sha256": "9bb348634c31f75034edb51b632630f6104254aaa534f3f2c2c6909c9b60060d"
+    },
+    "game/creatures/creature-rusalka-5ba47a52f4958e01.webp": {
+      "bytes": 253826,
+      "sha256": "5ba47a52f4958e01cc474e5d08c5e4de113156d7eab139d493c20f63020d7ef5"
+    },
+    "game/creatures/creature-solovey-1869a060416f7d3a.webp": {
+      "bytes": 262462,
+      "sha256": "1869a060416f7d3ad9865757a45b12c5822fd9e912aabad5c2f4b2169c0326b1"
+    },
+    "game/creatures/creature-upyr-9ec8898176577433.webp": {
+      "bytes": 342280,
+      "sha256": "9ec88981765774331836157ceebca3a49689efa23f2b824c443478efec1463a7"
+    },
+    "game/creatures/creature-wolf-a-6f8aa01c69905194.webp": {
+      "bytes": 363806,
+      "sha256": "6f8aa01c699051947c77d220174f894783a8c5780be536177cebffb9821bbd0f"
+    },
+    "game/creatures/creature-wolf-b-cf730e625a06f48e.webp": {
+      "bytes": 83346,
+      "sha256": "cf730e625a06f48ec1084b719c9b234dc3cef80a56a47136eb6cfd1953d1da95"
+    },
+    "game/creatures/creature-zlyden-b46f36077ffaa649.webp": {
+      "bytes": 192682,
+      "sha256": "b46f36077ffaa649cb373b14827907c66f49d523071b1a5983d4ccf7f95bd327"
+    },
+    "game/icons/icon-192.png": {
+      "bytes": 2296,
+      "sha256": "c5322eb2ee848c96a5c0ceaebcdf6b68ff7ca96d54c00f2b58033f9fb9401d2a"
+    },
+    "game/icons/icon-512.png": {
+      "bytes": 6635,
+      "sha256": "88882bb3122e671feadcc3f93d9deb9e8b413fc3f49364d6f3f2c7328f025842"
+    },
+    "game/index.html": {
+      "bytes": 11762,
+      "sha256": "d50b7ff7ff83c3fda0692cfb470196e05b041cdce1f6c45b683aaac4a966f724"
+    },
+    "game/manifest.webmanifest": {
+      "bytes": 714,
+      "sha256": "0d824cc7ed770eeff91ee8d6f9405a9bddb9d00d5cca51645a8d9debf3a96da9"
+    },
+    "game/maps/adventure.svg": {
+      "bytes": 5419,
+      "sha256": "0580e2467737c1310bbfd99407f48f17cc4fd44eac6689220f78191fa29fc394"
+    },
+    "game/maps/world.svg": {
+      "bytes": 4979,
+      "sha256": "fa8503665e96c23d4bc6f3bd9283c2c9d8a17726c32dbfd56db346f5177934a3"
+    },
+    "game/pwa-updates.js": {
+      "bytes": 3555,
+      "sha256": "1117555367bb22a21def5f504e3022133f67437318a350a5271db3dbcc1daa4c"
+    },
+    "game/sw.js": {
+      "bytes": 26970,
+      "sha256": "4dadf89b1dc651951c9a2688cd6ab629a98466337f5c41d9a8cce739798de247"
+    },
+    "game/ui/detail-ivan-c1399ccec453.webp": {
+      "bytes": 21738,
+      "sha256": "c1399ccec4538297b45a50ba699b7f2d1d3a5b55c39780be4e874e05089453db"
+    },
+    "game/ui/detail-vanguard-5152f8b55d67.webp": {
+      "bytes": 21622,
+      "sha256": "5152f8b55d6767d30ded53e0ff438c4f36945fbeb303f6b8a9ca3f8a4d47c61c"
+    },
+    "game/ui/detail-yaga-1393beea163b.webp": {
+      "bytes": 25264,
+      "sha256": "1393beea163bf87acc1132c82f5b31c11fa8cf0685205f43778d43eebfd1a708"
+    },
+    "game/ui/manifest.json": {
+      "bytes": 2815,
+      "sha256": "842523a2bd8b2f07889b214014d44520bc732411e2421ea32d8cb020ec9ca6f2"
+    },
+    "game/ui/portrait-ivan-5a703d79a94f.webp": {
+      "bytes": 8338,
+      "sha256": "5a703d79a94f4b2e2a7807e3c2332e3c9673bc4fa57efe08c7b08db8a5ab711e"
+    },
+    "game/ui/portrait-ranger-84c73d6c1143.webp": {
+      "bytes": 12804,
+      "sha256": "84c73d6c1143ba4800ee558c5799d957739587dc25583b867d9b0ded959ab9eb"
+    },
+    "game/ui/portrait-vanguard-2196d3dde71c.webp": {
+      "bytes": 7986,
+      "sha256": "2196d3dde71cf086d22e756434dd2557b483e7ccb2ee6a6faa57cbd81c6434bb"
+    },
+    "game/ui/portrait-warden-53b3fbf7e6ba.webp": {
+      "bytes": 13436,
+      "sha256": "53b3fbf7e6ba90c02276583941db0f5b177842f5f486815207664e6ccde827b3"
+    },
+    "game/ui/portrait-yaga-27df55f7bd3e.webp": {
+      "bytes": 9680,
+      "sha256": "27df55f7bd3e839b48571a59872ac1621057051d8a4a822fd87bb7335e873448"
+    },
+    "game/ui/r4-hero-arch-74ef8ec1c18d.png": {
+      "bytes": 8368,
+      "sha256": "74ef8ec1c18df9bafa16b2874d833c7a11097202aa7667e19c6032327383f529"
+    },
+    "game/ui/r5-action-a62adb2e6e6a.png": {
+      "bytes": 51183,
+      "sha256": "a62adb2e6e6af2fd1b1668418df9b1b6ce7c804986f2cd1824ee859c2ba73034"
+    },
+    "game/ui/r5-page-71ee907f0d4b.png": {
+      "bytes": 32504,
+      "sha256": "71ee907f0d4b83e4602813b2774cba07fc6e2c66aa6af914001083f25eaa7f86"
+    },
+    "game/ui/r5-paper-a643bd26489d.png": {
+      "bytes": 36774,
+      "sha256": "a643bd26489d1949bed3cf0f49bcf83d3242e2043a5f501b6c1300b188b7f776"
+    },
+    "game/ui/r5-seal-1c4ae10909a5.png": {
+      "bytes": 26155,
+      "sha256": "1c4ae10909a5f91c6c2caec934266e88fe249d9e6ceb204c40e13759ecfa9105"
+    },
+    "game/ui/r5-shield-9f564aaf32b9.png": {
+      "bytes": 18294,
+      "sha256": "9f564aaf32b974747f9439e49220d4a50a6d55775b0473bfab4941784accd9f5"
+    },
+    "game/ui/r5-title-785804897cfd.png": {
+      "bytes": 52605,
+      "sha256": "785804897cfdb40c488d8b38ebc96e2650f3f26288b0ee0482b04a512406c6d0"
+    },
+    "game/ui/r5-woven-56cbb3f62e37.png": {
+      "bytes": 56127,
+      "sha256": "56cbb3f62e371446c493a9c634065a0d76f3fa3a42accedd95dfe5293fbad712"
+    },
+    "game/ui/sentinel-9a891fd92e69.webp": {
+      "bytes": 77182,
+      "sha256": "9a891fd92e69810716a63dba813e3a9a65b8221b81064033ba4feff60eaa5aef"
+    },
+    "game/ui/symbols-a7b22379bbbd.svg": {
+      "bytes": 13409,
+      "sha256": "a7b22379bbbd7c39840d3628bcbd681c034dd1dab482eec6f9fd5bf1f4243b8d"
+    },
+    "game/world/bridge-ready.webp": {
+      "bytes": 201610,
+      "sha256": "01d2dc40a7d289fd5c7ff9cb5a4a953bc6e35fd38f0c12a1801a54351b73523c"
+    },
+    "game/world/bridge-ruined.webp": {
+      "bytes": 153580,
+      "sha256": "c66a556fcbdc0e513161b4f60ce29e30c33052b04e9f8d829ddbd28aba8059e4"
+    },
+    "game/world/forge-ready.webp": {
+      "bytes": 407658,
+      "sha256": "20a57b21975c734940b1e5e5b520d0cd61934cde48d87bddf07fcd547d1f094f"
+    },
+    "game/world/forge-ruined.webp": {
+      "bytes": 425096,
+      "sha256": "b828791d90f62655924fce3fd68624a3eadf5cd77c3a3c2bf2cfbe5b1f106f98"
+    },
+    "game/world/landscape-kit.webp": {
+      "bytes": 788408,
+      "sha256": "768000ddb9690b35d20e9c112d0f8fa8a4774c548d4fa8e4d96a088cc1499953"
+    },
+    "game/world/lesorechye.webp": {
+      "bytes": 697914,
+      "sha256": "47c731ff3dcae061854471285d74070047b4b8eb7da3d46988091e270bef7953"
+    },
+    "game/world/meadow-grass.webp": {
+      "bytes": 645420,
+      "sha256": "fd77d61f2e6aac26e678de1f36ce38ac3c4ccfe2083bcc39211dada0ab2c97fc"
+    },
+    "game/world/pine.webp": {
+      "bytes": 350324,
+      "sha256": "a6c93c850203116d312f734703c58fbc3f2d674eeb5a36cd088ac799af642002"
+    },
+    "game/world/provenance.json": {
+      "bytes": 9798,
+      "sha256": "242ad91302bc5060a8a5c6e463eac797e2ed05dc5dd22b113fe044828703a4a2"
+    },
+    "game/world/rock.webp": {
+      "bytes": 94400,
+      "sha256": "b71d49c3969736ea3deb7297a1c7b5f25e362521bc94a9d900af1b33d4820947"
+    },
+    "index.html": {
+      "bytes": 382,
+      "sha256": "1cea6508c083dcbb2803d24d7bacbb236d8be5b3d6268ded44b9533d6e77f01c"
+    },
+    "lab/art.mjs": {
+      "bytes": 5833,
+      "sha256": "81e968bdece961e88e67e5e0d82e16a33d82ff5a53eb88caaab13ed4ec50588c"
+    },
+    "lab/assets/koschei-atlas.png": {
+      "bytes": 362157,
+      "sha256": "284dc252abd68a2a0de390bbc5827ac69b40933e45911824ee0e34774ec21240"
+    },
+    "lab/assets/marya-atlas.png": {
+      "bytes": 330768,
+      "sha256": "180c364e7617f190f9d29746a7fb119fa704a5e072204105ff93c3d69b2e200d"
+    },
+    "lab/build-sha.txt": {
+      "bytes": 41,
+      "sha256": "eceab040a798c8876669cc1236ffe9495006c1ab257d7ada306977f6f517e82f"
+    },
+    "lab/clock.mjs": {
+      "bytes": 799,
+      "sha256": "2f2b654213b695f8fc1a698085e40ca9902774cbb170832da32a251bdf36d5dd"
+    },
+    "lab/core.mjs": {
+      "bytes": 4188,
+      "sha256": "4d1055d2051b08e10e39fa693b4c41b8ef14bd69843c79e2a8ff8e8154de5405"
+    },
+    "lab/hero-boss-atlas.mjs": {
+      "bytes": 2128,
+      "sha256": "9b17127f7381e20f9076ba0b5e65a685ea99ff5e70236fae16329ee4cb1a93c3"
+    },
+    "lab/hero-boss-core.mjs": {
+      "bytes": 5449,
+      "sha256": "761deea9a3e69e826d12c829163706ce0c38fa4c0b6b401b2c9934a693794a6a"
+    },
+    "lab/hero-boss-main.mjs": {
+      "bytes": 8972,
+      "sha256": "ebc19c744de1f8bdbe845cb11de9f9465a5e1eb76bed385b42411bee9700cb7d"
+    },
+    "lab/hero-boss-scene.mjs": {
+      "bytes": 2787,
+      "sha256": "1d55f24b56dc5a64537b39374799eeb4d823d39fd76f3106f5557f5099f67297"
+    },
+    "lab/hero-boss.css": {
+      "bytes": 755,
+      "sha256": "adc170c866caa6bf27861c2dd10e9a86326cfdbf1fc485767d43b8288fa01bc3"
+    },
+    "lab/hero-boss.html": {
+      "bytes": 1866,
+      "sha256": "72854cd0e805177fdfebee903b81611db1b3953e01ba47e4463f48e503fdc4ed"
+    },
+    "lab/index.html": {
+      "bytes": 1326,
+      "sha256": "412a2b54d4e273e160219a3f444f7209639811cc3afe6cec48ae74ae8abead41"
+    },
+    "lab/main.mjs": {
+      "bytes": 7645,
+      "sha256": "ec15ceccda352e91e6b6bb546546e02762c7acdf6397087d9a4318969bbdbe58"
+    },
+    "lab/renderers.mjs": {
+      "bytes": 8390,
+      "sha256": "d22cd60bbb9c19ea02b8a273d38a1179600ef21250a11d7c4fbaf228636fa1ef"
+    },
+    "lab/sprites.mjs": {
+      "bytes": 9099,
+      "sha256": "67daf42eaaf31b2e16728527ee65e172c16af746c5e8cc821f5ac62d5f33326b"
+    },
+    "lab/style.css": {
+      "bytes": 2591,
+      "sha256": "3f4132d3b104213408a48b19ae3d4e03fef20d71c353fa4baa09119786829630"
+    },
+    "lab/vendor/babylon.js": {
+      "bytes": 6794120,
+      "sha256": "420088fc4c31c22591703ce207c7736f15419faa556b0678d28f71dbf7ea523a"
+    },
+    "lab/vendor/babylonjs-LICENSE.txt": {
+      "bytes": 9226,
+      "sha256": "9362ea9ea17cb221a20cbbd63f404710834cc273d2a9a7b60314fd68ab702cd6"
+    },
+    "lab/vendor/phaser-LICENSE.txt": {
+      "bytes": 1120,
+      "sha256": "080f3d5539e766bb556df5b8e86c4f5d581ece35c692b80956ca352b84d29134"
+    },
+    "lab/vendor/phaser.js": {
+      "bytes": 1196122,
+      "sha256": "e92ddef111ba42e92d316979c732311757093688ea1810591cb7aa2858eba7a7"
+    },
+    "lab/vendor/playcanvas-LICENSE.txt": {
+      "bytes": 1064,
+      "sha256": "0013f39523f1719669c31907f06ca42efc1bb582afe2a4fc2439f6635416b648"
+    },
+    "lab/vendor/playcanvas.js": {
+      "bytes": 4353068,
+      "sha256": "ab7b09972afa5740c6e39e5bc43c928b1540ff33a2799b17e2be716945ec4ab1"
+    },
+    "lab/village-main.mjs": {
+      "bytes": 8007,
+      "sha256": "9a9aee85c18b3cb097a119b18a52787fdf7232773aa0b2df2a4f1730930db4f0"
+    },
+    "lab/village-renderers.mjs": {
+      "bytes": 16250,
+      "sha256": "c651e42d45b1dda2bfb5d15b2850f712a3f3928dc146b7a50219801a9f002021"
+    },
+    "lab/village-scene.mjs": {
+      "bytes": 8896,
+      "sha256": "b99ca5b8f3662851857f1bce726483f5c52d01c12b239a155df76263eecc9ba6"
+    },
+    "lab/village.css": {
+      "bytes": 1785,
+      "sha256": "d470f1d797fcf69627ac53bdc80ab163b4f36a5a8511fecade6610919531dfa3"
+    },
+    "lab/village.html": {
+      "bytes": 1644,
+      "sha256": "f66c96b58f3c550c6097f78d2a5132a734dcc1e1417706f1d4f5f3e64917b2fe"
+    },
+    "qualify/THIRD_PARTY_NOTICES.txt": {
+      "bytes": 24138,
+      "sha256": "129a9b3d0107b3fcca94a225a8b572e2bb358b1611d6ca829a2037ed43024bea"
+    },
+    "qualify/actors/README.md": {
+      "bytes": 2574,
+      "sha256": "077f8247aa65e92353d5049e7487c15b9bf53c49e66036c844b9a49a9162847b"
+    },
+    "qualify/actors/koschei-atlas.png": {
+      "bytes": 362157,
+      "sha256": "284dc252abd68a2a0de390bbc5827ac69b40933e45911824ee0e34774ec21240"
+    },
+    "qualify/actors/technical-atlas.json": {
+      "bytes": 4027,
+      "sha256": "9792e85ae5418606decada7eb88868e511becd823972bda7c6ec4484c3065976"
+    },
+    "qualify/actors/technical-atlas.svg": {
+      "bytes": 21357,
+      "sha256": "31d6ff0e341294c35a662c9425799e07c11b336c71d5529fc0a55b01a0b4b2d6"
+    },
+    "qualify/assets/index-DHCDlweB.js": {
+      "bytes": 1459599,
+      "sha256": "e4e80d3597dcecf2ff5ac001546266a251de4e0dc6f2f6ac12bd91d476b40b00"
+    },
+    "qualify/assets/index-anp8Ck-T.css": {
+      "bytes": 8612,
+      "sha256": "83645865c726d49bdb16b132d4047c94e2a7c0f6ae663d11a672cd61e24a0151"
+    },
+    "qualify/build-info-sw.js": {
+      "bytes": 70,
+      "sha256": "95311c87e071505630e6a9e816c63156ca339b62edf7b2d29cbc9dcdc8cf6a8c"
+    },
+    "qualify/build-info.json": {
+      "bytes": 1330,
+      "sha256": "e21232b798d802ddcdbd4c026750103a563a724cf17b092732eb54e8c8fa90c9"
+    },
+    "qualify/build-sha.txt": {
+      "bytes": 41,
+      "sha256": "eceab040a798c8876669cc1236ffe9495006c1ab257d7ada306977f6f517e82f"
+    },
+    "qualify/icons/icon-192.png": {
+      "bytes": 2296,
+      "sha256": "c5322eb2ee848c96a5c0ceaebcdf6b68ff7ca96d54c00f2b58033f9fb9401d2a"
+    },
+    "qualify/icons/icon-512.png": {
+      "bytes": 6635,
+      "sha256": "88882bb3122e671feadcc3f93d9deb9e8b413fc3f49364d6f3f2c7328f025842"
+    },
+    "qualify/index.html": {
+      "bytes": 5036,
+      "sha256": "9911a010b98c995938933be663fe81d06b50a56f1d194da61bed04349f8f3efb"
+    },
+    "qualify/manifest.webmanifest": {
+      "bytes": 715,
+      "sha256": "16f54f766578c097e6ea1c50762d9ac22db2fa284413ba9f8c2df788c8f4c1c8"
+    },
+    "qualify/sw.js": {
+      "bytes": 16025,
+      "sha256": "03838d05b7cdd91c1153ecbaecb84ad39643b0ac692a1bf2491d1bf5d3a0d127"
+    },
+    "qualify/update-coordinator.js": {
+      "bytes": 5287,
+      "sha256": "90fd0160b93e8ebdc992723756517051720146ee23a8ad5f0038fbce02754e8d"
+    }
+  }
+}

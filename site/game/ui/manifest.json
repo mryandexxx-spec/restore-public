@@ -1,0 +1,78 @@
+{
+  "schema": 1,
+  "family": "R5 Rospis",
+  "assets": {
+    "ui/r4-hero-arch-74ef8ec1c18d.png": {
+      "sha256": "74ef8ec1c18df9bafa16b2874d833c7a11097202aa7667e19c6032327383f529",
+      "bytes": 8368
+    },
+    "ui/r5-title-785804897cfd.png": {
+      "sha256": "785804897cfdb40c488d8b38ebc96e2650f3f26288b0ee0482b04a512406c6d0",
+      "bytes": 52605
+    },
+    "ui/r5-action-a62adb2e6e6a.png": {
+      "sha256": "a62adb2e6e6af2fd1b1668418df9b1b6ce7c804986f2cd1824ee859c2ba73034",
+      "bytes": 51183
+    },
+    "ui/r5-woven-56cbb3f62e37.png": {
+      "sha256": "56cbb3f62e371446c493a9c634065a0d76f3fa3a42accedd95dfe5293fbad712",
+      "bytes": 56127
+    },
+    "ui/r5-paper-a643bd26489d.png": {
+      "sha256": "a643bd26489d1949bed3cf0f49bcf83d3242e2043a5f501b6c1300b188b7f776",
+      "bytes": 36774
+    },
+    "ui/r5-shield-9f564aaf32b9.png": {
+      "sha256": "9f564aaf32b974747f9439e49220d4a50a6d55775b0473bfab4941784accd9f5",
+      "bytes": 18294
+    },
+    "ui/r5-seal-1c4ae10909a5.png": {
+      "sha256": "1c4ae10909a5f91c6c2caec934266e88fe249d9e6ceb204c40e13759ecfa9105",
+      "bytes": 26155
+    },
+    "ui/r5-page-71ee907f0d4b.png": {
+      "sha256": "71ee907f0d4b83e4602813b2774cba07fc6e2c66aa6af914001083f25eaa7f86",
+      "bytes": 32504
+    },
+    "ui/portrait-vanguard-2196d3dde71c.webp": {
+      "sha256": "2196d3dde71cf086d22e756434dd2557b483e7ccb2ee6a6faa57cbd81c6434bb",
+      "bytes": 7986
+    },
+    "ui/detail-vanguard-5152f8b55d67.webp": {
+      "sha256": "5152f8b55d6767d30ded53e0ff438c4f36945fbeb303f6b8a9ca3f8a4d47c61c",
+      "bytes": 21622
+    },
+    "ui/portrait-ranger-84c73d6c1143.webp": {
+      "sha256": "84c73d6c1143ba4800ee558c5799d957739587dc25583b867d9b0ded959ab9eb",
+      "bytes": 12804
+    },
+    "ui/portrait-warden-53b3fbf7e6ba.webp": {
+      "sha256": "53b3fbf7e6ba90c02276583941db0f5b177842f5f486815207664e6ccde827b3",
+      "bytes": 13436
+    },
+    "ui/portrait-ivan-5a703d79a94f.webp": {
+      "sha256": "5a703d79a94f4b2e2a7807e3c2332e3c9673bc4fa57efe08c7b08db8a5ab711e",
+      "bytes": 8338
+    },
+    "ui/detail-ivan-c1399ccec453.webp": {
+      "sha256": "c1399ccec4538297b45a50ba699b7f2d1d3a5b55c39780be4e874e05089453db",
+      "bytes": 21738
+    },
+    "ui/portrait-yaga-27df55f7bd3e.webp": {
+      "sha256": "27df55f7bd3e839b48571a59872ac1621057051d8a4a822fd87bb7335e873448",
+      "bytes": 9680
+    },
+    "ui/detail-yaga-1393beea163b.webp": {
+      "sha256": "1393beea163bf87acc1132c82f5b31c11fa8cf0685205f43778d43eebfd1a708",
+      "bytes": 25264
+    },
+    "ui/sentinel-9a891fd92e69.webp": {
+      "sha256": "9a891fd92e69810716a63dba813e3a9a65b8221b81064033ba4feff60eaa5aef",
+      "bytes": 77182
+    },
+    "ui/symbols-a7b22379bbbd.svg": {
+      "sha256": "a7b22379bbbd7c39840d3628bcbd681c034dd1dab482eec6f9fd5bf1f4243b8d",
+      "bytes": 13409
+    }
+  }
+}

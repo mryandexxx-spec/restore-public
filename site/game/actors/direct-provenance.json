@@ -1,0 +1,167 @@
+{
+  "schema": 1,
+  "kind": "direct-clips-I1",
+  "sourceResolution": 256,
+  "encoding": {
+    "format": "WebP",
+    "quality": 85,
+    "method": 6
+  },
+  "generatedBy": "image_gen.imagegen in chat",
+  "sources": [
+    {
+      "asset": "direct-forest-base",
+      "sourceName": "guardian.png",
+      "sourceSha256": "7e706ba91ac810c2b845adf2fb70c5c41f378b4d9ec7a3c22472c72fe6af4085",
+      "width": 1254,
+      "height": 1254,
+      "alphaMedian": 0.0
+    },
+    {
+      "asset": "direct-scarlet-base",
+      "sourceName": "scarlet-base.png",
+      "sourceSha256": "bf63dcffff1d1e135761baa338d2cd927d438d4ce115e30dc99405c9c3f27576",
+      "width": 1254,
+      "height": 1254,
+      "alphaMedian": 0.0
+    },
+    {
+      "asset": "direct-forest-bow",
+      "sourceName": "bow.png",
+      "sourceSha256": "0ef6d6e199f85858e4e56ab07ce4ac0e5f543a3081918d377d9d7c01e870dc08",
+      "width": 1536,
+      "height": 1024,
+      "alphaMedian": 0.0
+    },
+    {
+      "asset": "direct-scarlet-bow",
+      "sourceName": "costume.png",
+      "sourceSha256": "311cb5d70be3356e4b623b20909e35483dce7f04dc93ee1ad7df351d82ed2f93",
+      "width": 1536,
+      "height": 1024,
+      "alphaMedian": 0.0
+    },
+    {
+      "asset": "direct-forest-composite",
+      "sourceName": "forest-composite.png",
+      "sourceSha256": "74e020e107930017e059b5ed9f535cbdcd8321ff7ac209e01cab9fceb9bc0613",
+      "width": 1536,
+      "height": 1024,
+      "alphaMedian": 0.0
+    },
+    {
+      "asset": "direct-scarlet-composite",
+      "sourceName": "combined.png",
+      "sourceSha256": "70c724e8b814392cfdabdb5985ef0e3e0a506aa8ab3b9e49e2c359ffc04d2d7c",
+      "width": 1536,
+      "height": 1024,
+      "alphaMedian": 0.0
+    },
+    {
+      "asset": "direct-forest-cast",
+      "sourceName": "cast.png",
+      "sourceSha256": "a25be56bbff2a7ca1e0155de41d2dde34ca9ec1f90c796a333fe4313b423f6fc",
+      "width": 1536,
+      "height": 1024,
+      "alphaMedian": 1.0
+    },
+    {
+      "asset": "direct-scarlet-cast",
+      "sourceName": "scarlet-cast.png",
+      "sourceSha256": "f405d90876513e21b514ba35a8c6f75bcc045761e18744173c8602b80fb4cdbd",
+      "width": 1536,
+      "height": 1024,
+      "alphaMedian": 0.0
+    },
+    {
+      "asset": "direct-held-bows",
+      "sourceName": "held-bows.png",
+      "sourceSha256": "557e719cdcbc8820938445f9809d18c4a20c4b1899aafe805a6b3a73270c4b21"
+    }
+  ],
+  "assets": [
+    {
+      "id": "direct-forest-base",
+      "key": "direct-forest-base",
+      "file": "actors/direct-forest-base.webp",
+      "width": 840,
+      "height": 840,
+      "bytes": 169456,
+      "sha256": "c6908d5bc35d5ea445e7201d721e6f8baab0f12949b735026e04014dd58ea5d2"
+    },
+    {
+      "id": "direct-scarlet-base",
+      "key": "direct-scarlet-base",
+      "file": "actors/direct-scarlet-base.webp",
+      "width": 840,
+      "height": 840,
+      "bytes": 148888,
+      "sha256": "8b5f611f66938eb3d652af03a3be4c82be9e8b7710337ddd187b10c6d9a658e0"
+    },
+    {
+      "id": "direct-forest-bow",
+      "key": "direct-forest-bow",
+      "file": "actors/direct-forest-bow.webp",
+      "width": 896,
+      "height": 598,
+      "bytes": 154778,
+      "sha256": "f00889c998327ad4ac435862f2f6e6e80dd8b96aeacff4644f04f096594791f7"
+    },
+    {
+      "id": "direct-scarlet-bow",
+      "key": "direct-scarlet-bow",
+      "file": "actors/direct-scarlet-bow.webp",
+      "width": 896,
+      "height": 598,
+      "bytes": 154888,
+      "sha256": "1a1d5b7e567c4ae0836fc1da1099b1d90d5074adc648c193e07be2587a440aeb"
+    },
+    {
+      "id": "direct-forest-composite",
+      "key": "direct-forest-composite",
+      "file": "actors/direct-forest-composite.webp",
+      "width": 896,
+      "height": 598,
+      "bytes": 170356,
+      "sha256": "8fb02252ab93be964933fb7011b28928aecc33a117a70d865c5e991fa3a71e46"
+    },
+    {
+      "id": "direct-scarlet-composite",
+      "key": "direct-scarlet-composite",
+      "file": "actors/direct-scarlet-composite.webp",
+      "width": 896,
+      "height": 598,
+      "bytes": 157372,
+      "sha256": "168cbca852b5056be5e792c15bf8462f4c5c4352f78d99d3caef02376cc99340"
+    },
+    {
+      "id": "direct-forest-cast",
+      "key": "direct-forest-cast",
+      "file": "actors/direct-forest-cast.webp",
+      "width": 876,
+      "height": 586,
+      "bytes": 172898,
+      "sha256": "c07283c37bd6203dad6bf4d04c7af7a37da20823aacac11a54ff8523d3e29360"
+    },
+    {
+      "id": "direct-scarlet-cast",
+      "key": "direct-scarlet-cast",
+      "file": "actors/direct-scarlet-cast.webp",
+      "width": 876,
+      "height": 586,
+      "bytes": 134726,
+      "sha256": "53b9fbcb6550d0e9ada147867f83dea5fa04805ce01979a1d561f974d026cf7a"
+    },
+    {
+      "id": "direct-held-bows",
+      "key": "direct-held-bows",
+      "file": "actors/direct-held-bows.webp",
+      "width": 192,
+      "height": 256,
+      "bytes": 11364,
+      "sha256": "abad7e2166b06e97db1cf83fd6df75968c6da64cb2e164b6db0a08ae436f26f9"
+    }
+  ],
+  "decodedRGBABytes": 18521024,
+  "downloadBytes": 1274726
+}
