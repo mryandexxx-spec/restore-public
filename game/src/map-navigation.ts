@@ -23,3 +23,26 @@ export function navigationPath(map:PlayableMap,walls:readonly Rect[],from:Vec2,t
 export function worldDestination(content:Content,restored:readonly string[]) {
  return WORLD_MAP.places.find(place=>!place.optional&&place.encounterId&&content.encounters.some(e=>e.id===place.encounterId&&!restored.includes(e.restorationId)))??WORLD_MAP.places.find(place=>place.id==='lair')!;
 }
+
+// Derive every world label from the same committed restoration IDs used by the gates.
+export function chapterGuide(restored:readonly string[]){
+ const done=(n:number)=>restored.includes('q11-r'+n);
+ const seals=Number(done(3))+Number(done(4));
+ const ready=seals===2;
+ const next=!done(1)?'Освободите Околицу.':!seals?'Освободите засеку и чащу в любом порядке.':
+   !done(3)?'Осталась Лесная засека.':!done(4)?'Осталась Заклятая чаща.':
+   !done(6)?'Путь к логову открыт. Идите на восток от холма.':'Перевал свободен. Пленники вернулись домой.';
+ const cleared=new Set(WORLD_MAP.places.filter(p=>p.encounterId&&restored.includes(p.encounterId.replace('-s','-r'))).map(p=>p.id));
+ const hints:Record<string,string>={
+  village:'Здесь можно вернуться в Забытую долину.',
+  outskirts:done(1)?'Дозор · три волны, +1 припас. Выберите в разведке.':'Отбейте две волны и откройте путь дальше.',
+  bath:done(2)?'Открыт короткий путь в поселение.':'Разбейте источник ради короткого пути домой.',
+  barricade:done(3)?'Охота · +2 припаса. Состав меняется после победы.':'Победите Соловья. К вам присоединится Добрыня.',
+  thicket:done(4)?'Чары сняты. Можно вновь исследовать тропы.':'Разрушьте источник чар. К вам присоединится Василиса.',
+  yard:done(5)?'Мастерская открыта. Улучшайте оружие за припасы.':'Победите Лихо, чтобы открыть мастерскую.',
+  hill:ready?'Дорога к логову открыта.':next,
+  lair:ready?next:'Снято печатей · '+seals+'/2. '+next
+ };
+ if(!done(1))for(const id of ['bath','barricade','thicket','yard'])hints[id]='Сначала освободите Околицу.';
+ return {cleared,hints,next,ready,summary:'Лесоречье · '+cleared.size+'/6. '+next+' '+(done(6)?'Дозор на Околице и Охота в засеке доступны через разведку.':'Баня и двор необязательны.')};
+}

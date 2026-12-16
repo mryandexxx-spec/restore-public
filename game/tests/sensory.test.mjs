@@ -62,7 +62,7 @@ test('camera impulse is bounded, tiered, once per contact group; reduced motion,
 });
 
 // Browser API seam; tests external state transitions and late promise completion.
-class Node {gain={value:1};connect(){}disconnect(){}start(){}stop(){} }
+class Node {playbackRate={value:1};gain={value:1};connect(){}disconnect(){}start(){}stop(){} }
 class Context {
  static instances=[];
  constructor(){Context.instances.push(this);this.state='suspended';this.currentTime=0;this.sampleRate=48000;this.destination={};}
@@ -88,4 +88,19 @@ test('late AudioContext.resume cannot resurrect audio after pause or mute',async
   assert.equal(port.diagnostics().activeMusic,0);assert.equal(port.diagnostics().activeEffects,0);assert.equal(port.diagnostics().contextState,'suspended');port.destroy();
  }
  window.AudioContext=Context;
+});
+test('the three head warnings take precedence over a busy mix, once each, without replay after mute',async()=>{
+ const port=new SoundPort();port.resume();await port.setEnabled(true);
+ const threats=['fireball','breath','lunge'];
+ for(const cue of ['bow-release','ice-release','fire-release','blade-swing','ward','wall'])port.play(cue);
+ for(const cue of threats){
+  port.play(cue,'skill');port.play(cue,'skill');
+  assert.equal(port.diagnostics().counts[cue],1,cue);
+ }
+ assert.equal(port.diagnostics().peakEffects,6);
+ await port.setEnabled(false);
+ for(const cue of threats)port.play(cue,'skill');
+ await port.setEnabled(true);
+ for(const cue of threats)assert.equal(port.diagnostics().counts[cue],1);
+ port.destroy();
 });

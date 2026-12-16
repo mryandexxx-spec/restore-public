@@ -18,8 +18,8 @@ export function renderGuide(save:SaveSnapshot,sheet:string){
   const title=document.createElement('h3'),where=document.createElement('small'),tip=document.createElement('p'),wins=document.createElement('strong');
   title.textContent=known?name:'Неизвестный след';
   where.textContent=place;
-  tip.textContent=known?advice:'Откройте Карту и отправляйтесь в Лесоречье. Встретьте существо в бою, чтобы узнать его повадки.';
-  wins.textContent=known?'Побед над существом · '+records[id]:'Запись ещё закрыта';
+  tip.textContent=known?advice:'Встретьте существо в бою, чтобы узнать его повадки. Победы учитываются после успешного боя.';
+  wins.textContent=known?'Побед над существом · '+records[id]:save.checkpoint.regionId==='lesorechye'?'Ищите следы на карте':'Карта → Лесоречье';
   detail.replaceChildren(where,title,tip,wins);
  }
  for(const [index,id] of ids.entries()){

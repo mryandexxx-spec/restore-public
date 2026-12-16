@@ -1,4 +1,4 @@
-import {worldDestination} from './map-navigation.js';
+import {chapterGuide,worldDestination} from './map-navigation.js';
 import './map-ui.css';
 import {grayboxContent} from './graybox-content.js';
 import {MapUI} from './map-ui.js';
@@ -378,14 +378,15 @@ function renderRoster(): void {
 function renderUpgrades(): void {
   if (!save || !state) return;
   const signature = canonical([save.items, save.balances, saving]); if (signature === upgradeSignature) return; upgradeSignature = signature;
+  text('stock','Припасы · '+save.balances.supplies);
   element('upgrade-items').replaceChildren();
   for (const [itemId, item] of Object.entries(save.items)) {
-    const weapon = getDefinition(gameContent.weapons, item.definitionId), quote = getUpgradeQuote(save, itemId), owner = Object.entries(save.equipment).find(([, value]) => value === itemId)?.[0];
+    const weapon = getDefinition(gameContent.weapons, item.definitionId), quote = getUpgradeQuote(save, itemId,Q2_LEDGER), owner = Object.entries(save.equipment).find(([, value]) => value === itemId)?.[0];
     const row = document.createElement('div'); row.className = 'upgrade-card'; row.dataset.item = itemId;
     const description = document.createElement('div'), heading = document.createElement('h3'), info = document.createElement('p');
-    heading.textContent = weapon.name + ' · ур. ' + item.level; info.textContent = owner ? getDefinition(gameContent.heroes, owner).name : 'Свободный экземпляр'; description.append(heading, info);
+    heading.textContent = weapon.name + ' · ур. ' + item.level; info.textContent = owner ? getDefinition(gameContent.heroes, owner).name : 'Свободный экземпляр'; if(!quote.available&&item.level<Q2_LEDGER.upgrade.maximumLevel)info.textContent+=' · Не хватает '+(quote.amount-save.balances.supplies!)+' прип.'; description.append(heading, info);
     const improve = document.createElement('button'); improve.className = 'secondary'; improve.id = 'upgrade-' + itemId;
-    improve.textContent = item.level >= Q2_LEDGER.upgrade.maximumLevel ? 'Максимум' : '+' + 1 + ' · ' + quote.amount + ' ◇'; improve.disabled = saving || !quote.available;
+    improve.textContent = item.level >= Q2_LEDGER.upgrade.maximumLevel ? 'Максимум' : 'Ур. '+quote.nextLevel+' · '+quote.amount+' ◇'; improve.disabled = saving || !quote.available;
     improve.addEventListener('click', () => {
       if (!state || !getView(state).canUpgrade) return;
       perform({ type: 'upgrade-item', itemId }, result => { applyCommitted(result); notice('Оружие улучшено. Изменение сохранено.'); });
@@ -413,10 +414,12 @@ function updateUI(): void {
     const bar=element<HTMLProgressElement>('dragon-life');
     bar.max=view.maxBossHp;bar.value=view.bossHp;
   }
-  text('battle-name', dragon?(namedMove??'Горыныч')+' · '+state.enemies.filter(e=>e.hp>0).length+'/3':heart?(heart.echoPending?'Эхо печати':'Удар чар'):state.waveArrival?'Подкрепление · '+Math.ceil((state.waveArrival.tick-state.tick)/60)+' с':(namedMove?(warning?.second?'Второй свист':namedMove):(view.encounter?.name ?? '')) + (view.wave ? ' · '+view.wave.current+'/'+view.wave.total : ''));
+  text('battle-name', dragon?(namedMove??'Горыныч')+' · '+state.enemies.filter(e=>e.hp>0).length+'/3':heart?(heart.echoPending?'Эхо печати':'Удар чар'):state.waveArrival?'Волна '+((state.waveIndex??0)+2)+' · '+Math.ceil((state.waveArrival.tick-state.tick)/60)+' с':(namedMove?(warning?.second?'Второй свист':namedMove):(view.encounter?.name ?? '')) + (view.wave ? ' · '+view.wave.current+'/'+view.wave.total : ''));
   show('combat-actions', combat); show('world-help', !combat); show('explore', state.phase === 'world' && (view.canScout || !view.service));
   button('explore').disabled = !view.canScout || !(canAct()||canQueueScout()) || userPaused || !!modal;
-  text('explore', view.canScout ? 'Разведать' + (state.progress.rewardedIds.includes(view.encounter!.rewardId) ? ' · повтор' : '') : 'Подойдите к цели');
+  const repeat=state.progress.restoredIds.includes(view.encounter?.restorationId??'');
+  const label=view.encounter?.id==='q11-s1'?'Дозор':view.encounter?.id==='q11-s3'?'Охота':'повтор';
+  text('explore', view.canScout ? 'Разведать' + (repeat ? ' · '+label : '') : 'Подойдите к цели');
   show('workshop-open', state.phase === 'world' && !!view.service); button('workshop-open').disabled = !canAct() || userPaused || !!modal;
   show('cancel-aim', !!view.aim); button('retreat').disabled = !canAct() || !!modal || userPaused;
   button('collection-open').disabled = !view.canEquip || !canAct() || userPaused;
@@ -467,7 +470,7 @@ function updateUI(): void {
     const partyKey=save.checkpoint.squadIds.join('|');
     if(element('scout-party').dataset.signature!==partyKey){element('scout-party').dataset.signature=partyKey;element('scout-party').innerHTML=save.checkpoint.squadIds.map(id=>'<div>'+portrait(id,getDefinition(gameContent.heroes,id).name)+'<span>'+getDefinition(gameContent.heroes,id).name+'</span></div>').join('');} text('scout-enemies', encounter.id==='q11-s6'?'Змей Горыныч':'Противники: ' + encounter.enemySpawns.map(e => getDefinition(gameContent.enemies, e.enemyId).name).join(', '));
     text('scout-threat', encounter.threat); text('scout-objective', encounter.objective);
-    text('scout-reward', encounter.activity?'За каждую победу · припасы +'+encounter.activity.supplies:save.rewardedIds.includes(encounter.rewardId) ? 'Повторный бой без награды первого освобождения.' : encounter.id==='q11-s6'?'Освободите пленников и откройте перевал.':reward.recruit?.hero==='vasilisa'?'За победу — Василиса с чудесным зеркальцем.':reward.recruit?'За первую победу — Добрыня с клинком и проход к холму.': (reward.resources.supplies??0)>0?'Первое освобождение · припасы +' + reward.resources.supplies:'Первое освобождение: восстановление места и открытие пути.');
+    text('scout-reward', encounter.activity?'За каждую победу · припасы +'+encounter.activity.supplies:save.rewardedIds.includes(encounter.rewardId) ? encounter.id==='q11-s4'&&!save.rewardedIds.includes(CACHE)?'Тайник ещё не получен. Найдите его и победите для +1 припаса.':'Обычный повтор без награды.' : encounter.id==='q11-s6'?'Освободите пленников и откройте перевал.':reward.recruit?.hero==='vasilisa'?'За победу — Василиса с чудесным зеркальцем.':reward.recruit?'За первую победу — Добрыня с клинком и проход к холму.': (reward.resources.supplies??0)>0?'Первое освобождение · припасы +' + reward.resources.supplies:'Первое освобождение: восстановление места и открытие пути.');
     const quote=encounter.tacticalRules==='reference-v1'?attemptQuote(save,Q2_LEDGER,Date.now()):null;
     show('scout-cost',!!quote);
     if(quote)text('scout-cost','Энергия: '+quote.available+'/'+quote.capacity+' · вход и отступление '+quote.cost+' · поражение '+quote.defeatCost+(quote.available<quote.cost?' · +1 через '+Math.max(1,Math.ceil((quote.nextAt-Date.now())/60000))+' мин':'')+'. После закрытия продолжается та же попытка.');
@@ -486,8 +489,13 @@ function updateUI(): void {
       seal.innerHTML=badge===reward.recruit?.hero?portrait(badge,getDefinition(gameContent.heroes,badge).name):icon(badge);
     }
     text('result-kicker',result.committed?'ЛЕТОПИСЬ · ПОДТВЕРЖДЕНО':'ЛЕТОПИСЬ · СОХРАНЕНИЕ');
-    text('result-title', result.kind === 'victory' ? result.committed ? 'Место снова живёт' : 'Победа — сохраняем результат' : result.kind === 'retreat' ? 'Возвращение к дороге' : 'Отряд отступил');
-    text('result-text', result.kind === 'victory' ? result.committed ? restored.description : 'Подтверждаем награду и восстановление на устройстве.' : 'Награда за этот бой не начислена. Прежние достижения остались с вами.');
+    text('result-title', result.kind === 'victory' ? result.committed ? result.firstClear?'Место снова живёт':'Повторная победа' : 'Победа — сохраняем результат' : result.kind === 'retreat' ? 'Возвращение к дороге' : 'Отряд отступил');
+    const road=state.regionId===WORLD_MAP.id?chapterGuide(save.restoredIds):null;
+    const site=WORLD_MAP.places.find(p=>p.encounterId===result.encounterId);
+    const story=road&&site&&site.id!=='lair'?
+      (result.firstClear?restored.description+' ': '')+(site.id==='outskirts'||site.id==='barricade'?road.hints[site.id]:road.next)
+      :restored.description;
+    text('result-text', result.kind === 'victory' ? result.committed ? story : 'Подтверждаем награду и восстановление на устройстве.' : 'Награда за этот бой не начислена. Прежние достижения остались с вами.');
     const attempt=activeAttemptId?save.attemptLedger?.[activeAttemptId]:null;
     const energy=attempt?.status==='settled'?' Энергия списана: '+attempt.spent+'.'+(attempt.spent!<attempt.cost?' Остаток резерва возвращён.':''):'';
     text('result-reward', (result.committed ? result.kind === 'victory' ? result.firstClear ? (reward.recruit?getDefinition(gameContent.heroes,reward.recruit.hero).name+' в коллекции. Можно добавить в отряд. ':supplies>=5?'Получено '+supplies+' припасов. ':supplies>0?'Припасы +'+supplies+'. ':'')+'Восстановление сохранено.' : 'Первая награда уже получена. Сохранённое восстановление осталось с вами.' : 'Результат сохранён. Следующий обычный бой начнётся с полным здоровьем.' : 'Записываем результат на устройство…')+(result.cacheAwarded?' Тайник +1 припас.':'')+energy);

@@ -18,3 +18,12 @@
 /* Navigation must leave the native retreat action available in both layouts. */
 #app[data-phase=arena] .route-compass{top:calc(env(safe-area-inset-top) + 156px)}
 @media (orientation:landscape){#app[data-phase=arena] .route-compass{top:calc(env(safe-area-inset-top) + 74px);max-width:calc(100vw - 345px);padding:4px 10px}}
+.map-canvas.map-intro{
+ place-items:center;text-align:center;padding:16px;
+ color:#f8e6ab;font:700 clamp(20px,4vw,36px) Georgia,serif;
+ background:radial-gradient(ellipse at center,#3d5d46,#172e29);
+ border:4px double #cda86a
+}
+.map-intro::before,.map-intro::after{content:"◆";color:#cfad71;font-size:16px;padding:10px}
+#stock{color:#5a341e}
+#workshop-panel .upgrade-card button{min-width:100px;padding-inline:8px}

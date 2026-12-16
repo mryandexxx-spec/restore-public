@@ -131,7 +131,46 @@ async function repeat(place,id,gain){
  assert.deepEqual(after.progress.restoredIds,before.progress.restoredIds);
  assert.deepEqual(after.progress.rewardedIds,before.progress.rewardedIds);
  assert.deepEqual(after.progress.items,before.progress.items);
- await record('activity settled '+id);
+ await record('activity settled '+id,{audio:after.audio});
+}
+async function yard(){
+ await goWorld('yard');
+ const before=await until('yard available',s=>s.view.canScout);
+ assert.ok(before.progress.heroes.dobrynya&&before.progress.heroes.vasilisa);
+ await openParty(page);
+ for(const [slot,hero] of [[1,'dobrynya'],[2,'vasilisa']]){
+  await page.locator('[data-ui="slot:'+slot+'"]').click();
+  await page.locator('[data-ui="assign:'+hero+'"]').click();
+  await until('earned hero '+hero,s=>s.progress.checkpoint.squadIds[slot]===hero);
+ }
+ await page.locator('#collection-close').click();
+ await until('party ready',s=>s.phase==='world'&&!s.paused);
+ await lead('vanguard');
+ await enter('q11-s5');
+ await capture('yard-battle');await fight();
+ const won=await until('smith rescued',s=>s.result?.committed);
+ assert.equal(won.result.kind,'victory');
+ assert.equal(won.progress.balances.supplies,before.progress.balances.supplies+3);
+ assert.equal(won.progress.rewardedIds.filter(x=>x==='q11-first-s5').length,1);
+ assert.ok(won.enemies.some(e=>e.definitionId==='likho'&&!e.hp));
+ await returnWorld();
+ await until('workshop available',s=>s.view.canUpgrade);
+ await page.locator('#workshop-open').click();
+ const id=won.progress.equipment.vanguard;
+ await capture('workshop');
+ await page.locator('#upgrade-'+id).click();
+ const paid=await until('upgrade saved',s=>s.progress.items[id].level===2);
+ assert.equal(paid.progress.balances.supplies,won.progress.balances.supplies-3);
+ await page.locator('#workshop-close').click();
+ await page.locator('#map-open').click();
+ assert.match(await page.locator('#map-hint').textContent(),/6\/6/);
+ assert.match(await page.locator('#map-places [data-place=yard]').textContent(),/Мастерская открыта/);
+ await capture('restored-map');await page.locator('#map-close').click();
+ await record('S5 rescued smith and paid upgrade',{audio:won.audio,squad:won.progress.checkpoint.squadIds});
+ await page.reload();await waitForControlledBoot(page,65000);
+ const back=await until('paid upgrade retained',s=>s.phase==='world'&&s.view.canUpgrade);
+ assert.deepEqual(back.progress.items,paid.progress.items);
+ assert.equal(back.progress.balances.supplies,paid.progress.balances.supplies);
 }
 async function referenceSquad(){
  await openParty(page);
@@ -277,7 +316,10 @@ async function lair(order){
  assert.equal(won.progress.attemptLedger[session].status,'settled');
  assert.equal(won.progress.rewardedIds.filter(id=>id==='q11-first-s6').length,1);
  assert.ok(won.progress.restoredIds.includes('q11-r6'));
- await record('S6 offline victory '+order,{session});
+ assert.equal(won.audio.status,'running');
+ assert.ok(['fireball','breath','lunge'].some(move=>won.audio.counts[move]>0),'Missing live dragon warning');
+ assert.ok(won.audio.peakEffects<=6);
+ await record('S6 offline victory '+order,{session,audio:won.audio});
  await returnWorld();await until('lair packs released',v=>!v.renderer.art.creatureResidency?.resident.length);
  await page.reload();await waitForControlledBoot(page,65000);
  await until('pass saved',v=>v.phase==='world'&&v.progress.restoredIds.includes('q11-r6'));
@@ -353,9 +395,9 @@ try{
   });page=await context.newPage();
   page.on('pageerror',e=>errors.push(e.message));page.on('console',m=>{if(m.type()==='error')errors.push(m.text());});
   const t=Date.now();await page.goto(process.env.GAME_BASE_URL||'http://127.0.0.1:4173/restore-public/game/');await waitForControlledBoot(page,65000);await until('legacy world ready',s=>s.phase==='world');await record('cold legacy '+order,{coldMs:Date.now()-t});
-  await page.locator('#map-open').click();const travel=Date.now();await page.locator('#map-travel').click();await until('new world ready',s=>s.regionId===WORLD_MAP.id&&s.renderer.art.sections?.mapId===WORLD_MAP.id);await record('travel new world '+order,{transitionMs:Date.now()-travel});
+  await page.locator('#map-open').click();assert.match(await page.locator('#map-hint').textContent(),/Начните с Околицы/);const travel=Date.now();await page.locator('#map-travel').click();await until('new world ready',s=>s.regionId===WORLD_MAP.id&&s.renderer.art.sections?.mapId===WORLD_MAP.id);await record('travel new world '+order,{transitionMs:Date.now()-travel});
   await capture('world-landscape');await page.setViewportSize({width:430,height:932});await page.waitForTimeout(300);await capture('world-portrait');
-  await page.locator('#map-open').click();await capture('world-map-portrait');await page.locator('#map-close').click();
+  await page.locator('#map-open').click();await capture('world-map-portrait');assert.match(await page.locator('#map-hint').textContent(),/0\/6/);await page.locator('#map-close').click();
   if(order==='S3-S4')await page.setViewportSize({width:956,height:440});
   if(order==='S3-S4')await referenceSquad();
   await shortStage('s1','outskirts');
@@ -366,16 +408,24 @@ try{
   await goWorld('lair');assert.equal(await page.locator('#objective').textContent(),'Путь к логову открыт');await record('final physically reached '+order);assert.ok(last.progress.restoredIds.includes('q11-r3')&&last.progress.restoredIds.includes('q11-r4'));assert.equal(last.progress.restoredIds.includes('q11-r2'),order==='S3-S4');assert.equal(last.progress.restoredIds.includes('q11-r5'),false);
   await capture('final-'+order);await context.setOffline(true);await page.reload();await waitForControlledBoot(page,65000);await until('offline map checkpoint',s=>s.regionId===WORLD_MAP.id);await record('offline durable map '+order);
   lairStart=Date.now();await lair(order);lairElapsed+=Date.now()-lairStart;lairStart=0;
+  assert.match(await page.locator('#route-compass').textContent(),/Перевал свободен/);
+  if(order==='S3-S4'){
+   await context.setOffline(false);
+   await yard();
+  }
   if(order==='S4-S3'){
    await context.setOffline(false);
    await repeat('barricade','hunt-woods',2);
    await repeat('barricade','hunt-river',2);
+   await repeat('barricade','hunt-trail',2);
    await repeat('outskirts','watch',1);
    await context.setOffline(true);
    await page.reload();await waitForControlledBoot(page,65000);
    const completed=await until('activities persist offline',s=>s.phase==='world');
    assert.equal(Object.keys(completed.progress.guide).length,9);
    assert.equal(completed.progress.guide.dragon,1);
+   assert.equal(completed.progress.guide.likho,2);
+   assert.equal(completed.progress.rewardedIds.filter(x=>x==='q11-root-cache').length,1);
    assert.equal(completed.progress.guide.solovey,2);
   }
   await page.locator('#guide-open').click();
@@ -384,8 +434,13 @@ try{
   if(order==='S4-S3')assert.equal(await page.locator('#guide-grid .unseen').count(),0);
   await capture('guide-'+order);await page.locator('#guide-close').click();
   const saved=await snap();await goWorld('village');await page.locator('#map-open').click();const t2=Date.now();await page.locator('#map-travel').click();await until('legacy returned and sections freed',s=>s.regionId==='borderland'&&!s.renderer.art.sections);await record('all map sections freed '+order,{transitionMs:Date.now()-t2});
+  await page.locator('#map-open').click();
+  assert.equal(await page.locator('#map-places [data-place]').count(),0);
+  assert.match(await page.locator('#map-hint').textContent(),/Перевал свободен/);
+  await capture('valley-return-'+order);
+  await page.locator('#map-close').click();await until('valley resumed',s=>!s.paused);
   assert.deepEqual(last.renderer.art.mapSurfaceKeys,[]);assert.deepEqual(last.progress.restoredIds,saved.progress.restoredIds);assert.deepEqual(last.progress.heroes,saved.progress.heroes);await context.close();
  }
- assert.deepEqual(errors,[]);writeFileSync(reportPath,JSON.stringify({status:'passed',source:build,orders,elapsedMs:Date.now()-started,rows,errors,swapEvidence,readinessEvidence,checkpointProbe,limitations:'Native browser input and headless WebGL; not physical iPhone, sustained FPS, heat, battery. Scoped S1/S4/S6 objectives and integrated creature asset lifetime; no production tuning or physical device result.'},null,2));
+ assert.deepEqual(errors,[]);writeFileSync(reportPath,JSON.stringify({status:'passed',source:build,orders,elapsedMs:Date.now()-started,rows,errors,swapEvidence,readinessEvidence,checkpointProbe,limitations:'Native browser input and headless WebGL; not physical iPhone, sustained FPS, heat, battery. Scoped chapter objectives and integrated creature asset lifetime; no production tuning or physical device result.'},null,2));
 } catch(error){writeFileSync(reportPath,JSON.stringify({status:'failed',source:build,orders,error:String(error),rows,errors,swapEvidence,readinessEvidence,checkpointProbe,last},null,2));if(page)await capture('failure').catch(()=>{});throw error;}
 finally{await browser.close();}

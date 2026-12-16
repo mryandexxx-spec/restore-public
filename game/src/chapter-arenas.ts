@@ -40,7 +40,7 @@ export const layouts:Record<string,Layout>={
   objective:'Одолейте Соловья-разбойника. Сближайтесь, пока он переводит дыхание.'
  },
  'q11-s5':{
-  id:'smith-yard',name:'Двор и мастерская',seed:8135,water:false,
+  id:'smith-yard',name:'Проклятый двор',seed:8135,water:false,
   zone:floor(790,780,point(228,420),wall(170,170,126,76),wall(584,570,88,127)),
   trails:[[148,[45,460,239,420,452,405,640,320,815,340]],[100,[370,42,455,245,440,440,375,650,393,820]]],
   enemySpawns:[enemy('guardian','likho',618,357),enemy('support','zlyden',380,669)],
