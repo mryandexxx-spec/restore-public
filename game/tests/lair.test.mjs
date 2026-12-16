@@ -7,7 +7,7 @@ import {chapterArenas} from '../test-build/chapter-arenas.js';
 import {chapterAdventure} from '../test-build/thicket.js';
 import {initialSave,toProgressView,Q2_LEDGER,applyAction} from '../test-build/progression.js';
 import {captureBattle,restoreBattle} from '../test-build/battle-resume.js';
-import {step,command,getView} from '../test-build/core.js';
+import {step,command,getView,combatNote} from '../test-build/core.js';
 import {roles,headPose} from '../test-build/gorynych.js';
 import {project} from '../test-build/projection.js';
 const c=chapterAdventure(chapterArenas(grayboxContent(unifiedContent(DEFAULT_CONTENT))));
