@@ -41,6 +41,9 @@ export function bestiaryTrial(base:Content,trial:string):Content {
 export const LIFE_BUDGET=15;
 export const BEAST_SCALE=.83;
 export const patterns={
+  fireball:{kind:'shot',seconds:.95,range:850,radius:15,speed:455,damage:23},
+  breath:{kind:'wave',seconds:1.25,range:480,radius:480,speed:0,damage:29},
+  lunge:{kind:'melee',seconds:.88,range:355,radius:94,speed:0,damage:25},
   whistle:{kind:'wave',seconds:1,range:470,radius:34,speed:0,damage:19},
   cry:{kind:'burst',seconds:1.15,range:155,radius:155,speed:0,damage:23},
   echo:{kind:'wave',seconds:1.2,range:470,radius:38,speed:0,damage:12},

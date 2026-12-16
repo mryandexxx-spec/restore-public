@@ -68,6 +68,8 @@ export function landmarks(map:PlayableMap):Landmark[] {
   at('hill',-291,269,113,'rock');
   at('hill',-250,207,96,'rock');
   at('lair',270,-45,227,'arch');
+  at('lair',240,171,112,'briar','q11-r6','farmer');
+  at('lair',129,-257,91,'briar','q11-r6','weaver');
   at('lair',262,-192,112,'rock');
   at('lair',270,112,89,'rock');
   return sites;

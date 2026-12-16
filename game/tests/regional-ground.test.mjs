@@ -68,11 +68,11 @@ test('measured regional frames fit the registered atlas and have independent sou
   seen.push([x,y,w,h]);
  }
 });
-test('all fixed roots are off routes and all five states are driven by their own committed ID',()=>{
+test('all fixed roots are off routes and all six states are driven by their own committed ID',()=>{
  for(const site of plan.sites)assert.equal(isRegionalFloor(plan,site),false,site.place+' '+site.frame);
  const initial=visibleLandmarks(plan.sites,[]);
  assert.ok(initial.every(s=>!s.ready&&!s.returning));
- for(const [i,place,frame] of [[1,'village','home'],[2,'bath','bath'],[3,'barricade','oak'],[4,'thicket','arch'],[5,'yard','forge-ready']]){
+ for(const [i,place,frame] of [[1,'village','home'],[2,'bath','bath'],[3,'barricade','oak'],[4,'thicket','arch'],[5,'yard','forge-ready'],[6,'lair','farmer']]){
   const id='q11-r'+i,sites=visibleLandmarks(plan.sites,[id]);
   assert.ok(sites.some(s=>s.place===place&&s.ready&&s.frame===frame));
   assert.deepEqual(sites.filter(s=>s.restorationId!==id),initial.filter(s=>s.restorationId!==id));

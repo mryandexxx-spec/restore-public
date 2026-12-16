@@ -1,4 +1,5 @@
 import {THICKET,SEAL,SOURCE,echo,pulse} from './thicket.js';
+import {LAIR,roleOf} from './gorynych.js';
 import {ECHO_DELAY} from './elite.js';
 import {LIFE_BUDGET,moves,patterns} from './bestiary.js';
 import type {Content,ProgressView,Vec2} from './content.js';
@@ -127,6 +128,15 @@ export function restoreBattle(content:Content,progress:ProgressView,raw:unknown,
      assert(e.telegraph.move===cycle!.next&&e.telegraph.radius===p.radius&&e.telegraph.duration===(w.second?ECHO_DELAY:p.seconds)&&
        (p.kind==='shot'||p.kind==='band'||p.kind==='wave'||w.move==='axe'||w.move==='sweep'?vec(w.start)&&Math.hypot(w.x-w.start.x,w.y-w.start.y)<=p.range+.001:e.telegraph.start===undefined),'enemy intent');
    }
+  }else if(def.art==='dragon'){
+    assert(encounter.arenaId===LAIR&&!e.cycle&&e.x===spawn.x&&e.y===spawn.y,'head mount');
+    const w=e.telegraph;
+    if(w){
+      const move=roleOf(e),p=patterns[move];
+      assert(w.move===move&&w.radius===p.radius&&w.duration===p.seconds&&
+        (move==='lunge'?w.start===undefined:w.start?.x===e.x&&w.start?.y===e.y)&&
+        Math.hypot(w.x-e.x,w.y-e.y)<=p.range+.001,'head intent');
+    }
   }else assert(!e.cycle&&!e.telegraph?.move&&!e.telegraph?.start,'unexpected enemy cycle');
   if(encounter.arenaId===THICKET&&e.kind==='mob'){
     const w=e.watch;
@@ -186,8 +196,11 @@ export function restoreBattle(content:Content,progress:ProgressView,raw:unknown,
      &&h.snared.lockUntil===h.snared.until+120&&h.snared.lockUntil>b.tick,'thread timer');
  for(const h of Object.values(b.heroCombat))if(h.curse!==undefined)
    assert(rec(h.curse)&&b.enemies.some(e=>e.id===h.curse!.owner&&e.definitionId==='zlyden'&&e.hp>0)&&int(h.curse.until,0,b.tick+240),'curse');
- const {fields=[],incoming=[]}=b.tactics;
- assert(Array.isArray(fields)&&Array.isArray(incoming)&&fields.length+incoming.length+(b.enemies.some(e=>e.cycle)?b.enemies.filter(e=>e.telegraph).length:0)<=1,'hazard budget');
+ const {fields=[],incoming=[],dragon}=b.tactics;
+ if(encounter.arenaId===LAIR){
+   assert(dragon&&int(dragon.cursor,0,2)&&int(dragon.remaining,0,2)&&int(dragon.ready,0,b.tick+94),'head director');
+ }else assert(dragon===undefined,'unexpected director');
+ assert(Array.isArray(fields)&&Array.isArray(incoming)&&fields.length+incoming.length+(dragon||b.enemies.some(e=>e.cycle)?b.enemies.filter(e=>e.telegraph).length:0)<=1,'hazard budget');
  for(const field of fields){
    const owner=b.enemies.find(e=>e.id===field.owner);
    assert(owner?.hp&&moves[owner.definitionId]?.includes(field.move)&&patterns[field.move].kind==='field'&&vec(field)
@@ -195,7 +208,9 @@ export function restoreBattle(content:Content,progress:ProgressView,raw:unknown,
  }
  for(const shot of incoming){
    const owner=b.enemies.find(e=>e.id===shot.owner);
-   assert(owner&&moves[owner.definitionId]?.includes(shot.move)&&patterns[shot.move].kind==='shot'
+   assert(owner&&(owner.art==='dragon'?
+     owner.hp>0&&roleOf(owner)==='fireball'&&shot.move==='fireball'&&shot.start?.x===owner.x&&shot.start?.y===owner.y:
+     moves[owner.definitionId]?.includes(shot.move))&&patterns[shot.move].kind==='shot'
      &&vec(shot)&&vec(shot.start)&&vec(shot.end)&&int(shot.issuedTick,0,b.tick),'hostile shot');
    const span=Math.hypot(shot.start.x-shot.end.x,shot.start.y-shot.end.y);
    assert(span<=patterns[shot.move].range+.001&&Math.hypot(shot.x-shot.start.x,shot.y-shot.start.y)+

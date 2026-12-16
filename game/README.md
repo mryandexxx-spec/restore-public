@@ -1,10 +1,12 @@
 # RESTORE — game foundation
 
-[Open the game](https://mryandexxx-spec.github.io/restore-public/game/)
+[Open the game](https://mryandexxx-spec.github.io/restore-public/game/) · v0.1.11
 
-[Play the Lesorechye bestiary](https://mryandexxx-spec.github.io/restore-public/game/?combat=bestiary) · v0.1.10
+In **Карта → Лесоречье**, clear Околица, then Лесная засека and Заклятая чаща in either order. The eastern pass leads to Змей Горыныч. Tap a head to prioritize it, sidestep the marked attacks and strike between combinations. The bath and workshop are optional.
 
-Choose **Карта → Лесоречье** and travel to the region. Start at **Околица** and scout the first encounter. Five locations feature eight enemy types. This preview uses a separate local save. In Settings, **Бестиарий Лесоречья · отдельная игра** opens the preview and **Вернуться в основную игру** returns to the original profile.
+[Play the Lesorechye bestiary](https://mryandexxx-spec.github.io/restore-public/game/?combat=bestiary) · v0.1.11
+
+Choose **Карта → Лесоречье** and travel to the region. Start at **Околица** and scout the first encounter. The first five locations feature eight enemy types. This preview uses a separate local save. In Settings, **Бестиарий Лесоречья · отдельная игра** opens the preview and **Вернуться в основную игру** returns to the original profile.
 
 A small playable foundation: explore the valley, scout an encounter, choose whether to enter a separate arena, fight with an equipped squad, permanently restore a useful place, and improve an owned weapon. This is early gameplay and placeholder art, not a finished content release or final balance.
 
@@ -19,7 +21,7 @@ The header shows the running version and short build ID, also available in Setti
 - The bridge removes a real collision barrier. The workshop unlocks equipment improvement using earned supplies. Replaying a first-clear encounter does not repeat its reward or undo restoration.
 - Keyboard: WASD/arrows move, E scouts, 1/2/3 activate abilities, Space dodges. All main actions also have visible controls.
 
-Open the game online once to prepare its offline shell. Progress is local to this browser/device. A reload during an unfinished battle returns to its saved entry point without inventing combat rewards. A fully installed update applies automatically after every open game window confirms a durable checkpoint and pauses its actions. Battles, unfinished writes and incompatible old windows defer activation. The initial migration from a legacy window may require closing old game windows once; no reinstall or save clearing is needed. See docs/pwa.md for the update and version-proof contract.
+Open the game online once to prepare its offline shell. Progress is local to this browser/device. Lesorechye battles resume from their last durable checkpoint. Legacy encounters return to their saved entry point. A fully installed update applies automatically after every open game window confirms a durable checkpoint and pauses its actions. Battles, unfinished writes and incompatible old windows defer activation. The initial migration from a legacy window may require closing old game windows once; no reinstall or save clearing is needed. See docs/pwa.md for the update and version-proof contract.
 
 The settings panel includes a clearly labelled **test purchase**. It grants a small demo resource amount and never takes money. This demo entry is rejected when built as a commercial application, and storage independently disables mock grants unless explicitly opened in demo mode.
 

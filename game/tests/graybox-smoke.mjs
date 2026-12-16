@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {readFileSync,writeFileSync,mkdirSync} from 'node:fs';
 import {chromium} from 'playwright';
+import {headPose} from '../test-build/gorynych.js';
 import {WORLD_MAP,ADVENTURE_MAP,pathPoints,mapZone,sessionGates} from '../test-build/graybox-layout.js';
 import {grayboxContent} from '../test-build/graybox-content.js';
 import {DEFAULT_CONTENT,getWorldZone} from '../test-build/content.js';
@@ -203,6 +204,31 @@ async function mapDuringCheckpoint(){
  await until('checkpoint ACK with map open',s=>s.paused);await record('read-only map and discovered secret survive delayed battle ACK');
  await page.locator('#map-close').click();await until('map returns to real battle',s=>s.phase==='arena'&&!s.paused);
 }
+async function lair(order){
+ await goWorld('lair');await enter('q11-s6');
+ await page.waitForTimeout(380);
+ const s=await snap(),session=s.progress.session.id;
+ assert.deepEqual(s.renderer.art.creatureResidency.resident,['creature-body','creature-heads-a']);
+ assert.equal(s.enemies.length,3);
+ assert.equal(s.view.maxBossHp,s.enemies.reduce((n,e)=>n+e.maxHp,0));
+ const {scrollX,scrollY,zoom}=s.renderer.art.camera,{width,height}=page.viewportSize();
+ const head=s.enemies[0],{point}=headPose(head);
+ await page.touchscreen.tap((point.x-scrollX-width/2)*zoom+width/2,(point.y-scrollY-height/2)*zoom+height/2);
+ await until('native head selection',v=>v.view.manualTargetId===head.id);
+ await capture('lair-'+order);
+ await fight();
+ const won=await until('three heads settled',v=>v.result?.committed);
+ assert.ok(won.enemies.every(e=>!e.hp&&!e.telegraph));assert.equal(won.view.bossHp,0);
+ assert.equal(won.progress.attemptLedger[session].status,'settled');
+ assert.equal(won.progress.rewardedIds.filter(id=>id==='q11-first-s6').length,1);
+ assert.ok(won.progress.restoredIds.includes('q11-r6'));
+ await record('S6 offline victory '+order,{session});
+ await returnWorld();await until('lair packs released',v=>!v.renderer.art.creatureResidency?.resident.length);
+ await page.reload();await waitForControlledBoot(page,65000);
+ await until('pass saved',v=>v.phase==='world'&&v.progress.restoredIds.includes('q11-r6'));
+ assert.equal(await page.locator('#objective').textContent(),'Свободный перевал');
+ await capture('free-pass-'+order);
+}
 async function adventure(route){
  await goWorld('thicket');await enter('q11-s4');const before=await snap(),returnPoint=before.progress.session.checkpoint.point;
  assert.equal(before.renderer.art.sections.mapId,ADVENTURE_MAP.id);assert.ok(before.renderer.art.sections.resident<=16);assert.equal(before.renderer.art.creatureResidency.resident.length,5);assert.equal(before.enemies.find(e=>e.id.endsWith(':source')).kind,'object');
@@ -284,9 +310,10 @@ try{
   else{await adventure('middle');await shortStage('s3','barricade');}
   await goWorld('lair');assert.equal(await page.locator('#objective').textContent(),'Путь к логову открыт');await record('final physically reached '+order);assert.ok(last.progress.restoredIds.includes('q11-r3')&&last.progress.restoredIds.includes('q11-r4'));assert.equal(last.progress.restoredIds.includes('q11-r2'),order==='S3-S4');assert.equal(last.progress.restoredIds.includes('q11-r5'),false);
   await capture('final-'+order);await context.setOffline(true);await page.reload();await waitForControlledBoot(page,65000);await until('offline map checkpoint',s=>s.regionId===WORLD_MAP.id);await record('offline durable map '+order);
+  await lair(order);
   const saved=await snap();await goWorld('village');await page.locator('#map-open').click();const t2=Date.now();await page.locator('#map-travel').click();await until('legacy returned and sections freed',s=>s.regionId==='borderland'&&!s.renderer.art.sections);await record('all map sections freed '+order,{transitionMs:Date.now()-t2});
   assert.deepEqual(last.renderer.art.mapSurfaceKeys,[]);assert.deepEqual(last.progress.restoredIds,saved.progress.restoredIds);assert.deepEqual(last.progress.heroes,saved.progress.heroes);await context.close();
  }
- assert.deepEqual(errors,[]);writeFileSync(reportPath,JSON.stringify({status:'passed',source:build,orders,elapsedMs:Date.now()-started,rows,errors,swapEvidence,readinessEvidence,checkpointProbe,limitations:'Native browser input and headless WebGL; not physical iPhone, sustained FPS, heat, battery. Scoped S1/S4 objectives and integrated creature asset lifetime; no production tuning or physical device result.'},null,2));
+ assert.deepEqual(errors,[]);writeFileSync(reportPath,JSON.stringify({status:'passed',source:build,orders,elapsedMs:Date.now()-started,rows,errors,swapEvidence,readinessEvidence,checkpointProbe,limitations:'Native browser input and headless WebGL; not physical iPhone, sustained FPS, heat, battery. Scoped S1/S4/S6 objectives and integrated creature asset lifetime; no production tuning or physical device result.'},null,2));
 } catch(error){writeFileSync(reportPath,JSON.stringify({status:'failed',source:build,orders,error:String(error),rows,errors,swapEvidence,readinessEvidence,checkpointProbe,last},null,2));if(page)await capture('failure').catch(()=>{});throw error;}
 finally{await browser.close();}

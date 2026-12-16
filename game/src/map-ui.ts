@@ -39,7 +39,7 @@ export class MapUI {
     if(state.enemies.some(e=>e.telegraph)||state.tactics?.fields?.length||state.tactics?.incoming?.length)this.compass.hidden=true;
   }
   if(!visible)return;
-  this.hint.textContent=map===WORLD_MAP?'Мир: S1 → S3/S4 в любом порядке → путь к логову. S2, S5 необязательны. Выберите ориентир для указателя.':'Приключение: три пути к восточному источнику. Тайник и руины необязательны. Засовы избы и поляны открывают сокращения только в этой попытке.';
+  this.hint.textContent=map===WORLD_MAP?'Мир: S1 → S3/S4 в любом порядке → S6 Горыныч. S2, S5 необязательны. Выберите ориентир для указателя.':'Приключение: три пути к восточному источнику. Тайник и руины необязательны. Засовы избы и поляны открывают сокращения только в этой попытке.';
   const signature=[this.routeSignature,opened,known,Math.round(state.player.x/25),Math.round(state.player.y/25)].join(':');if(signature===this.signature)return;this.signature=signature;
   const revealed=(id:string)=>id!=='secret'||(state.visitedPlaces??[]).includes('secret');
   const lines=map.paths.filter(path=>revealed(path.from)&&revealed(path.to)).map(path=>{const open=(!path.requires||state.progress.restoredIds.includes(path.requires))&&(!path.openAt||(state.visitedPlaces??[]).includes(path.openAt));return '<polyline points="'+pathPoints(map,path).map(p=>p.x+','+p.y).join(' ')+'" fill="none" stroke="'+(open?'#aab884':'#a66f5b')+'" stroke-width="55"'+(open?'':' stroke-dasharray="65 45"')+'/>';}).join('');

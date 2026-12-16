@@ -1,4 +1,5 @@
 import type {Content,EncounterDef,ZoneDef,Vec2} from './content.js';
+import {addLair,LAIR} from './gorynych.js';
 import {bestiaryDefs} from './bestiary.js';
 import {heroLab} from './factory-content.js';
 
@@ -47,14 +48,16 @@ export const layouts:Record<string,Layout>={
   objective:'Освободите кузнеца, победив Лихо Одноглазое. Злыдня можно не трогать.'
  }
 };
-export const arenaLayout=(arenaId:string)=>Object.values(layouts).find(l=>l.id===arenaId);
+const lair={id:LAIR,name:'Логово Горыныча',seed:8136,water:false,
+ zone:floor(990,805,point(272,570)),trails:[[176,[45,729,295,575,510,411,799,192,953,40]],[80,[150,40,385,340,671,574,800,844]]] as Layout['trails']};
+export const arenaLayout=(arenaId:string)=>arenaId===LAIR?lair:Object.values(layouts).find(l=>l.id===arenaId);
 
 export function chapterArenas(base:Content):Content {
  const campaign=base.configId==='restore-foundation';
  const heroes=campaign?[...base.heroes,...heroLab(base).heroes.filter(h=>h.id==='dobrynya')]:base.heroes;
- return {...base,heroes,configVersion:base.configVersion+1,
+ return addLair({...base,heroes,configVersion:base.configVersion+1,
   enemies:campaign?[...base.enemies,...bestiaryDefs]:base.enemies,
-  arenas:[...base.arenas,...Object.values(layouts).map(({id,name,zone})=>({id,name,zone}))],
+  arenas:[...base.arenas,...[...Object.values(layouts),lair].map(({id,name,zone})=>({id,name,zone}))],
   encounters:base.encounters.map((stage):EncounterDef=>{
     const layout=layouts[stage.id];if(!layout)return stage;
     const {name,enemySpawns,threat,objective,objectiveSpawnIds,waveWarningTicks}=layout;
@@ -63,5 +66,5 @@ export function chapterArenas(base:Content):Content {
   }),
   rewards:base.rewards.map(r=>campaign&&r.id==='q11-first-s3'?{...r,recruit:{hero:'dobrynya',weapon:'blade'}}:r),
   restorations:base.restorations.map(r=>r.id==='q11-r5'?{...r,name:'Двор и мастерская'}:r)
- };
+ });
 }

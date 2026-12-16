@@ -1,3 +1,4 @@
+import {LAIR} from './gorynych.js';
 import {THICKET,CACHE} from './thicket.js';
 import {encounterUnlocked} from './content.js';
 import {initialBattle,restoreBattle,type BattleResume} from './battle-resume.js';
@@ -325,7 +326,7 @@ export function getUpgradeQuote(save: SaveSnapshot, itemId: string, config: Ledg
 }
 // Changes that persist across section retirement cannot be reversed by a newer snapshot.
 function checkTrail(previous:BattleResume,next:BattleResume){
-  if(previous.arenaId!==THICKET)return;
+  if(previous.arenaId!==THICKET&&previous.arenaId!==LAIR)return;
   if(previous.visitedPlaces.some(id=>!next.visitedPlaces.includes(id))||
     previous.enemies.some(e=>next.enemies.some(n=>e.id===n.id&&n.hp>e.hp)))
     fail('session','Attempt lost a discovery or restored a guardian');

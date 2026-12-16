@@ -11,6 +11,10 @@ type Prop=[SiteFrame|'forge-ruined',number,number,number,number?,boolean?];
 // Root, projected width, daylight tint and direction. Keep inhabited buildings
 // and working fires on the restored map only. The fighting grounds remain cursed.
 const groups:Record<string,Prop[]>={
+ 'dragon-lair':[
+  ['oak',32,338,212,0x89758f],['briar',-15,534,142],['oak',670,-26,209,0xb7a3a2],
+  ['arch',944,43,360,0xb7a4aa],['oak',1040,165,204],['briar',1049,462,161,0xbb8888]
+ ],
  'village-green':[
   ['abandoned',-5,295,288],['abandoned',202,-100,179,0xb7bbb4,true],
   ['logs',-10,554,130],['oak',420,-26,326],['abandoned',725,-15,236,0xe6d6ba,true]

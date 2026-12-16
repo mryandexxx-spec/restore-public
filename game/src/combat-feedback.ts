@@ -29,7 +29,7 @@ export function drawWarnings(g: Phaser.GameObjects.Graphics, s: GameState): void
     const w = enemy.telegraph;
     if (enemy.hp <= 0 || !w || w.remaining <= 0) continue;
     const p = project(w.x, w.y), progress = Math.max(0, Math.min(1, 1 - w.remaining / w.duration));
-    if(w.move==='axe'||w.move==='sweep'){sectorTell(g,w,progress);continue;}
+    if(w.move==='breath'||w.move==='axe'||w.move==='sweep'){sectorTell(g,w,progress);continue;}
     if(w.start){lineTell(g,w,progress);continue;}
     const radius = Math.max(0, w.radius - 3 / (ISO_Y * Math.SQRT2));
     const width = radius * 2 * ISO_X * Math.SQRT2, height = radius * 2 * ISO_Y * Math.SQRT2;

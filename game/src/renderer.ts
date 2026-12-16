@@ -1,5 +1,7 @@
 import {SectionLandscape,stateMap} from './graybox-art.js';
 import {CreaturePacks} from './creature-packs.js';
+import {dragonArt} from './dragon-art.js';
+import {headPose,mount} from './gorynych.js';
 import {creatureData} from './creature-data.js';
 import { bestiaryAssets,bestiaryFrame,BEAST_SCALE } from './bestiary.js';
 import {wolfFrame,wolfMirror,WOLF_SCALE,WOLF_ORIGIN_Y,WOLF_HEALTH_Y,SOURCE_BODY} from './encounter-art-model.js';
@@ -108,6 +110,7 @@ export function createRenderer(host: HTMLElement, options: RendererOptions): Ren
   class PlayScene extends Phaser.Scene {
     private views = new Map<string, ActorView>();
     private paintedViews = new Map<string, PaintedActor | DirectActor | FactoryActor>();
+    private dragon?:ReturnType<typeof dragonArt>;
     private wolfViews=new Map<string,{body:Phaser.GameObjects.Image;health:Phaser.GameObjects.Graphics;deathAge:number}>();
     private sourceViews=new Map<string,{body:Phaser.GameObjects.Graphics;health:Phaser.GameObjects.Graphics}>();
     private bodies = new Map<string, Phaser.Physics.Arcade.Body>();
@@ -129,7 +132,7 @@ export function createRenderer(host: HTMLElement, options: RendererOptions): Ren
     private resizing = () => this.fitCamera();
     constructor(readonly location: Location) { super('game-' + location); }
     create(): void {
-      active = this; this.views.clear(); this.paintedViews.clear(); this.wolfViews.clear();this.sourceViews.clear();this.bodies.clear(); this.wallBodies = [];
+      active = this; this.views.clear(); this.paintedViews.clear(); this.dragon=undefined;this.wolfViews.clear();this.sourceViews.clear();this.bodies.clear(); this.wallBodies = [];
       this.wallsSignature = this.layoutSignature = ''; this.scenery = []; this.focus = null; this.impulse.reset(options.getState()); this.worldArt = null; this.arenaArt = null;
       this.physics.disableUpdate(); this.physics.world.setFPS(60);
       this.ground = this.add.graphics().setDepth(-10000);
@@ -142,7 +145,7 @@ export function createRenderer(host: HTMLElement, options: RendererOptions): Ren
       this.scale.on(Phaser.Scale.Events.RESIZE, this.resizing);
       this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
         this.scale.off(Phaser.Scale.Events.RESIZE, this.resizing);this.sections?.destroy();this.sections=null;
-        this.views.clear(); this.paintedViews.clear(); this.wolfViews.clear();this.sourceViews.clear();this.bodies.clear(); this.wallBodies = []; this.scenery = []; this.worldArt = null; this.arenaArt = null; if (active === this) active = null;
+        this.views.clear(); this.paintedViews.clear(); this.dragon=undefined;this.wolfViews.clear();this.sourceViews.clear();this.bodies.clear(); this.wallBodies = []; this.scenery = []; this.worldArt = null; this.arenaArt = null; if (active === this) active = null;
       });
       this.rebuild(options.getState()); this.fitCamera(); this.drawActors(options.getState(), 0);
       if (!ready) { ready = true; queueMicrotask(() => { if (!destroyed) options.onReady(); }); }
@@ -220,6 +223,10 @@ export function createRenderer(host: HTMLElement, options: RendererOptions): Ren
           if(this.scale.width<500)at.x+=78*near;
         }
       } else {
+        if(s.tactics?.dragon){
+          const left=mount.x-170,right=mount.x+96;
+          return this.safeCameraFocus(s,{x:(Math.min(left,p.x)+Math.max(right,p.x))/2,y:(p.y+mount.y)*.5-46});
+        }
         const target=s.enemies.filter(e=>e.hp>0).sort((a,b)=>Math.hypot(a.x-s.player.x,a.y-s.player.y)-Math.hypot(b.x-s.player.x,b.y-s.player.y))[0];
         const focus=s.waveArrival??target;
         const enemy=focus?project(focus.x,focus.y):p;
@@ -370,6 +377,7 @@ export function createRenderer(host: HTMLElement, options: RendererOptions): Ren
       return true;
     }
     private actor(actor: Actor, s: GameState, player: boolean,delta:number): void {
+      if(!player&&(actor as Enemy).art==='dragon')return;
       if(!player&&this.specialActor(actor as Enemy,delta))return;
       if (artPilot) {
         let painted = this.paintedViews.get(actor.id);
@@ -414,6 +422,7 @@ export function createRenderer(host: HTMLElement, options: RendererOptions): Ren
       this.worldArt?.update(s);
       this.arenaArt?.update(s);
       const actors:Actor[]=[s.player,...(this.location==='arena'?s.enemies:[])],ids=new Set(actors.map(a=>a.id));
+      if(this.location==='arena'&&s.tactics?.dragon)(this.dragon??=dragonArt(this))(s);
       actors.forEach(a=>this.actor(a,s,a===s.player,delta));
       for(const [id,view]of this.views)if(!ids.has(id)){view.container.destroy(true);view.health.destroy();this.views.delete(id);}
       for(const [id,view]of this.paintedViews)if(!ids.has(id)){view.destroy();this.paintedViews.delete(id);}
@@ -474,6 +483,11 @@ export function createRenderer(host: HTMLElement, options: RendererOptions): Ren
     targetAt(clientX: number, clientY: number): string | undefined {
       if(!canvas)return;
       const rect=canvas.getBoundingClientRect(),at=this.cameras.main.getWorldPoint((clientX-rect.left)*this.scale.width/rect.width,(clientY-rect.top)*this.scale.height/rect.height);
+      const s=options.getState();
+      if(s.tactics?.dragon){
+        const distance=(e:Enemy)=>{const p=headPose(e).point;return Math.hypot(p.x-at.x,p.y-at.y);};
+        return s.enemies.filter(e=>e.hp>0&&distance(e)<61).sort((a,b)=>distance(a)-distance(b))[0]?.id;
+      }
       return options.getState().enemies.filter(e=>e.hp>0).sort((a,b)=>{const pa=project(a.x,a.y),pb=project(b.x,b.y);return Math.hypot(pa.x-at.x,pa.y-50-at.y)-Math.hypot(pb.x-at.x,pb.y-50-at.y);}).find(e=>{const p=project(e.x,e.y);return Math.hypot(p.x-at.x,p.y-50-at.y)<85;})?.id;
     }
     clearFeedback(): void { this.impulse.reset(options.getState()); if(this.focus)this.cameras.main.centerOn(this.focus.x,this.focus.y); this.feedback.reset(options.getState()); this.effects.clear(); this.feedbackInk.clear(); this.warningInk.clear(); }
@@ -492,7 +506,7 @@ export function createRenderer(host: HTMLElement, options: RendererOptions): Ren
       if(!active||destroyed||contextLost)throw Error('Scene unavailable');
       const encounter=getDefinition(content.encounters,encounterId);
       const defs=encounter.enemySpawns.map(spawn=>getDefinition(content.enemies,spawn.enemyId));
-      const assets=[...(defs.some(d=>d.art==='wolf')?wolfAssets:[]),...bestiaryAssets(defs.filter(d=>d.art==='bestiary').map(d=>d.id))];
+      const assets=[...(defs.some(d=>d.art==='dragon')?creatureData.assets.filter(a=>creatureData.dragonAssets.includes(a.key)):[]),...(defs.some(d=>d.art==='wolf')?wolfAssets:[]),...bestiaryAssets(defs.filter(d=>d.art==='bestiary').map(d=>d.id))];
       if(!assets.length)return;
       const bytes=assets.reduce((sum,a)=>sum+a.width*a.height*4,0)+(factoryResidency?.diagnostics().estimatedRgbaBytes??0);
       if(bytes>48*1024*1024)throw Error('Encounter image budget exceeded');

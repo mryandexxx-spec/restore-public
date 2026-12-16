@@ -4,7 +4,7 @@ import {project,ISO_X,ISO_Y} from './projection.js';
 import {halfArc} from './elite.js';
 import {patterns} from './bestiary.js';
 // Offsets in projected pixels from the foot pivot to each release hand.
-const hands={stone:[77,89],curse:[56,61],thread:[63,78],song:[74,91]} as const;
+const hands={fireball:[0,72],stone:[77,89],curse:[56,61],thread:[63,78],song:[74,91]} as const;
 
 type Ink=Phaser.GameObjects.Graphics;
 function eye(g:Ink,x:number,y:number){
