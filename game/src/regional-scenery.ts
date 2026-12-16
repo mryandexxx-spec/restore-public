@@ -1,5 +1,6 @@
 import type Phaser from 'phaser';
 import type {GameState} from './core.js';
+import {atmosphereBrush,houseLights,roadLamp,softLight} from './scene-atmosphere.js';
 import {project} from './projection.js';
 import {SECTION,pathGate} from './graybox-layout.js';
 import {getWorldAsset} from './world-assets.js';
@@ -22,6 +23,8 @@ export class RegionalScenery {
   private labels:Phaser.GameObjects.Text[]=[];
   private light:Phaser.GameObjects.Graphics;
   private embers:{x:number;y:number;curse:boolean}[]=[];
+  private lighting:Phaser.GameObjects.GameObject[]=[];
+  private lights:((time:number)=>void)[]=[];
   private secrets=new Set<Phaser.GameObjects.Text>();
   private latches=new Map<string,Root>();
   private viewKey='';
@@ -32,6 +35,7 @@ export class RegionalScenery {
     for(const [name,[x,y,w,h]] of Object.entries(siteFrames)){
       if(!texture.has(name)&&!texture.add(name,0,x,y,w,h))throw Error('Missing landscape frame '+name);
     }
+    if(plan.map.id==='lesorechye')this.lighting.push(atmosphereBrush(scene));
     this.light=scene.add.graphics().setDepth(-300);
     for(const site of visibleLandmarks(plan.sites,restored)){
       const p=project(site.x,site.y);
@@ -40,9 +44,27 @@ export class RegionalScenery {
         // The upper 53px are chimney smoke. No lit hearth while cursed.
         image.setCrop(0,53,image.width,image.height-53).setTint(0x85829e);
       }
+      const resident=site.frame==='weaver'||site.frame==='farmer';
+      if(site.restorationId&&!resident&&!(site.frame==='oak'&&site.returning)){
+        if(!site.ready&&site.frame!=='bath')image.setTint(0xabb1d0);
+        // A pool on the ground, behind all actors. Reuse the one soft
+        // brush instead of overlapping rings of triangles every frame.
+        this.lighting.push(softLight(scene,p.x,p.y-6,-6100,536,272,
+          site.ready?0xffc566:0x282044,site.ready?.43:.7));
+        if(site.ready&&(site.frame==='bath'||site.frame==='home'||site.frame==='forge-ready')){
+          this.lights.push(houseLights(scene,this.lighting,image,site.frame));
+        }
+        if(site.ready&&site.frame==='arch'){
+          if(site.place==='lair'){
+            for(const dx of [-94,94])this.lights.push(roadLamp(scene,this.lighting,p.x+dx,p.y+18,p.y+18,-5700));
+          }
+          const sunY=p.y+(39-image.displayOriginY)*image.scaleY;
+          this.lighting.push(softLight(scene,p.x,sunY,p.y-1,240,220,0xffdb76,.57));
+        }
+      }
       if(site.frame==='briar'||(site.frame==='bath'&&!site.ready)){
         this.embers.push({...p,curse:true});
-      }else if(site.ready&&!site.returning){
+      }else if(site.ready&&!resident&&!site.returning){
         this.embers.push({...p,curse:false});
       }
       this.fixed.push(this.root(image,site.frame==='rock'?'rock':site.width<60?'pine':'forge'));
@@ -66,7 +88,7 @@ export class RegionalScenery {
       const p=project(place.x,place.y);
       const site=plan.sites.find(s=>s.place===place.id);
       const done=!!site?.restorationId&&restored.includes(site.restorationId);
-      const name=done&&place.id==='yard'?'Мастерская':done&&place.id==='thicket'?'Чаща без чар':place.name;
+      const name=done&&place.id==='lair'?'Свободный перевал':done&&place.id==='yard'?'Мастерская':done&&place.id==='thicket'?'Чаща без чар':place.name;
       this.caption(p.x,p.y+34,name+(done?' ✓':''),done?'#d9efc2':'#ffe6b4');
       if(place.id==='secret')this.secrets.add(this.labels.at(-1)!);
     }
@@ -141,6 +163,7 @@ export class RegionalScenery {
       label.setVisible(!hidden&&!overlap&&!clipped);
     }
     const t=this.reduce.matches?0:state.time;
+    for(const light of this.lights)light(t);
     const g=this.light.clear();
     if(state.visitedPlaces?.includes('secret')){
       // A stashed bundle in the roots. Reveal only after reaching the cul-de-sac.
@@ -160,7 +183,7 @@ export class RegionalScenery {
     for(const spot of this.embers){
       if(!near(spot.x,spot.y,view,210))continue;
       const color=spot.curse?0xa285e9:0xffbc53;
-      for(let i=1;i<=9;i++)g.fillStyle(color,.04).fillEllipse(spot.x,spot.y+20,36*i,14*i);
+      if(this.plan.map.id==='q11-adventure')for(let i=1;i<=9;i++)g.fillStyle(color,.04).fillEllipse(spot.x,spot.y+20,36*i,14*i);
       for(let i=0;i<8;i++){
         const f=(t*.21+i*.37)%1;
         g.fillStyle(color,Math.sin(Math.PI*f)*.9).fillCircle(spot.x+Math.sin(i*12+f)*107,spot.y+44-101*f,2.7);
@@ -169,6 +192,7 @@ export class RegionalScenery {
   }
   destroy(){
     this.trees.forEach(root=>this.retire(root));this.trees.clear();
+    for(const object of this.lighting.reverse())object.destroy();
     this.fixed.forEach(root=>this.retire(root));this.labels.forEach(label=>label.destroy());this.light.destroy();
   }
 }

@@ -6,6 +6,7 @@ import {WORLD_MAP} from './graybox-layout.js';
 import './style.css';
 import './ui-r5.css';
 import './polish.css';
+import {pages} from './homecoming.js';
 import {FieldTips} from './field-tips.js';
 const tips=new FieldTips();
 import { itemProfile, upgradeDetails } from './party.js';
@@ -267,7 +268,10 @@ function finishEncounter(): void {
   });
 }
 function returnToWorld(): void {
+  const result=state?.result;
   if (!canAct() || !state || !command(state, { type: 'return' })) return;
+  if(result?.committed && result.kind==='victory' && result.firstClear && pages[result.restorationId])
+    renderer?.welcome(result.restorationId);
   modal = null; mapUI.reset(); resetInputs(); saveWorld(); updateUI();
 }
 function navigateScout(action:'scout'|'decline'):void {
@@ -539,6 +543,26 @@ function updateUI(): void {
       text('result-title',activity.site==='q11-s1'?'Дозор завершён':'Охота завершена');
       text('result-text',activity.site==='q11-s1'?'Околица в безопасности. Дозор можно повторить.':'У засеки замечены свежие следы. Следующая охота уже доступна.');
       text('result-reward','Припасы +'+activity.supplies+' · Книга обновлена.'+energy);
+    }
+    const page=result.committed&&result.kind==='victory'&&result.firstClear&&pages[restored.id];
+    const picture=element('homecoming');
+    show('homecoming',!!page);
+    show('resident',!!page);
+    show('result-seal',!page||!!reward.recruit);
+    if(page){
+      if(picture.dataset.site!==restored.id){
+        renderer?.illustrate(picture.querySelector('canvas')!,restored.id);
+        picture.dataset.site=restored.id;
+        element('result-text').closest('.bookbody')!.scrollTop=0;
+      }
+      text('result-title',page.title);
+      text('resident',page.voice);
+      if(restored.id==='old-bridge')text('result-text','Прямая дорога открыта. Перейдите мост к угасшей мастерской.');
+      if(restored.id==='old-forge')text('result-text','Улучшайте оружие за припасы. Дальше — Карта → Отправиться в Лесоречье.');
+      if(restored.id==='q11-r6'){
+        text('result-kicker','ЛЕСОРЕЧЬЕ · ГЛАВА ЗАВЕРШЕНА');
+        text('result-text','Пленники свободны. Следующий регион пока недоступен. Остались Дозор на Околице, Охота у засеки и Книга существ.');
+      }
     }
     text('return', result.committed ? 'Вернуться в мир' : 'Сохраняем…'); button('return').disabled = !view.canReturn || !canAct();
   }
