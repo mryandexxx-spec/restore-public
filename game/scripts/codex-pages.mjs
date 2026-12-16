@@ -37,7 +37,10 @@ export function publicPath(path) {
 }
 function staticFile(path) {
   publicPath(path);
-  assert.ok(/\.(?:html|css|m?js|json|webmanifest|png|jpe?g|webp|avif|gif|svg|ico|txt|ogg|mp3|wav|woff2?|ttf|bin)$/i.test(extname(path)), 'Not an allowed static file: ' + path);
+  // Vite copies these existing public asset notes into both checked dist trees.
+  // Preserve their bytes without admitting arbitrary Markdown or internal docs.
+  const publicActorsReadme = /^(?:(?:game|qualify)\/)?actors\/README\.md$/.test(path);
+  assert.ok(publicActorsReadme || /\.(?:html|css|m?js|json|webmanifest|png|jpe?g|webp|avif|gif|svg|ico|txt|ogg|mp3|wav|woff2?|ttf|bin)$/i.test(extname(path)), 'Not an allowed static file: ' + path);
 }
 export function publicInventory(root) {
   directory(root);
