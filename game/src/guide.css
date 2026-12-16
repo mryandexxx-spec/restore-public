@@ -21,3 +21,10 @@
  .specimen{width:12dvh}
  #guide-grid .leaf{font-size:11px}
 }
+@media (max-width:385px), (orientation:landscape) and (max-width:800px){
+ #world-help .world-menu .collection-button{min-width:60px;padding-inline:4px}
+}
+@media (max-width:340px), (orientation:landscape) and (max-width:610px){
+ #world-help .world-menu{gap:3px}
+ #world-help .world-menu .collection-button{min-width:52px;font-size:12px}
+}
