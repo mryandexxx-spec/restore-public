@@ -417,7 +417,7 @@ function steering(enemy: Enemy, target: Vec2, zone: ZoneDef, travel=false): Vec2
   const recovery=enemy.cycle?.memory&&enemy.cycle.recovery;
   const resting=recovery&&enemy.attackCooldown>(recovery==='blight'?2:.1);
   if(enemy.kind==='object'||resting||enemy.telegraph||enemy.cycle&&enemy.pose==='attack'||
-     (distance(enemy,target)<(travel?8:approach(enemy))&&clearLine(enemy,target,zone.walls)))return {x:0,y:0};
+     (distance(enemy,target)<(travel?8:approach(enemy))&&(!enemy.watch||clearLine(enemy,target,zone.walls))))return {x:0,y:0};
   const desired = unit({ x: target.x - enemy.x, y: target.y - enemy.y }), angle = Math.atan2(desired.y, desired.x);
   let best: Vec2 = { x: 0, y: 0 }, score = -Infinity;
   // The foundation has bounded local steering, not general pathfinding or adaptive AI.
