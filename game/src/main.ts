@@ -400,8 +400,26 @@ function renderUpgrades(): void {
   }
 }
 const mapUI=new MapUI(element('map-canvas'),element('map-places'),element('map-hint'),element('route-compass'));
+// Quoting copies the ledger. Refresh on a new ACK or the next minute, not
+// on every HUD repaint. Attempt reservations still quote at confirmation.
+let quoteSave:SaveSnapshot|null=null, quoteUntil=0;
+function energyDisplay(save:SaveSnapshot,now:number) {
+  if(save===quoteSave && now<quoteUntil)return;
+  quoteSave=save;
+  const quote=attemptQuote(save,Q2_LEDGER,now);
+  show('energy',!!quote);
+  if(!quote)return;
+  const {available,capacity,nextAt}=quote;
+  const label=available+'/'+capacity;
+  text('energy','ϟ '+label);
+  element('energy').setAttribute('aria-label','Энергия '+label);
+  const wait=available<capacity?' · +1 через '+Math.max(1,Math.ceil((nextAt-now)/60000))+' мин':'';
+  text('map-energy','Энергия '+label+wait+' · Бои долины бесплатны');
+  quoteUntil=Math.min(now+60000,available<capacity?nextAt:Infinity);
+}
 function updateUI(): void {
   if (!state || !save) return;
+  energyDisplay(save,Date.now());
   mapUI.update(state,modal==='map');
   const view = getView(state), combat = state.phase === 'arena', currentError = !!error;
   element('app').dataset.phase=state.phase;
@@ -476,14 +494,17 @@ function updateUI(): void {
     const extra=encounter.activity?undefined:activityAt(gameContent,save,encounter.id);
     show('activity',!!encounter.activity||!!extra);
     button('activity').disabled=!canAct();
-    text('activity',extra?'Выбрать · '+extra.name:'К обычному бою');
+    text('activity',extra?'Выбрать · '+extra.name+' · +'+extra.activity!.supplies+' прип.':'К обычному бою');
     text('scout-title', encounter.name);
     text('scout-consequence', encounter.activity?'Место останется свободным при любом исходе.':getDefinition(gameContent.restorations,encounter.restorationId).description);
     element('scout-place-icon').innerHTML=icon(getDefinition(gameContent.restorations,encounter.restorationId).kind==='workshop'?'crush':'miniBridge');
     text('scout-status',preparingEncounter?'Подготавливаем противников…':save.restoredIds.includes(encounter.restorationId)?'Место восстановлено':'После победы · место оживёт');
     const partyKey=save.checkpoint.squadIds.join('|');
     if(element('scout-party').dataset.signature!==partyKey){element('scout-party').dataset.signature=partyKey;element('scout-party').innerHTML=save.checkpoint.squadIds.map(id=>'<div>'+portrait(id,getDefinition(gameContent.heroes,id).name)+'<span>'+getDefinition(gameContent.heroes,id).name+'</span></div>').join('');} text('scout-enemies', encounter.id==='q11-s6'?'Змей Горыныч':'Противники: ' + encounter.enemySpawns.map(e => getDefinition(gameContent.enemies, e.enemyId).name).join(', '));
-    text('scout-threat', encounter.threat); text('scout-objective', encounter.objective);
+    const tactic=encounter.id==='q11-s6'?' Вблизи зацепите две головы одним взмахом. Издали шагните поперёк огненного шара, затем стреляйте.':
+      encounter.id==='watch'?' Берегите лечение до третьей волны.':
+      encounter.id==='q11-s1'?' Замедлите врага Ягой и ударьте волной Стража, чтобы открыть его для отряда.':'';
+    text('scout-threat', encounter.threat+tactic); text('scout-objective', encounter.objective);
     text('scout-reward', encounter.activity?'За каждую победу · припасы +'+encounter.activity.supplies:save.rewardedIds.includes(encounter.rewardId) ? encounter.id==='q11-s4'&&!save.rewardedIds.includes(CACHE)?'Тайник ещё не получен. Найдите его и победите для +1 припаса.':'Обычный повтор без награды.' : encounter.id==='q11-s6'?'Освободите пленников и откройте перевал.':reward.recruit?.hero==='vasilisa'?'За победу — Василиса с чудесным зеркальцем.':reward.recruit?'За первую победу — Добрыня с клинком и проход к холму.': (reward.resources.supplies??0)>0?'Первое освобождение · припасы +' + reward.resources.supplies:'Первое освобождение: восстановление места и открытие пути.');
     const quote=encounter.tacticalRules==='reference-v1'?attemptQuote(save,Q2_LEDGER,Date.now()):null;
     show('scout-cost',!!quote);
