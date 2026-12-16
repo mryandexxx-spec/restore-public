@@ -114,14 +114,13 @@ export function buildSceneAtmosphere(scene:Phaser.Scene,bounds:Rect,mode:'world'
   let time=0;
   return{objects,update(t) {
     time=t;
-    if(reduce.matches)t=0;
     motes.forEach((image,i)=>{
       const base=project(bounds.x+bounds.width*(.17+(i*.173)% .65),bounds.y+bounds.height*(.18+(i*.271)%.61));
       const phase=t*.17+i*2.39;
       image.setPosition(base.x+Math.sin(phase)*22,base.y-18+Math.sin(phase*.67+i)*11)
         .setAlpha((mode==='arena'?.22:.4)*(.45+.55*Math.sin(phase*.8+i)**2));
     });
-    lit?.(t);
+    lit?.(reduce.matches?0:t);
   },diagnostics:()=>({active:owner.active&&scene.textures.exists(KEY),textureCount:scene.textures.getTextureKeys().filter(k=>k===KEY).length,
     time,mode,motes:count,forgeActive:!!forge,samples:motes.slice(0,3).map(image=>({x:image.x,y:image.y,alpha:image.alpha}))})};
 }
