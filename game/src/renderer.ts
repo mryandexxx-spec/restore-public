@@ -301,7 +301,7 @@ export function createRenderer(host: HTMLElement, options: RendererOptions): Ren
       if (this.location === 'world') {
         const region = getDefinition(s.content.regions, s.regionId);
         const spawn = project(region.zone.spawn.x, region.zone.spawn.y);
-        for (const encounter of s.content.encounters.filter(e => e.regionId === s.regionId)) {
+        for (const encounter of s.content.encounters.filter(e => !e.activity && e.regionId === s.regionId)) {
           const p = project(encounter.x, encounter.y);
           this.ground.lineStyle(30, 0xabaf7c, 0.18).lineBetween(spawn.x, spawn.y, p.x, p.y);
           this.marker(encounter.id, encounter.name, encounter, s.progress.restoredIds.includes(encounter.restorationId), getDefinition(s.content.restorations, encounter.restorationId).kind === 'workshop');

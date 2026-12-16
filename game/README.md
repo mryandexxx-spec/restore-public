@@ -1,12 +1,10 @@
 # RESTORE — game foundation
 
-[Open the game](https://mryandexxx-spec.github.io/restore-public/game/) · v0.1.11
+[Open the game](https://mryandexxx-spec.github.io/restore-public/game/) · v0.1.12
 
 In **Карта → Лесоречье**, clear Околица, then Лесная засека and Заклятая чаща in either order. The eastern pass leads to Змей Горыныч. Tap a head to prioritize it, sidestep the marked attacks and strike between combinations. The bath and workshop are optional.
 
-[Play the Lesorechye bestiary](https://mryandexxx-spec.github.io/restore-public/game/?combat=bestiary) · v0.1.11
-
-Choose **Карта → Лесоречье** and travel to the region. Start at **Околица** and scout the first encounter. The first five locations feature eight enemy types. This preview uses a separate local save. In Settings, **Бестиарий Лесоречья · отдельная игра** opens the preview and **Вернуться в основную игру** returns to the original profile.
+**Книга** opens the illustrated field guide. Sightings and victories are recorded from v0.1.12 onward. Previous clears remain intact. Scout liberated Околица for Дозор (+1 supply) or Лесная засека for a rotating Охота (+2). A loss leaves the same hunt available. Both use the normal attempt cost. The previous bestiary URL opens the campaign. The isolated developer profile remains available via `?combat=bestiary-lab`.
 
 A small playable foundation: explore the valley, scout an encounter, choose whether to enter a separate arena, fight with an equipped squad, permanently restore a useful place, and improve an owned weapon. This is early gameplay and placeholder art, not a finished content release or final balance.
 

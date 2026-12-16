@@ -37,7 +37,6 @@ append `solovey likho`. The compiler also packs the first registered cell of
 each shipped creature into the offline scout strip, including the original
 wolf. Full motion packs remain optional and are verified before entry.
 
-Open Settings → Бестиарий Лесоречья or use `?combat=bestiary` for the
-integrated profile. Travel to Lesorechye, complete both outskirts waves,
-then choose the other existing landmarks. The profile keeps its own save.
+Open Книга in the campaign for sightings and victories recorded from v0.1.12.
+Use `?combat=bestiary-lab` for the isolated development profile and its own save.
 Use `?combat=hero-lab&bestiary=duel` or `yard` for targeted elite trials.

@@ -1,3 +1,5 @@
+import {activityAt} from './activities.js';
+import {guide,observeBattle,type Species} from './field-guide.js';
 import {LAIR} from './gorynych.js';
 import {THICKET,CACHE} from './thicket.js';
 import {encounterUnlocked} from './content.js';
@@ -30,6 +32,7 @@ export interface SaveSnapshot {
   restoredIds: string[]; rewardedIds: string[]; balances: Record<string, number>; reservations: Record<string, Reservation>;
   session: EncounterSession | null; counters: CollectionCounters; expedition: null;
   costumes?: Record<string, Costume>;
+  guide?:Partial<Record<Species,number>>;
   energyAt?:number; attemptLedger?:Record<string,AttemptRecord>;
 }
 export interface LedgerConfig {
@@ -154,6 +157,7 @@ export function validateSave(value: unknown, content: Content = DEFAULT_CONTENT,
     return parent?!rewarded.includes(parent):!content.encounters.some(e=>e.rewardId===id&&restored.includes(e.restorationId));
   })) fail('corrupt', 'Restoration and first-clear reward ownership disagree');
   const save = value as unknown as SaveSnapshot;
+  if(value.guide!==undefined&&(!record(value.guide)||Object.entries(value.guide).some(([id,count])=>!own(guide,id)||!integer(count))))fail('corrupt','Invalid field guide');
   if (value.costumes !== undefined) {
     if (!record(value.costumes)) fail('corrupt', 'Malformed costumes');
     for (const [heroId, costume] of Object.entries(value.costumes)) if (!own(save.heroes, heroId) || !getDefinition(content.heroes, heroId).costumes?.includes(costume as Costume)) fail('corrupt', 'Unavailable costume');
@@ -376,6 +380,7 @@ export function applyAction(current: SaveSnapshot, action: SaveAction, content: 
       const encounter = content.encounters.find(e => e.id === action.encounterId);
       if (!encounter || encounter.regionId !== action.checkpoint.regionId) fail('content-mismatch', 'Encounter is unavailable in this region');
       if (!encounterUnlocked(encounter,save.restoredIds)) fail('session','Complete the road prerequisites first');
+      if(encounter.activity&&(!config.attempts||activityAt(content,save,encounter.activity.site)?.id!==encounter.id))fail('session','Activity unavailable');
       if (!canApproachEncounter(action.checkpoint.point, encounter)) fail('session', 'Move to the encounter before entering');
       save.checkpoint = copyCheckpoint(action.checkpoint); readySquad(save);
       save.session = { id: action.sessionId, encounterId: encounter.id, checkpoint: copyCheckpoint(save.checkpoint) };
@@ -387,6 +392,7 @@ export function applyAction(current: SaveSnapshot, action: SaveAction, content: 
         save.balances[p.resourceId]!-=p.cost;
         save.attemptLedger![action.sessionId]={encounterId:encounter.id,cost:p.cost,defeatCost:p.defeatCost,status:'reserved'};
         save.session.attempt={runId:action.runId,resume};
+        observeBattle(save,resume);
       }
       outcome='encounter-entered';break;
     }
@@ -405,6 +411,7 @@ export function applyAction(current: SaveSnapshot, action: SaveAction, content: 
         checkTrail(save.session.attempt.resume,action.resume);
         if(action.resume.arenaId!==arena||s.encounterId!==save.session.encounterId||s.tick<save.session.attempt.resume.tick)fail('session','Stale battle checkpoint');
       }catch(cause){if(cause instanceof ProgressionError)throw cause;fail('invalid',cause instanceof Error?cause.message:'Invalid battle checkpoint');}
+      observeBattle(save,action.resume);
       save.session.attempt.resume=structuredClone(action.resume);outcome='battle-checkpoint';break;
     }
     case 'finish-encounter': {
@@ -420,6 +427,7 @@ export function applyAction(current: SaveSnapshot, action: SaveAction, content: 
           checkTrail(save.session.attempt.resume,action.proof);
           if(action.proof.arenaId!==(save.session.attempt.resume.arenaId??encounter.previous?.arenaId??encounter.arenaId)||s.encounterId!==encounter.id||s.tick<save.session.attempt.resume.tick)fail('session','Stale terminal proof');
         }catch(cause){if(cause instanceof ProgressionError)throw cause;fail('invalid',cause instanceof Error?cause.message:'Invalid terminal proof');}
+        observeBattle(save,action.proof,action.outcome==='victory');
         const reservation=save.attemptLedger![action.sessionId]!;
         if(reservation.status!=='reserved')fail('session','Attempt already settled');
         const spent=action.outcome==='defeat'?reservation.defeatCost:reservation.cost;
@@ -430,7 +438,11 @@ export function applyAction(current: SaveSnapshot, action: SaveAction, content: 
       }else if(action.runId!==undefined||action.proof!==undefined)fail('invalid','Legacy encounter has no attempt proof');
       save.checkpoint = structuredClone(save.session.checkpoint);
       if (action.outcome === 'victory') {
-        if (save.rewardedIds.includes(encounter.rewardId)) outcome = 'already-claimed';
+        if(encounter.activity){
+          if(!save.session.attempt||!save.rewardedIds.includes(encounter.rewardId))fail('session','Activity requires a cleared site and proof');
+          credit(save,'supplies',encounter.activity.supplies);
+          outcome='activity-clear';
+        }else if (save.rewardedIds.includes(encounter.rewardId)) outcome = 'already-claimed';
         else {
           const reward = getDefinition(content.rewards, encounter.rewardId);
           for (const [resourceId, amount] of Object.entries(reward.resources)) credit(save, resourceId, amount);

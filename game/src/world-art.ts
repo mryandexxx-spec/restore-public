@@ -116,7 +116,7 @@ export function paintTrail(g:Phaser.GameObjects.Graphics,trail:MeadowTrail,seed:
 export function buildWorldArt(scene: Phaser.Scene, ground: Phaser.GameObjects.Graphics, state: GameState): WorldArtLayer {
   const region=getDefinition(state.content.regions,state.regionId),bounds=region.zone.bounds;
   const meadowPlan=worldMeadowPlan(state.content,state.regionId);
-  const encounters=state.content.encounters.filter(e=>e.regionId===region.id);
+  const encounters=state.content.encounters.filter(e => !e.activity && e.regionId===region.id);
   const restorations=state.content.restorations.filter(r=>r.regionId===region.id);
   const gate=region.gates.find(g=>restorations.some(r=>r.id===g.restorationId&&r.kind==='route'));
   const forge=restorations.find(r=>r.kind==='workshop');
