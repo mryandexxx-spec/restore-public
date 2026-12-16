@@ -5,6 +5,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { expected, assertDemoBuild, validatePackageLock } from './build-contract.mjs';
+import { assertCodexTestContext } from './codex-test-context.mjs';
 
 const packageRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const repositoryRoot = resolve(packageRoot, '..');
@@ -40,14 +41,13 @@ if (testTargetSha) assert.equal(testTargetSha, sourceSha, 'tests must use the ex
 if (process.env.GITHUB_ACTIONS === 'true') assert.equal(process.env.GITHUB_REPOSITORY, 'mryandexxx-spec/restore-public');
 const pwaTestRevision = process.env.GAME_SW_TEST_REVISION || null;
 if (pwaTestRevision) {
-  assert.equal(process.env.GITHUB_ACTIONS, 'true', 'SW test variants are public CI-only');
-  assert.equal(process.env.GITHUB_REPOSITORY, 'mryandexxx-spec/restore-public');
-  assert.match(pwaTestRevision, /^candidate-[ab]$/);
+  assertCodexTestContext(process.env, { sourceSha, sourceTree, baseSha, baseTree });
 }
 const pwaBuildId = sourceSha + (pwaTestRevision ? ':' + pwaTestRevision : '');
 const result = {
   schema: 1, appVersion: pkg.version, buildMode: 'demo',
   context: process.env.GAME_BUILD_CONTEXT || 'local-build', reportsTestResults: false,
+  codexSessionId: process.env.GAME_BUILD_CONTEXT === 'codex-check' ? process.env.CODEX_CHECK_SESSION || null : null,
   repository: process.env.GITHUB_REPOSITORY || 'mryandexxx-spec/restore-public',
   sourceSha, sourceTree, sourceCommitTime: git('show', '-s', '--format=%cI', 'HEAD'),
   pwaBuildId, pwaTestRevision, baseSha, baseTree,

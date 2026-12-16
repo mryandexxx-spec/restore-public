@@ -1,4 +1,3 @@
-import assert from 'node:assert/strict';
 import { readFileSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { defineConfig } from 'vite';
@@ -6,6 +5,7 @@ import { VitePWA } from 'vite-plugin-pwa';
 import { GAME_SCOPE, pwaOptions } from './pwa.config.mjs';
 import { assertDemoBuild } from './scripts/build-contract.mjs';
 import { resourceInventory } from './scripts/resource-budget.mjs';
+import { assertCodexTestContext } from './scripts/codex-test-context.mjs';
 
 assertDemoBuild(process.env.GAME_BUILD_MODE);
 const metadataPath = new URL('./public/build-info.json', import.meta.url);
@@ -14,10 +14,7 @@ const metadata = existsSync(metadataPath)
   : { context: 'development', appVersion: JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')).version, sourceSha: 'unrecorded', sourceTree: null, buildMode: 'demo' };
 const testRevision = process.env.GAME_SW_TEST_REVISION || '';
 if (testRevision) {
-  assert.equal(process.env.GITHUB_ACTIONS, 'true', 'SW test variants are public CI-only');
-  assert.equal(process.env.GITHUB_REPOSITORY, 'mryandexxx-spec/restore-public');
-  assert.match(testRevision, /^candidate-[ab]$/);
-  assert.match(metadata.sourceSha, /^[a-f0-9]{40}$/);
+  assertCodexTestContext(process.env, metadata);
 }
 const buildId = metadata.sourceSha + (testRevision ? ':' + testRevision : '');
 let resourceOutputDir;

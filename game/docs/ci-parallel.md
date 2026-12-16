@@ -1,4 +1,12 @@
 # Parallel CI and separate evidence (CI-LEAN-01)
+
+**Historical contract, retired from active execution on 2026-12-16.** Use
+[Codex checks](codex-checks.md) and [Pages delivery](codex-pages.md) for new work.
+The Actions jobs, run/attempt binding and routing activation described below are
+preserved to interpret earlier releases. They are not a fallback or current merge
+requirement. Existing assertion helpers remain available to local tests. The
+uncompleted selective Actions timing experiment is superseded, not marked passed.
+
 Nine isolated standard public runners retain all existing checks, both map routes and the former aggregate check name, plus a separate mandatory common journey. Each shard checks out the same head, fetches the same base, validates the pinned Node/npm and lockfile, independently builds the source, probes the digest-pinned official Playwright image, and verifies that the normal dist remains unchanged. One shard runs all type/unit tests; other shards compile test support. The final job requires all actual matrix jobs and complete same-attempt evidence, compares canonical dist hashes, verifies both map route inventories and publishes a small result/manifest. Historical LAB/qualification workflows are unchanged.
 
 ## Independent artifacts (schema 1, split-evidence)

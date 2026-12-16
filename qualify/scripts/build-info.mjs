@@ -77,6 +77,7 @@ const result = {
   fixtureVersion: pkg.version,
   buildMode: 'qualification',
   context: process.env.QUALIFY_BUILD_CONTEXT || 'local-build',
+  codexSessionId: process.env.QUALIFY_BUILD_CONTEXT === 'codex-check' ? process.env.CODEX_CHECK_SESSION || null : null,
   reportsTestResults: false,
   repository: process.env.GITHUB_REPOSITORY || 'mryandexxx-spec/restore-public',
   sourceSha,

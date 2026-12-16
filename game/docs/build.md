@@ -8,20 +8,48 @@ The first game build reuses the already qualified dependency resolution. Only th
 
 `npm run build` accepts only `GAME_BUILD_MODE=demo` (also the default). This entry includes mock commerce and cannot be relabeled as a commercial build. A future commercial entry needs its own dependency graph and tests; runtime adapter/storage guards provide independent enforcement.
 
-`build-info.json` records the exact source SHA and Git tree, source commit time, package/lock SHA-256, installed versions, run/event/attempt and, for PR checks, the explicit base SHA/tree. It describes build provenance and never declares a test PASS. Runtime license notices are collected from installed production and shipped Workbox packages; missing notices fail the build. Launcher icons reuse the original procedural project asset generator.
+`build-info.json` records the exact source SHA and Git tree, source commit time, package/lock SHA-256, installed versions, the explicit base SHA/tree and execution context. Historical run/event/attempt fields are nullable. It describes build provenance and never declares a test PASS. Runtime license notices are collected from installed production and shipped Workbox packages; missing notices fail the build. Launcher icons reuse the original procedural project asset generator.
 
-## One game check with explicit ownership
+## Checks in Codex
 
-The `Game foundation` workflow checks the exact PR head, not GitHub's implicit merge commit. Nine independent shards fetch the exact event base, validate pins and lockfile, build the same canonical dist, execute the existing real browser routes and clean-source checks; the foundation also runs all unit tests, typecheck, shadow impact audit and the mandatory short native-input journey. The original full foundation journey is retained in its own shard; selective execution is not yet enabled. The final aggregate requires all actual jobs, exact same-attempt receipts, complete file/hash inventories and both map routes. Skipped/failed required checks or missing evidence cannot PASS.
+The active procedure is [Codex checks](codex-checks.md). The operator creates a
+plan for the exact clean head and current base, selects affected unit and browser
+checks with a scope rationale, and executes that plan in Codex. There is no
+Actions test workflow, scheduled regression or fallback runner. A missing tool,
+failed command, changed source or incomplete evidence cannot become PASS.
 
-The [independent artifact contract](ci-parallel.md) retains the exact build once, per-shard reports, stills, original native videos and a compact final verdict with manifest. Seven-day retention and no symlinks/unsafe paths; no combined 25 MB / 500-file transfer gate. Actual storage and the separate PWA/runtime resource guards remain subject to review. Before merging, a reviewer verifies current head/base, actual required checks and merge tree; stale green cannot certify an unseen result.
+The local report records the session, exact source/base/tree, plan digest,
+commands, exit codes, logs, browser identity and a manifest of the canonical
+build. Historical GitHub run/attempt fields remain null during local execution;
+they are not fabricated. A build provenance file alone does not certify tests.
 
-The shared publisher is an actual integration dependency. Extending `lab-pages.yml` for this first game delivery triggers the existing qualification workflow as well; that established check remains intact. Historical LAB tests are excluded because their code, vendors, root packages and test inputs are untouched. A later game-only change does not trigger old qualification tests unless it also changes their runtime or the shared publisher. There is no scheduled full regression and no new private-repository runtime CI.
+Review changes to verification policy, assertions, publication and significant
+save/reward invariants independently. Verify the fresh current base, head and
+expected merge tree before guarded merge, then check resulting main. Reuse an
+unchanged report only when its exact inputs and tested tree still apply. Physical
+iPhone acceptance is a separate observation.
+
+Historical lab and qualification checks run in Codex only when their inputs or
+contracts are affected. Shared publication changes require coverage of the three
+output routes and source/file integrity. They do not automatically require every
+historical gameplay suite. Full regression needs explicit authorization.
 
 ## Publication
 
-The existing Pages job builds the historical LAB with its original Node 22 vendor path, then qualification and game with the qualified Node version. It assembles `site/lab/`, `site/qualify/`, and `site/game/` as distinct directories, and writes the actual publication SHA to each `build-sha.txt`. The game worker scope is `/restore-public/game/`; it cannot replace the other applications' caches or saved state.
+[Pages delivery](codex-pages.md) assembles the checked game, qualification fixture
+and lab in Codex, with distinct `site/game/`, `site/qualify/` and `site/lab/` paths.
+Each includes its exact `build-sha.txt`; both built applications retain their
+source-bound metadata. The game worker scope remains `/restore-public/game/`.
 
-The Pages job binds checkout, build metadata, artifact name and deployment to the same main SHA. Publication acceptance additionally checks main/tree, the successful Pages run and live build identity. CI browser execution is not physical iPhone acceptance, measured device performance, product approval, or commercial readiness.
+The prepared package is saved in an artifact branch. A small immutable publication
+pointer on main starts the sole Pages workflow. The workflow verifies the package
+and uploads/deploys its existing files. It does not install game dependencies,
+compile, generate assets or run tests. This is the technical Pages exception to
+the prohibition on development Actions.
+
+After delivery, verify the actual Pages run, live version, metadata and file
+hashes. Deployment success does not replace the Codex check report, independent
+review, measured device performance or physical acceptance. For the retired
+hosted CI and its earlier releases, see [historical CI evidence](ci-parallel.md).
 
 The running header and Settings expose the embedded appVersion and short source SHA; see [combat integration and release identity](combat-integration.md). A newer network manifest must never relabel an already executing older bundle.

@@ -45,6 +45,11 @@ The core cannot grant durable rewards. A battle has a persisted session before e
 
 Use the exact toolchain in `package.json` and the lockfile. No new runtime libraries are required beyond the isolated qualified dependency resolution.
 
+The active development executor is Codex. Start with the source-bound plan and
+select affected checks in [Codex checks](docs/codex-checks.md). The commands below
+are individual building blocks; `npm test` is the complete game unit suite and
+is not the default for every task.
+
 ```sh
 npm ci --ignore-scripts --no-audit --no-fund
 npm run typecheck
@@ -54,8 +59,8 @@ npm exec -- playwright install --with-deps --only-shell webkit chromium
 npm run preview
 ```
 
-With preview running, `npm run smoke` exercises the mobile browser journey. `npm run smoke:pwa` starts its own bounded static server and verifies real service workers, fresh offline launch and update preservation. Synthetic next-release identities are permitted only in the public CI context. Build scripts bind output to the actual Git checkout and verify Node/npm and dependency versions.
+With preview running, `npm run smoke` exercises the mobile browser journey. `npm run smoke:pwa` starts its own bounded static server and verifies real service workers, fresh offline launch and update preservation. Synthetic next-release identities require an explicit source-bound Codex test context; ordinary release preparation rejects these variants. Build scripts bind output to the actual Git checkout and verify Node/npm and dependency versions.
 
-[Build/CI and publication contract](docs/build.md) · [Persistence contract](docs/persistence.md) · [PWA contract](docs/pwa.md) · [Original actor lineage](public/actors/README.md)
+[Build and publication contract](docs/build.md) · [Persistence contract](docs/persistence.md) · [PWA contract](docs/pwa.md) · [Original actor lineage](public/actors/README.md)
 
-Targeted CI execution, exact publication identity and physical-device acceptance are separate facts. Browser automation does not measure sustained iPhone frame rate, heat, battery use, OS process termination or storage eviction. Advanced content, reactions, adaptive enemy tactics, full summon/economy/expedition systems, cloud accounts, native wrappers and real payment SDKs remain outside this foundation.
+Targeted Codex checks, exact publication identity and physical-device acceptance are separate facts. Browser automation does not measure sustained iPhone frame rate, heat, battery use, OS process termination or storage eviction. Advanced content, reactions, adaptive enemy tactics, full summon/economy/expedition systems, cloud accounts, native wrappers and real payment SDKs remain outside this foundation.

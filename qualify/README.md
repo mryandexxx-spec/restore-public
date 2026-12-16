@@ -18,37 +18,41 @@ The fixture is built at `/restore-public/qualify/`. The historical experiment re
 | vite-plugin-pwa | 2.0.0 | Generate the scoped service worker |
 | Workbox build/window and modules | 7.4.1 | Pinned build/runtime worker dependencies |
 
-`qualify/package.json` and its committed `package-lock.json` are independent of the historical root package. CI uses `npm ci --ignore-scripts --no-audit --no-fund`. Optional platform packages are retained because the build toolchain needs its platform binaries. Browser installation is an explicit later step using the locked Playwright package.
+`qualify/package.json` and its committed `package-lock.json` are independent of the historical root package. Codex uses `npm ci --ignore-scripts --no-audit --no-fund`. Optional platform packages are retained because the build toolchain needs its platform binaries. Browser installation is an explicit later step using the locked Playwright package.
 
 `scripts/build-info.mjs` verifies the installed direct versions against the source package and lock. `scripts/notices.mjs` collects the license and notice files of installed production dependencies and installed Workbox packages into the public build. The generated `THIRD_PARTY_NOTICES.txt` accompanies the runtime; development tools are listed in build provenance.
 
-## What the qualification workflow checks
+## Checks in Codex
 
-The pull-request job runs only for a same-repository PR targeting `main`, when fixture inputs or either relevant workflow change. Fixture README and documentation-only changes are excluded. It checks out the **PR head commit** explicitly.
+The qualification and lockfile-bootstrap Actions workflows were retired on
+2026-12-16. Codex executes the affected checks from this package using its exact
+lockfile. Follow the [current check procedure](../game/docs/codex-checks.md),
+record source head/base/tree, selected commands, exit codes and evidence digests.
+A game-only change does not automatically request this fixture's complete suite.
 
-The sequence is:
+For an affected fixture, select the necessary steps: typecheck, test compilation
+and named unit files, build, real WebKit mobile journey and/or the Chromium
+service-worker smoke. The latter preserves actual offline navigation, update
+refusal in battle, an unresponsive client, safe activation and transactional
+controls. It builds a temporary second identity from the same source; ordinary
+release output is preserved. These assertions remain in the existing tests.
 
-1. Verify the source head, fetch the exact PR base for its tree identifier, and validate the dependency allowlist and committed lock.
-2. Install the lock without package lifecycle scripts.
-3. Run `npm run typecheck`.
-4. Run `npm test`: compile the test target and execute `tests/*.test.mjs` with Node's built-in test runner.
-5. Run `npm run build`: generate fixture assets, build metadata and runtime notices, then invoke Vite.
-6. Install the pinned WebKit browser and Chromium headless shell.
-7. Start the production preview on port 4173 and run the affected WebKit game journey, including durable reload and a played first-clear replay.
-8. Run one bounded Chromium platform smoke: real SW install, new-document offline navigation, arena update refusal, an unresponsive second client, explicit safe activation, and mock/reservation controls. It builds a second release identity from the same exact source into a temporary directory, preserving the original production `dist`. One separately labelled fault case seeds an obsolete control record in real browser IndexedDB, then verifies recovery under the already active worker without changing state or receipts; it does not simulate three actual worker releases.
-9. Check that tracked sources were not changed and preserve bounded evidence.
-
-The job does not test an implicit GitHub merge reference. Before integration, the reviewer must verify the latest PR head, current base, and resulting merge tree. A result for an earlier source or base does not qualify a changed integration.
-
-The historical lab smoke workflow does not select `qualify/**`. This package does not request the historical lab's unit or browser regression suites.
+The reviewer checks the current base, exact head and intended merge tree. Missing
+or failed required commands remain BLOCKED/FAIL; no automatic Actions fallback,
+implicit approval from a deploy badge or fabricated hosted run ID.
 
 ## Evidence and its limits
 
-`build-info.json` in the built fixture and `evidence/provenance.json` identify the source commit and tree, PR base commit and tree when available, test target, package and lock SHA-256 hashes, installed versions, workflow event, run ID and attempt. Build metadata explicitly reports no test result.
+`build-info.json` and `evidence/provenance.json` identify the source commit/tree,
+base/test target when supplied, package and lock hashes, installed versions and
+execution context. Local execution leaves hosted event/run/attempt fields null.
+Build metadata does not declare test success. Preserve local commands, exit codes,
+logs and actual browser reports with their hashes, including failed observations.
 
-`evidence/qualification-result.json` records each check's outcome. Its `checksPassed` value describes the listed checks before artifact upload; the workflow's final conclusion is also required. A failed or skipped check remains visible.
-
-The artifact `qualification-<run-id>-<attempt>` contains only the qualification build and evidence. The workflow rejects a payload of 25,000,000 bytes or more, reserves space for the size report, and retains accepted artifacts for seven days. It does not upload `node_modules`, source-control history, or historical lab builds.
+The old combined 25 MB Actions artifact gate and seven-day Actions retention are
+historical transport details. Runtime cache/storage limits and evidence integrity
+remain binding. Do not copy private review text or development dependencies into
+the public site. Physical acceptance remains separate:
 
 | Evidence | What it establishes | What remains separate |
 | --- | --- | --- |
@@ -74,64 +78,47 @@ The read-only `restoreFixture.snapshot()` and `report()` expose save/platform st
 
 No trusted server clock is provided. This qualification excludes native builds, simulators, signing, IPA/APK, real payments, production readiness, gameplay approval, physical storage durability, and measured device frame-rate claims.
 
-## One-time lockfile bootstrap
+## Lockfile changes
 
-The workflow's push job is restricted to the exact branch `bootstrap/qualification-c-lock-20261206` in this public repository. Ordinary implementation branches do not start this job.
-
-The bootstrap:
-
-- Pins the checkout to the triggering source SHA and verifies the source `package.json` bytes and hash.
-- Allows only the eight exact direct dependency versions and the two exact Workbox overrides; it rejects other dependency directives.
-- Runs `npm install --package-lock-only --ignore-scripts --no-audit --no-fund`.
-- Verifies package integrity entries, registry URLs, direct resolved versions, and that only `qualify/package-lock.json` changed.
-- Uploads the generated lock and source provenance before attempting the branch write.
-- Confirms the remote bootstrap branch still points to the triggering SHA, then commits only the lock and makes a normal fast-forward push to that fixed branch.
-
-The bootstrap performs no application build, test, browser installation or publication. Its artifact is named `qualification-lock-<run-id>-<attempt>`. A generated lock still needs source review and the normal qualification job after integration into the PR.
+The existing lockfile is the starting point. Generate or update a lock in Codex
+only for an approved dependency change, with package lifecycle scripts disabled.
+Review exact direct versions, allowed registries, integrity entries and the actual
+diff before committing. The retired bootstrap branch is not a build service.
 
 ## Pages publication
 
-The Pages workflow builds only from an exact `main` commit. It keeps the historical Node 22 vendor preparation, then uses Node 24.23.0 and the isolated lock to build this fixture. It stages both `/lab/` and `/qualify/` and links both from the site root.
+Codex builds the fixture and assembles it alongside the game and historical lab.
+The [Pages procedure](../game/docs/codex-pages.md) checks output provenance,
+allowlisted files and hashes. The sole workflow uploads and deploys an immutable
+prepared package. The three URLs and service-worker scopes remain distinct.
 
-Each Pages artifact is named `github-pages-<run-id>-<attempt>`; the deployment step receives that same name. Repeating a workflow attempt therefore cannot select an artifact from a previous attempt by the generic name.
-
-Publication does not repeat the PR tests. Its `build-info.json` uses the `pages-build` context and has no test target. Published source identity is available from `qualify/build-sha.txt` and `qualify/build-info.json`; a deploy conclusion alone does not establish a successful physical-device check.
+`qualify/build-sha.txt` and `qualify/build-info.json` identify the built source.
+Check the live files after publication; a successful deploy only confirms delivery.
 
 ## Maintainer commands
 
-The workflows are the automated delivery path. These commands document the equivalent fixture operations for a qualified development environment:
+Use the pinned Node version and lockfile. These are individual building blocks,
+not an instruction to run every check for every task:
 
 ```sh
 cd qualify
 npm ci --ignore-scripts --no-audit --no-fund
 npm run typecheck
-npm test
+node node_modules/typescript/bin/tsc -p tsconfig.test.json
+node --test tests/persistence.test.mjs
 npm run build
-npm exec -- playwright install --with-deps webkit chromium --only-shell
+node node_modules/playwright/cli.js install webkit chromium
 npm exec -- vite preview --host 127.0.0.1 --port 4173 --strictPort
 ```
 
-With the preview running, the smoke command uses:
+With the preview running, the affected WebKit journey uses:
 
 ```sh
 QUALIFY_BASE_URL=http://127.0.0.1:4173/restore-public/qualify/ npm run smoke
 ```
 
-The platform update fixture uses `npm run smoke:pwa` in the public PR workflow. Its second-release identity is deliberately restricted to that CI context. It records this limitation instead of posing as a separate production release.
-
-The browser smoke should write its machine-readable observations and small screenshots under `evidence/`. The workflow preserves those files even when a check fails, provided the artifact bound is satisfied.
-
-## Workflow action sources
-
-The workflows pin their directly referenced GitHub Actions to commits obtained from the official repositories' existing major tags:
-
-| Action | Major | Commit |
-| --- | --- | --- |
-| [checkout](https://github.com/actions/checkout) | v4 | `11d5960a326750d5838078e36cf38b85af677262` |
-| [setup-node](https://github.com/actions/setup-node) | v4 | `49933ea5288caeca8642d1e84afbd3f7d6820020` |
-| [upload-artifact](https://github.com/actions/upload-artifact) | v4 | `ea165f8d65b6e75b540449e92b4886f43607fa02` |
-| [configure-pages](https://github.com/actions/configure-pages) | v5 | `983d7736d9b0ae728b81ab479565c72886d7745b` |
-| [upload-pages-artifact](https://github.com/actions/upload-pages-artifact) | v3 | `56afc609e74202658d3ffba0e8f6dda462b719fa` |
-| [deploy-pages](https://github.com/actions/deploy-pages) | v4 | `d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e` |
-
-The official upload-pages-artifact composite internally references upload-artifact's v4 tag. Direct workflow pins do not make that nested reference immutable.
+`npm run smoke:pwa` owns a bounded server and uses a source-bound Codex test context
+for the synthetic second worker identity. See the Codex check procedure for the
+session and exact-source requirements. Do not set `GITHUB_ACTIONS=true` locally.
+Ordinary publication must reject test variants. Browser reports and screenshots
+remain local evidence until deliberately saved; failure output is retained.

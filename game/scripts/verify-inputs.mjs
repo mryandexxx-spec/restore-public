@@ -33,10 +33,10 @@ const result = {
     historicalRuntimeFilesChanged: legacyChanges,
     sharedPublisherChanged: publisherChanged,
     historicalQualification: publisherChanged || legacyChanges.some(path => path.startsWith('qualify/'))
-      ? 'owned by existing qualification workflow; must inspect that run separately'
+      ? 'owned by scoped qualification checks in Codex; inspect their actual results separately'
       : 'excluded: no qualification runtime or shared publisher dependency changed',
     historicalLab: legacyChanges.some(path => !path.startsWith('qualify/'))
-      ? 'owned by existing lab workflow; inspect actual affected checks separately'
+      ? 'owned by scoped lab checks in Codex; inspect their actual results separately'
       : 'excluded: no historical lab source, tests, vendors or package changed',
   },
 };

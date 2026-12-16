@@ -45,7 +45,7 @@ const evidence = {
   checks: [], updateMessages: [], updateNavigations: [], serverRequests: [], failedRequests: [], consoleErrors: [], pageErrors: [],
   limits: {
     budgetMs: 240000,
-    updates: 'The exact regular dist and CI-only candidate-b/candidate-a builds of the same source. Cooperative checkpoints and activation across two consecutive updates; no future-schema/physical iOS claim.',
+    updates: 'The exact regular dist and Codex-check-only candidate-b/candidate-a builds of the same source. Cooperative checkpoints and activation across two consecutive updates; no future-schema/physical iOS claim.',
     offline: 'A new opt-in art pilot document and reload with all world modules loaded in a prepared browser profile, plus an unprepared profile negative control. Not physical iPhone standalone or OS process termination.',
     rendering: 'Headless Chromium with software GL; no hardware frame-rate, heat or battery measurement.',
     commerce: 'Explicitly labelled demo grant only; no payment network or SDK.',
@@ -313,9 +313,10 @@ try {
   evidence.pilotURL = pilotUrl;
   browser = await chromium.launch({
     headless: true, timeout: 30000,
+    ...(process.env.RESTORE_RESOURCE_BROWSER_PATH ? { executablePath: process.env.RESTORE_RESOURCE_BROWSER_PATH } : {}),
     args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
   });
-  evidence.browser = { engine: 'chromium', version: browser.version(), playwright: source.versions.playwright, renderer: 'headless software GL requested' };
+  evidence.browser = { engine: 'chromium', version: browser.version(), playwright: source.versions.playwright, executable: process.env.RESTORE_RESOURCE_BROWSER_PATH || 'playwright-default', renderer: 'headless software GL requested' };
   context = await browser.newContext({
     viewport: { width: 956, height: 440 }, deviceScaleFactor: 1, isMobile: true, hasTouch: true,
     locale: 'ru-RU', colorScheme: 'dark', reducedMotion: 'reduce', serviceWorkers: 'allow',

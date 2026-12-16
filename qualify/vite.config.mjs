@@ -3,16 +3,14 @@ import { defineConfig } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
 import { readFileSync, existsSync } from 'node:fs';
 import { pwaOptions } from './pwa.config.mjs';
+import { assertCodexTestContext } from '../game/scripts/codex-test-context.mjs';
 
 assert.equal(process.env.QUALIFY_BUILD_MODE || 'qualification', 'qualification', 'mock commerce fixture is not a commercial build');
 const metadataPath = new URL('./public/build-info.json', import.meta.url);
 const metadata = existsSync(metadataPath) ? JSON.parse(readFileSync(metadataPath, 'utf8')) : {context:'development',sourceSha:'unrecorded'};
 const testRevision = process.env.QUALIFY_SW_TEST_REVISION || '';
 if (testRevision) {
-  assert.equal(process.env.GITHUB_ACTIONS, 'true', 'SW variants are CI-only');
-  assert.equal(process.env.GITHUB_REPOSITORY, 'mryandexxx-spec/restore-public');
-  assert.match(testRevision, /^candidate-[ab]$/);
-  assert.match(metadata.sourceSha, /^[a-f0-9]{40}$/);
+  assertCodexTestContext(process.env, metadata, 'QUALIFY');
 }
 const buildId = metadata.sourceSha + (testRevision ? ':' + testRevision : '');
 export default defineConfig({
