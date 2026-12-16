@@ -22,7 +22,7 @@ export interface HeroDef {
 export interface WeaponDef { id: string; name: string; color: number; kind: WeaponKind; damage: number; range: number; cooldown: number; windup: number; projectile?: ProjectileSpec; emitter?: Vec2; gestureDuration?: number; skillRangeMultiplier?: number; appearance?: 'plain' | 'composite' }
 export interface EnemyDef {
   id: string; name: string; kind: 'boss' | 'mob' | 'object'; color: number; maxHp: number; damage: number; speed: number;
-  art?: 'wolf' | 'source' | 'bestiary';
+  art?: 'wolf' | 'source' | 'bestiary' | 'dragon';
   projectileHurtProfile?: string; attackVisual?: 'blade' | 'pulse'; radius: number; attackRange: number; telegraphSeconds: number; telegraphRadius: number; cooldown: number;
 }
 export interface ArenaDef { id: string; name: string; zone: ZoneDef }
@@ -31,12 +31,13 @@ export interface EncounterDef extends Vec2 {
   requiredRestoredIds?: string[]; objectiveSpawnIds?: string[]; activationRange?: number;
   /** Ordered, nonempty groups of unique spawn IDs. All earlier waves must be cleared; a final-wave objective may name a subset. */
   waveSpawnIds?: string[][];
+  waveWarningTicks?: number; previous?: EncounterDef;
   /** Opt-in rule set for the new playable encounter, not a migration of legacy encounters. */
   tacticalRules?: 'reference-v1';
   id: string; regionId: string; arenaId: string; name: string; radius: number; enemySpawns: EnemySpawn[];
   rewardId: string; restorationId: string; threat: string; objective: string;
 }
-export interface RewardDef { id: string; resources: Record<string, number> }
+export interface RewardDef { bonusFor?:string; recruit?: {hero:string;weapon:string}; id: string; resources: Record<string, number> }
 export interface RestorationDef { id: string; regionId: string; name: string; kind: 'route' | 'workshop'; point: Vec2; description: string }
 export interface CombatConfig {
   defaultSquadSize: number; dodgeCharges: number; dodgeRechargeSeconds: number; swapCooldown: number;
@@ -200,7 +201,13 @@ export function validateContent(c: Content): void {
     if (!['boss','mob','object'].includes(enemy.kind) || ![enemy.maxHp,enemy.radius,enemy.attackRange,enemy.telegraphSeconds,enemy.telegraphRadius,enemy.cooldown].every(positive) || enemy.maxHp<1) throw new Error('Invalid enemy');
     if(enemy.kind==='object'){
       if(enemy.art!=='source'||enemy.damage!==0||enemy.speed!==0)throw new Error('Invalid static objective');
+    }else if(enemy.art==='dragon'){
+      if(enemy.kind!=='boss'||enemy.speed!==0||!positive(enemy.damage))throw new Error('Invalid fixed head');
     }else if(!positive(enemy.damage)||!positive(enemy.speed)||enemy.art!==undefined&&(enemy.art!=='bestiary'&&(enemy.art!=='wolf'||enemy.kind!=='mob')))throw new Error('Invalid mobile enemy');
+  }
+  for (const {recruit} of c.rewards) if(recruit){
+    const hero=getDefinition(c.heroes,recruit.hero),weapon=getDefinition(c.weapons,recruit.weapon);
+    if(!hero.weaponKinds.includes(weapon.kind)||c.starter.heroIds.includes(hero.id))throw Error('Invalid recruit');
   }
   for (const arena of c.arenas) zone(arena.zone);
   for (const restoration of c.restorations) {
@@ -233,6 +240,7 @@ export function validateContent(c: Content): void {
     }
   }
   for (const reward of c.rewards) {
+    if(reward.bonusFor&&(!rewardRestoration.has(reward.bonusFor)||rewardRestoration.has(reward.id)))throw Error('Invalid optional reward');
     if (!reward.resources || !Object.keys(reward.resources).length || Object.entries(reward.resources).some(([id, amount]) => !validId(id) || !natural(amount))) throw new Error('Invalid reward');
   }
   const rules = c.combat;

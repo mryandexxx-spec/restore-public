@@ -23,7 +23,7 @@ export function lineEnd(start:Vec2,aim:Vec2,move:Move,walls:readonly Rect[]):Vec
   return ray(start,end,t*range);
 }
 export function threatened(actor:Vec2 & {radius:number},w:Telegraph){
-  if(w.move==='axe'||w.move==='sweep')return sectorContact(actor,w);
+  if(w.move==='breath'||w.move==='axe'||w.move==='sweep')return sectorContact(actor,w);
   if(w.start)return segmentCircle(w.start,w,actor,w.radius+actor.radius)!==null;
   return distance(actor,w)<=w.radius+actor.radius;
 }

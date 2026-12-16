@@ -27,6 +27,31 @@ export function landmarks(map:PlayableMap):Landmark[] {
     const center=map.places.find(p=>p.id===place)!;
     sites.push({place,x:center.x+dx,y:center.y+dy,width,frame,restorationId,after,returning});
   }
+  if(map.id==='q11-adventure'){
+    at('entry',-225,0,234,'arch');
+    at('fork',-132,-202,244,'oak');
+    at('wolf',-235,104,144,'logs');
+    at('wolf',-218,-105,85,'rock');
+    at('ridge',0,-262,187,'rock');
+    at('ridge',-165,-204,110,'rock');
+    at('ridge',-332,-181,163,'logs');
+    at('hut',-210,-196,236,'abandoned');
+    at('hut',241,-201,111,'briar');
+    at('secret',-134,-246,306,'oak');
+    at('marsh',-227,-175,156,'rock');
+    at('marsh',-256,39,89,'rock');
+    at('glade',-165,-242,230,'oak');
+    at('ruins',-246,13,203,'arch');
+    at('ruins',30,-237,115,'rock');
+    at('ruins',155,-208,93,'briar');
+    at('junction',-215,-218,187,'logs');
+    at('threshold',-44,-222,221,'arch');
+    at('threshold',109,-202,105,'rock');
+    at('source',65,-218,194,'briar');
+    at('source',-120,-219,130,'rock');
+    at('source',239,82,147,'briar');
+    return sites;
+  }
   at('village',-262,18,202,'abandoned','q11-r1','home');
   at('village',166,-246,155,'market','q11-r1',undefined,true);
   at('village',-245,114,40,'weaver','q11-r1',undefined,true);
@@ -43,6 +68,8 @@ export function landmarks(map:PlayableMap):Landmark[] {
   at('hill',-291,269,113,'rock');
   at('hill',-250,207,96,'rock');
   at('lair',270,-45,227,'arch');
+  at('lair',240,171,112,'briar','q11-r6','farmer');
+  at('lair',129,-257,91,'briar','q11-r6','weaver');
   at('lair',262,-192,112,'rock');
   at('lair',270,112,89,'rock');
   return sites;

@@ -1,3 +1,4 @@
+import {arenaLayout} from './chapter-arenas.js';
 import {waterSection,waterWalls,type RiverShape} from './waterway.js';
 import { getDefinition, type Content, type Rect, type Vec2 } from './content.js';
 
@@ -118,15 +119,27 @@ export function worldMeadowPlan(content:Content,regionId:string):MeadowPlan {
 
 export function arenaMeadowPlan(content:Content,encounterId:string):MeadowPlan {
   const encounter=getDefinition(content.encounters,encounterId),arena=getDefinition(content.arenas,encounter.arenaId),zone=arena.zone,bounds={...zone.bounds};
-  const route=getDefinition(content.restorations,encounter.restorationId).kind==='route';
+  const layout=arenaLayout(arena.id);
+  const route=layout?.water??(getDefinition(content.restorations,encounter.restorationId).kind==='route');
   const centre={x:bounds.x+bounds.width*.54,y:bounds.y+bounds.height*.55};
   const entry=[{x:bounds.x+35,y:zone.spawn.y+35},{...zone.spawn},{x:centre.x-65,y:zone.spawn.y+22},{x:centre.x+130,y:centre.y+20}];
-  const trails=[{id:'entry',points:sampleTrail(entry),width:72}];
-  const water=route?[{x:bounds.x+bounds.width,y:bounds.y-40,width:120,height:bounds.height+80}]:[];
+  const trails=layout?.trails.map(([width,coords],i)=>({
+    width,id:'track-'+i,points:sampleTrail(Array.from({length:coords.length/2},(_,j)=>({x:coords[j*2]!,y:coords[j*2+1]!})))
+  }))??[{id:'entry',points:sampleTrail(entry),width:72}];
+  const east=bounds.x+bounds.width, north=bounds.y-40, south=bounds.y+bounds.height+40;
+  const water:RiverShape[]=route?[{x:east,y:north,width:120,height:south-north}]:[];
+  if(layout&&water[0]){
+    // Recessed pool beyond the movement boundary. Both ends close among reeds.
+    water[0].knots=[
+      {y:north,centre:east+86,width:0},{y:north+102,centre:east+72,width:106},
+      {y:north+310,centre:east+87,width:161},{y:south-208,centre:east+59,width:98},
+      {y:south-85,centre:east+80,width:129},{y:south,centre:east+85,width:0}
+    ];
+  }
   const patches=[...edgePatches(bounds),...shoulderPatches(trails)];
   for(const [index,wall] of zone.walls.entries())for(const side of [-1,1])patches.push({id:'wall-edge-'+index+'-'+side,kind:'prop',x:wall.x+wall.width/2+side*(wall.width/2+65),y:wall.y+wall.height/2,radiusX:38,radiusY:65});
   if(route)for(let i=0;i<5;i++)patches.push({id:'river-edge-'+i,kind:'bank',x:bounds.x+bounds.width-62,y:bounds.y+65+i*(bounds.height-130)/4,radiusX:28,radiusY:52});
-  return{mode:'arena',zoneId:arena.id,seed:route?7183:7184,limit:120,bounds,trails,water,blocked:[...zone.walls.map(r=>({...r})),...water.map(r=>({...r}))],
+  return{mode:'arena',zoneId:arena.id,seed:layout?.seed??(route?7183:7184),limit:120,bounds,trails,water,blocked:[...zone.walls.map(r=>({...r})),...water.map(r=>({...r}))],
     clearings:[{...zone.spawn,radius:92},...encounter.enemySpawns.map(e=>({x:e.x,y:e.y,radius:100}))],
     quiet:{...centre,radiusX:bounds.width*.29,radiusY:bounds.height*.27},patches};
 }

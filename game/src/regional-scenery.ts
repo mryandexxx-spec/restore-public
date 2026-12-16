@@ -1,7 +1,7 @@
 import type Phaser from 'phaser';
 import type {GameState} from './core.js';
 import {project} from './projection.js';
-import {SECTION} from './graybox-layout.js';
+import {SECTION,pathGate} from './graybox-layout.js';
 import {getWorldAsset} from './world-assets.js';
 import {LANDSCAPE_TEXTURE, landscapeFrame, registerLandscapeFrames} from './landscape-assets.js';
 import {createSceneryShadow} from './scenery-light.js';
@@ -22,6 +22,8 @@ export class RegionalScenery {
   private labels:Phaser.GameObjects.Text[]=[];
   private light:Phaser.GameObjects.Graphics;
   private embers:{x:number;y:number;curse:boolean}[]=[];
+  private secrets=new Set<Phaser.GameObjects.Text>();
+  private latches=new Map<string,Root>();
   private viewKey='';
   private readonly reduce=window.matchMedia('(prefers-reduced-motion: reduce)');
   constructor(private scene:Phaser.Scene,private plan:RegionalGroundPlan,restored:readonly string[]) {
@@ -52,12 +54,21 @@ export class RegionalScenery {
       this.fixed.push(this.root(image,'forge'));
       this.caption(p.x,p.y-126,'×  '+gate.label,gate.curse?'#efceff':'#ffd2aa');
     }
+    for(const path of plan.map.paths)if(path.openAt){
+      const wall=pathGate(plan.map,path),p=project(wall.x+wall.width/2,wall.y+wall.height/2);
+      const gate=this.sprite(p.x,p.y,'logs',197);
+      const root=this.root(gate,'forge');
+      this.latches.set(path.openAt,root);
+      this.fixed.push(root);
+    }
     for(const place of plan.map.places){
+      if(place.id==='source')continue;
       const p=project(place.x,place.y);
       const site=plan.sites.find(s=>s.place===place.id);
       const done=!!site?.restorationId&&restored.includes(site.restorationId);
       const name=done&&place.id==='yard'?'Мастерская':done&&place.id==='thicket'?'Чаща без чар':place.name;
       this.caption(p.x,p.y+34,name+(done?' ✓':''),done?'#d9efc2':'#ffe6b4');
+      if(place.id==='secret')this.secrets.add(this.labels.at(-1)!);
     }
   }
   private caption(x:number,y:number,text:string,color:string){
@@ -111,19 +122,41 @@ export class RegionalScenery {
   update(state:GameState,view:Phaser.Geom.Rectangle){
     this.populate(view);
     const p=project(state.player.x,state.player.y);
+    const bodies=[p,...state.enemies.filter(e=>e.hp>0).map(e=>project(e.x,e.y))];
+    for(const [id,{image,cast,contact}] of this.latches){
+      const closed=!state.visitedPlaces?.includes(id);
+      image.setVisible(closed);cast.setVisible(closed);contact.setVisible(closed);
+    }
     // Keep feet and head legible when walking behind a foreground crown.
     const fade=({image}:Root)=>{
-      const dx=Math.abs(image.x-p.x),dy=image.y-p.y;
-      image.setAlpha(dy>=0&&dy<image.displayHeight+30&&dx<image.displayWidth*.48+32 ? .32 : 1);
+      const obscures=bodies.some(a=>image.y>=a.y&&image.y-a.y<image.displayHeight+30&&Math.abs(image.x-a.x)<image.displayWidth*.48+32);
+      image.setAlpha(obscures?.32:1);
     };
     this.trees.forEach(fade);this.fixed.forEach(fade);
     for(const label of this.labels){
-      const overlap=Math.abs(p.x-label.x)<label.width/2+29&&p.y>label.y-20&&p.y<label.y+137;
-      const clipped=label.x-label.width/2<view.left||label.x+label.width/2>view.right;
-      label.setVisible(!overlap&&!clipped);
+      const overlap=bodies.some(a=>Math.abs(a.x-label.x)<label.width/2+29&&a.y>label.y-20&&a.y<label.y+137);
+      const hidden=state.enemies.some(e=>e.telegraph)||this.secrets.has(label)&&!state.visitedPlaces?.includes('secret');
+      const clipped=label.x-label.width/2<view.left||label.x+label.width/2>view.right||
+        (this.plan.map.id==='q11-adventure'&&(label.y<view.top+view.height*.29||label.y>view.bottom-view.height*.26));
+      label.setVisible(!hidden&&!overlap&&!clipped);
     }
     const t=this.reduce.matches?0:state.time;
     const g=this.light.clear();
+    if(state.visitedPlaces?.includes('secret')){
+      // A stashed bundle in the roots. Reveal only after reaching the cul-de-sac.
+      const place=this.plan.map.places.find(a=>a.id==='secret')!;
+      const {x,y}=project(place.x-74,place.y-74);
+      g.fillStyle(0x30271c,.55).fillEllipse(x,y,54,18);
+      for(let i=1;i<=5;i++)g.fillStyle(0xf9cd73,.06).fillEllipse(x,y,22*i,11*i);
+      g.fillStyle(0x603824).fillRoundedRect(x-19,y-27,38,28,5)
+        .fillStyle(0xae7143).fillRoundedRect(x-16,y-26,32,14,4)
+        .fillStyle(0xe4b66d).fillRect(x-12,y-27,3,26).fillRect(x+9,y-27,3,26)
+        .fillStyle(0xffda85).fillRect(x-3,y-17,6,8);
+      for(let i=0;i<5;i++){
+        const f=(t*.35+i*.21)%1;
+        g.fillStyle(0xffdd85,Math.sin(Math.PI*f)).fillCircle(x+Math.cos(i*11+f)*23,y-20-42*f,2.4);
+      }
+    }
     for(const spot of this.embers){
       if(!near(spot.x,spot.y,view,210))continue;
       const color=spot.curse?0xa285e9:0xffbc53;

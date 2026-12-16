@@ -2,10 +2,11 @@ import {bestiaryData} from './bestiary-data.js';
 import {bestiaryFrame,BEAST_SCALE} from './bestiary.js';
 import type {Enemy} from './core.js';
 import {creatureData} from './creature-data.js';
+import {headPose} from './gorynych.js';
 import {frameAt} from './creature-reference-model.js';
 import {project} from './projection.js';
 import {projectileVisual} from './projectile-visual.js';
-import {segmentRect,type Projectile} from './projectiles.js';
+import {segmentCircle,segmentRect,type Projectile} from './projectiles.js';
 import type {Rect,Vec2} from './content.js';
 export const WOLF_SCALE=1.08,WOLF_ORIGIN_X=128,WOLF_ORIGIN_Y=220;
 const attack=creatureData.clips['wolf-attack']!;
@@ -56,6 +57,11 @@ export function encounterArtContact(shot:Projectile,travel:number,enemy:Enemy):n
   const from=cuts[i]!,to=cuts[i+1]!;
   const at=(d:number)=>projectileVisual({...shot,x:shot.x+shot.direction.x*d,y:shot.y+shot.direction.y*d,travelled:shot.travelled+d});
   const a=at(from),b=at(to);
+  if(enemy.art==='dragon'){
+    const hit=segmentCircle(a,b,headPose(enemy).point,32+radius);
+    if(hit!==null)return travel>0?(from+(to-from)*hit)/travel:0;
+    continue;
+  }
   if(segmentRect(a,b,box(shape.bounds),radius)===null)continue;
   let first:number|null=null;
   for(const band of shape.bands){const t=segmentRect(a,b,box(band),radius);if(t!==null&&(first===null||t<first))first=t;}

@@ -4,6 +4,7 @@ import {type Move,type Observation,patterns} from './bestiary.js';
 
 export const ECHO_DELAY=.5;
 export const eliteLabels:Partial<Record<Move,string>>={
+  breath:'Дыхание',fireball:'Огненный шар',lunge:'Выпад',
   whistle:'Разбойничий свист',cry:'Губительный крик',echo:'Двойной пересвист',
   axe:'Проклятый топор',sweep:'Лихой замах',blight:'Недоброе место'
 };

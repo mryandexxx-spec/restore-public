@@ -1,3 +1,5 @@
+import {THICKET,SEAL,SOURCE,echo,pulse} from './thicket.js';
+import {LAIR,roleOf} from './gorynych.js';
 import {ECHO_DELAY} from './elite.js';
 import {LIFE_BUDGET,moves,patterns} from './bestiary.js';
 import type {Content,ProgressView,Vec2} from './content.js';
@@ -8,6 +10,7 @@ export const BATTLE_RESUME_VERSION=1;
 type Outcome=Result['kind'];
 /** Only gameplay data; content, inventory, entitlement, effects, aim and input are not persisted here. */
 export interface BattleResume {
+ arenaId?:string; waveArrival?:GameState['waveArrival'];
  version:1; encounterId:string; tick:number; outcome:Outcome|null;
  player:GameState['player']; enemies:GameState['enemies']; activeHeroId:string; selectedWeaponId:string;
  heroHp:GameState['heroHp']; heroCombat:GameState['heroCombat']; waveIndex:number|null; visitedPlaces:string[];
@@ -40,6 +43,7 @@ function projectileSpec(v:unknown){
 export function captureBattle(s:GameState):BattleResume{
  if(!s.tactics||!s.encounterId||!['arena','result'].includes(s.phase))throw Error('No resumable battle');
  const result:BattleResume={
+  arenaId:getDefinition(s.content.encounters,s.encounterId).arenaId,waveArrival:s.waveArrival,
   version:1,encounterId:s.encounterId,tick:s.tick,outcome:s.phase==='result'?s.result!.kind:null,
   player:s.player,enemies:s.enemies,activeHeroId:s.activeHeroId,selectedWeaponId:s.selectedWeaponId,heroHp:s.heroHp,heroCombat:s.heroCombat,
   waveIndex:s.waveIndex??null,visitedPlaces:s.visitedPlaces??[],targetId:s.targetId,pendingHits:s.pendingHits,projectiles:s.projectiles,
@@ -59,7 +63,14 @@ export function restoreBattle(content:Content,progress:ProgressView,raw:unknown,
  assert(rec(raw)&&safeJson(raw)&&JSON.stringify(raw).length<=131072,'bounded finite JSON');
  const b=raw as unknown as BattleResume;
  assert(b.version===BATTLE_RESUME_VERSION&&typeof b.encounterId==='string'&&int(b.tick)&&b.outcome===expectedOutcome,'version, tick or outcome');
+ const current=content,stage=getDefinition(content.encounters,b.encounterId);
+ // Pre-layout saves have no arena key. Keep their entire encounter for this attempt only.
+ if(stage.previous&&(b.arenaId===undefined||b.arenaId===stage.previous.arenaId)){
+   content={...content,encounters:content.encounters.map(e=>e===stage?stage.previous!:e)};
+ }
  const s=createState(content,progress),encounter=getDefinition(content.encounters,b.encounterId);
+ if(content!==current)s.currentContent=current;
+ assert(b.arenaId===undefined||b.arenaId===encounter.arenaId,'arena identity');
  assert(command(s,{type:'scout',id:b.encounterId})&&command(s,{type:'enter'})&&!!s.tactics,'entry mismatch');
  const waves=encounter.waveSpawnIds;
  assert(waves?int(b.waveIndex,0,waves.length-1):b.waveIndex===null,'wave index');
@@ -117,14 +128,44 @@ export function restoreBattle(content:Content,progress:ProgressView,raw:unknown,
      assert(e.telegraph.move===cycle!.next&&e.telegraph.radius===p.radius&&e.telegraph.duration===(w.second?ECHO_DELAY:p.seconds)&&
        (p.kind==='shot'||p.kind==='band'||p.kind==='wave'||w.move==='axe'||w.move==='sweep'?vec(w.start)&&Math.hypot(w.x-w.start.x,w.y-w.start.y)<=p.range+.001:e.telegraph.start===undefined),'enemy intent');
    }
+  }else if(def.art==='dragon'){
+    assert(encounter.arenaId===LAIR&&!e.cycle&&e.x===spawn.x&&e.y===spawn.y,'head mount');
+    const w=e.telegraph;
+    if(w){
+      const move=roleOf(e),p=patterns[move];
+      assert(w.move===move&&w.radius===p.radius&&w.duration===p.seconds&&
+        (move==='lunge'?w.start===undefined:w.start?.x===e.x&&w.start?.y===e.y)&&
+        Math.hypot(w.x-e.x,w.y-e.y)<=p.range+.001,'head intent');
+    }
   }else assert(!e.cycle&&!e.telegraph?.move&&!e.telegraph?.start,'unexpected enemy cycle');
-  if(e.kind==='object')assert(e.x===spawn.x&&e.y===spawn.y&&e.telegraph===null,'static target');
+  if(encounter.arenaId===THICKET&&e.kind==='mob'){
+    const w=e.watch;
+    assert(!!w&&['guard','chase','search','return'].includes(w.mode)&&vec(w.last)&&
+      canStand(w.last,1,zone.walls,zone.bounds)&&int(w.until,0,b.tick+90),'territorial memory');
+  }else assert(!e.watch,'unexpected territorial memory');
+  if(e.definitionId===SOURCE){
+    const pattern=e.echoPending?echo:pulse,w=e.telegraph;
+    assert(e.echoPending===undefined||typeof e.echoPending==='boolean','pulse identity');
+    assert(!e.echoPending||b.enemies.some(a=>a.definitionId===SEAL&&a.hp>0),'echo without seal');
+    if(w)assert(w.duration===pattern.duration&&w.radius===pattern.radius&&
+      Math.hypot(w.x-e.x,w.y-e.y)<=490&&w.issuedTick!==undefined&&
+      b.tick-w.issuedTick===Math.round((w.duration-w.remaining)*60),'source warning');
+  }else assert(e.echoPending===undefined,'unexpected echo');
+  if(e.kind==='object')assert(e.x===spawn.x&&e.y===spawn.y&&(e.definitionId===SOURCE||e.telegraph===null),'static target');
   if(e.telegraph)assert(e.hp>0&&vec(e.telegraph)&&num(e.telegraph.radius,1,512)&&num(e.telegraph.duration,0,10)&&num(e.telegraph.remaining,0,e.telegraph.duration)&&int(e.telegraph.issuedTick,0,b.tick),'warning');
   if(e.status)assert(['markUntil','slowUntil','slowLockUntil','exposeUntil','stunUntil','controlLockUntil'].every(k=>int(e.status![k as keyof typeof e.status],0,b.tick+600)),'status timers');
  }
  const dead=(ids:string[])=>ids.every(id=>b.enemies.some(e=>e.id==='enemy:'+encounter.id+':'+id&&e.hp===0));
  if(waves)assert(waves.slice(0,b.waveIndex!).every(dead),'earlier wave is not cleared');
  const isFinal=!waves||b.waveIndex===waves.length-1;
+ if(b.waveArrival!==undefined){
+   const a=b.waveArrival;
+   const next=encounter.enemySpawns.find(p=>p.id===waves?.[b.waveIndex!+1]?.[0]);
+   assert(next&&encounter.waveWarningTicks&&waves&&!isFinal&&dead(waves[b.waveIndex!]!)&&
+     int(a.tick,b.tick+1,b.tick+encounter.waveWarningTicks)&&vec(a)&&
+     [zone.spawn,next].some(p=>p.x===a.x&&p.y===a.y),'wave arrival');
+   s.waveArrival={...a};
+ }
  const cleared=isFinal&&dead(encounter.objectiveSpawnIds??(waves?waves[waves.length-1]!:spawnIds));
  assert(expectedOutcome==='victory'?cleared:!cleared||expectedOutcome==='retreat','terminal objective');
  assert(b.targetId===null||b.enemies.some(e=>e.id===b.targetId&&e.hp>0),'target');
@@ -155,8 +196,11 @@ export function restoreBattle(content:Content,progress:ProgressView,raw:unknown,
      &&h.snared.lockUntil===h.snared.until+120&&h.snared.lockUntil>b.tick,'thread timer');
  for(const h of Object.values(b.heroCombat))if(h.curse!==undefined)
    assert(rec(h.curse)&&b.enemies.some(e=>e.id===h.curse!.owner&&e.definitionId==='zlyden'&&e.hp>0)&&int(h.curse.until,0,b.tick+240),'curse');
- const {fields=[],incoming=[]}=b.tactics;
- assert(Array.isArray(fields)&&Array.isArray(incoming)&&fields.length+incoming.length+(b.enemies.some(e=>e.cycle)?b.enemies.filter(e=>e.telegraph).length:0)<=1,'hazard budget');
+ const {fields=[],incoming=[],dragon}=b.tactics;
+ if(encounter.arenaId===LAIR){
+   assert(dragon&&int(dragon.cursor,0,2)&&int(dragon.remaining,0,2)&&int(dragon.ready,0,b.tick+94),'head director');
+ }else assert(dragon===undefined,'unexpected director');
+ assert(Array.isArray(fields)&&Array.isArray(incoming)&&fields.length+incoming.length+(dragon||b.enemies.some(e=>e.cycle)?b.enemies.filter(e=>e.telegraph).length:0)<=1,'hazard budget');
  for(const field of fields){
    const owner=b.enemies.find(e=>e.id===field.owner);
    assert(owner?.hp&&moves[owner.definitionId]?.includes(field.move)&&patterns[field.move].kind==='field'&&vec(field)
@@ -164,7 +208,9 @@ export function restoreBattle(content:Content,progress:ProgressView,raw:unknown,
  }
  for(const shot of incoming){
    const owner=b.enemies.find(e=>e.id===shot.owner);
-   assert(owner&&moves[owner.definitionId]?.includes(shot.move)&&patterns[shot.move].kind==='shot'
+   assert(owner&&(owner.art==='dragon'?
+     owner.hp>0&&roleOf(owner)==='fireball'&&shot.move==='fireball'&&shot.start?.x===owner.x&&shot.start?.y===owner.y:
+     moves[owner.definitionId]?.includes(shot.move))&&patterns[shot.move].kind==='shot'
      &&vec(shot)&&vec(shot.start)&&vec(shot.end)&&int(shot.issuedTick,0,b.tick),'hostile shot');
    const span=Math.hypot(shot.start.x-shot.end.x,shot.start.y-shot.end.y);
    assert(span<=patterns[shot.move].range+.001&&Math.hypot(shot.x-shot.start.x,shot.y-shot.start.y)+

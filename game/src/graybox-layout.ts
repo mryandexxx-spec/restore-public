@@ -15,7 +15,7 @@ export const WORLD_MAP:PlayableMap={id:'lesorechye',name:'Лесоречье',bo
  place('thicket','Заклятая чаща',3360,640,'S4 · Три тропы, тайник и руины. Разрушьте источник чар.','q11-s4'),
  place('yard','Заброшенный двор',3360,2240,'S5 · Необязательная мастерская. Не нужна для доступа к финалу.','q11-s5',true),
  place('hill','Обзорный холм',3360,1440,'К логову ведут две печати: засеки S3 и чащи S4.'),
- place('lair','Путь к логову',4160,1440,'Финальный проход: открывается после S3 И S4. Бой с Горынычем — позже.')
+ place('lair','Логово Горыныча',4160,1440,'S6 · Снимите обе печати в засеке и чаще. За аркой — перевал.','q11-s6')
 ],paths:[
  {id:'village-outskirts',from:'village',to:'outskirts'},
  {id:'outskirts-bath',from:'outskirts',to:'bath',via:[{x:1600,y:1440},{x:1600,y:2240}]},
@@ -62,8 +62,9 @@ export const ADVENTURE_MAP:PlayableMap={id:'q11-adventure',name:'Заклята�
  {id:'last-a',from:'junction',to:'threshold'},
  {id:'last-b',from:'threshold',to:'source'}
 ]};
+export const THICKET='enchanted-thicket';
 export const MAPS=[WORLD_MAP,ADVENTURE_MAP];
-export const getMap=(id:string|undefined|null)=>MAPS.find(map=>map.id===id);
+export const getMap=(id:string|undefined|null)=>id===THICKET?ADVENTURE_MAP:MAPS.find(map=>map.id===id);
 export function pathPoints(map:PlayableMap,path:MapPath):Vec2[] {return [map.places.find(p=>p.id===path.from)!,...(path.via??[]),map.places.find(p=>p.id===path.to)!];}
 export function pathGate(map:PlayableMap,path:MapPath):Rect {
  const points=pathPoints(map,path),a=points[path.openAt?1:0]!,b=points[path.openAt?2:1]!,width=(path.width??240)+CELL;

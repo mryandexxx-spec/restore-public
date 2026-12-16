@@ -1,3 +1,4 @@
+import {THICKET,SEAL,SOURCE,echo,pulse,pursuit,engage,type Watch} from './thicket.js';
 import {observe,ECHO_DELAY} from './elite.js';
 import {advanceHazards,dangerBusy,clearSource,release,threatened,warning as makeWarning,type Field,type HostileShot} from './hostile.js';
 import {cycleFor,drainAmount,approach,moves,patterns,type EnemyCycle,type Move} from './bestiary.js';
@@ -17,12 +18,13 @@ export { DEFAULT_CONTENT, canStand, circleHitsRect } from './content.js';
 import { segmentCircle, segmentRect, shotPattern, type Projectile, type ProjectileContact, type ShotPattern, type ContactTag } from './projectiles.js';
 import type { ProjectileSpec } from './content.js';
 
+import {LAIR,direct,type Director} from './gorynych.js';
 export const FIXED_DT = 1 / 60;
 export type Pose = 'idle' | 'walk' | 'attack' | 'skill' | 'dodge' | 'hit' | 'dead';
 export interface Actor extends Vec2 { id: string; radius: number; hp: number; maxHp: number; facing: Vec2; pose: Pose; poseTime: number; poseRemaining: number; heroId?: string; weaponId?: string; action?: { clip: 'bow' | 'cast' | 'sword'; windup: number; cycle: number; duration: number; direction: Vec2 } }
 export interface Telegraph extends Vec2 { move?: Move; early?:boolean; second?:boolean; start?:Vec2; radius: number; remaining: number; duration: number; issuedTick?: number }
 export interface TacticalStatus { markUntil: number; slowUntil: number; slowLockUntil: number; exposeUntil: number; stunUntil: number; controlLockUntil: number }
-export interface Enemy extends Actor { definitionId: string; kind: 'boss' | 'mob' | 'object'; art?: 'wolf' | 'source' | 'bestiary'; cycle?:EnemyCycle; color: number; damage: number; attackCooldown: number; telegraph: Telegraph | null; status?: TacticalStatus }
+export interface Enemy extends Actor { watch?:Watch; echoPending?:boolean; definitionId: string; kind: 'boss' | 'mob' | 'object'; art?: 'wolf' | 'source' | 'bestiary' | 'dragon'; cycle?:EnemyCycle; color: number; damage: number; attackCooldown: number; telegraph: Telegraph | null; status?: TacticalStatus }
 export type FeedbackTier = 'auto' | 'skill' | 'ultimate';
 /** Immutable presentation facts; never consulted by gameplay or persistence. */
 export interface HitFeedback { sourceId: string; targetId: string; heroId?: string; damage: number; fatal: boolean; direction: Vec2; tier: FeedbackTier }
@@ -36,7 +38,7 @@ export interface HeroCombatState {
   parryUntil?: number; boostUntil?: number; feastUntil?: number; wardBudget?: number;
 }
 export interface CharmZone extends Vec2 { owner: string; radius: number; damage: number; pulses: number; nextTick: number }
-export interface TacticalState { incoming?:HostileShot[]; fields?:Field[]; zones: CharmZone[]; evade?: { heroId: string; until: number; threats: { enemyId: string; issuedTick: number }[] } }
+export interface TacticalState { dragon?:Director; incoming?:HostileShot[]; fields?:Field[]; zones: CharmZone[]; evade?: { heroId: string; until: number; threats: { enemyId: string; issuedTick: number }[] } }
 export const CHARM_RADIUS = 105;
 export interface Cooldowns { auto: number; ability1: number; ability2: number; dodge: number; swap: number }
 export interface PendingHit {
@@ -45,7 +47,7 @@ export interface PendingHit {
   kind: 'blade' | 'bolt' | 'wave' | 'ward' | 'ultimate'; heroId: string; direction: Vec2; coneCos: number;
   support?: 'thread' | 'feast'; contactTag?: ContactTag; shield?: boolean; zoneAt?: Vec2;
 }
-export interface Result { kind: 'victory' | 'defeat' | 'retreat'; encounterId: string; rewardId: string; restorationId: string; firstClear: boolean; committed: boolean }
+export interface Result { cacheAwarded?:boolean; kind: 'victory' | 'defeat' | 'retreat'; encounterId: string; rewardId: string; restorationId: string; firstClear: boolean; committed: boolean }
 export type AimSkill = 'ability1' | 'ability2' | 'ultimate';
 export interface Aim { skill: AimSkill; direction: Vec2; fraction?: number }
 export interface GameState {
@@ -53,6 +55,7 @@ export interface GameState {
   player: Actor; enemies: Enemy[]; effects: Effect[]; events: GameEvent[]; eventSerial: number; effectSerial: number;
   activeHeroId: string; selectedWeaponId: string; heroHp: Record<string, number>; heroCombat: Record<string, HeroCombatState>;
   tactics?: TacticalState;
+  waveArrival?: Vec2 & {tick:number}; currentContent?:Content;
   visitedPlaces?: string[]; waveIndex?: number; encounterId: string | null; returnPoint: Vec2 | null; result: Result | null;
   targetId: string | null; aim: Aim | null; pendingHits: PendingHit[]; projectiles: Projectile[]; projectileSerial: number; attackSerial: number;
   dodgeCharges: number; dodgeRechargeRemaining: number; dodgeRemaining: number; dodgeDirection: Vec2; invulnerableFor: number; swapCooldown: number;
@@ -189,12 +192,13 @@ function nearby(s: GameState): EncounterDef | null {
   return s.content.encounters.filter(e => e.regionId === s.regionId && canApproachEncounter(s.player, e) && encounterUnlocked(e,s.progress.restoredIds)).sort((a, b) => distance(s.player, a) - distance(s.player, b))[0] ?? null;
 }
 export function getView(s: GameState) {
-  const boss = s.enemies.find(e => e.kind === 'boss' && e.hp > 0) ?? s.enemies.find(e => e.kind === 'boss') ?? null, combat = s.heroCombat[s.activeHeroId]!;
+  const heads=s.tactics?.dragon?s.enemies:null;
+  const boss = heads?.find(e=>e.telegraph) ?? s.enemies.find(e => e.kind === 'boss' && e.hp > 0) ?? s.enemies.find(e => e.kind === 'boss') ?? null, combat = s.heroCombat[s.activeHeroId]!;
   const encounter = getEncounter(s) ?? nearby(s), hero = getActiveHero(s), weapon = getWeapon(s);
   const cooldowns: Cooldowns = { ...combat.cooldowns, swap: s.swapCooldown, dodge: s.dodgeCharges > 0 ? 0 : s.dodgeRechargeRemaining };
   const service = s.content.restorations.find(r => r.regionId === s.regionId && r.kind === 'workshop' && s.progress.restoredIds.includes(r.id) && distance(s.player, r.point) <= 165) ?? null;
   return {
-    phase: s.phase, hero, weapon, hp: s.player.hp, maxHp: s.player.maxHp, boss, bossHp: boss?.hp ?? 0, maxBossHp: boss?.maxHp ?? 0,
+    phase: s.phase, hero, weapon, hp: s.player.hp, maxHp: s.player.maxHp, boss, bossHp: heads?.reduce((sum,e)=>sum+e.hp,0) ?? boss?.hp ?? 0, maxBossHp: heads?.reduce((sum,e)=>sum+e.maxHp,0) ?? boss?.maxHp ?? 0,
     encounter, cooldowns, ultimate: combat.ultimate, ultimateMax: s.content.combat.ultimateMax,
     wave: encounter?.waveSpawnIds && s.waveIndex !== undefined ? { current: s.waveIndex + 1, total: encounter.waveSpawnIds.length } : null,
     tactical: s.tactics ? { shield: combat.shield && combat.shield.until > s.tick ? combat.shield.hp : 0, focus: (combat.focusUntil ?? 0) > s.tick } : null,
@@ -276,7 +280,7 @@ function spawnWave(s: GameState, encounter: EncounterDef, index: number): Enemy[
   if (encounter.waveSpawnIds && !ids) throw new Error('Invalid wave index');
   return encounter.enemySpawns.filter(spawn => !ids || ids.includes(spawn.id)).map(spawn => {
     const def = getDefinition(s.content.enemies, spawn.enemyId);
-    return { id: 'enemy:' + encounter.id + ':' + spawn.id, definitionId: def.id, x: spawn.x, y: spawn.y, radius: def.radius, hp: def.maxHp, maxHp: def.maxHp, facing: { x: -1, y: 0 }, pose: 'idle' as const, poseTime: 0, poseRemaining: 0, kind: def.kind, ...(def.art?{art:def.art}:{}), ...(def.art==='bestiary'?{cycle:cycleFor(def.id)}:{}), color: def.color, damage: def.damage, attackCooldown: 1, telegraph: null };
+    return { ...(encounter.arenaId===THICKET&&def.kind==='mob'?{watch:{mode:'guard' as const,last:{x:spawn.x,y:spawn.y},until:0}}:{}), id: 'enemy:' + encounter.id + ':' + spawn.id, definitionId: def.id, x: spawn.x, y: spawn.y, radius: def.radius, hp: def.maxHp, maxHp: def.maxHp, facing: { x: -1, y: 0 }, pose: 'idle' as const, poseTime: 0, poseRemaining: 0, kind: def.kind, ...(def.art?{art:def.art}:{}), ...(def.art==='bestiary'?{cycle:cycleFor(def.id)}:{}), color: def.color, damage: def.damage, attackCooldown: 1, telegraph: null };
   });
 }
 /** A single authoritative objective transition per tick. No rewards or combat reset between waves. */
@@ -293,8 +297,23 @@ function advanceObjective(s: GameState): boolean {
   if (waves && !last) {
     // Retain defeated actors for existing death presentation. All living combat state,
     // projectile and cooldown clocks remain in this same fixed-step session.
+    if(encounter.waveWarningTicks){
+      if(!s.waveArrival){
+        const spawn=encounter.enemySpawns.find(p=>p.id===waves[index+1]![0])!;
+        // Announce a fixed lane away from the party. Do not track a moving hero.
+        const lane=distance(s.player,spawn)<350?getZone(s).spawn:spawn;
+        s.waveArrival={tick:s.tick+encounter.waveWarningTicks,x:lane.x,y:lane.y};
+        s.targetId=null;
+      }
+      if(s.tick<s.waveArrival.tick)return true;
+    }
     s.waveIndex = index + 1;
-    s.enemies.push(...spawnWave(s, encounter, s.waveIndex));
+    const arriving=spawnWave(s, encounter, s.waveIndex);
+    if(s.waveArrival){
+      arriving[0]!.x=s.waveArrival.x;arriving[0]!.y=s.waveArrival.y;
+      delete s.waveArrival;
+    }
+    s.enemies.push(...arriving);
     s.targetId = null;
     s.message = 'Волна ' + (s.waveIndex + 1) + ' из ' + waves.length;
   } else finish(s, 'victory');
@@ -323,6 +342,7 @@ export function command(s: GameState, action: Command): boolean {
     s.enemies = spawnWave(s, encounter, 0);
     s.phase = 'arena'; s.result = null; s.effects = [];
     if (encounter.tacticalRules === 'reference-v1') s.tactics = {zones:[]};
+    if(encounter.arenaId===LAIR)s.tactics!.dragon={cursor:0,remaining:0,ready:s.tick+90};
     if(getMap(encounter.arenaId))s.visitedPlaces=[];else delete s.visitedPlaces;
     s.message = 'Автоатака в пределах дальности. Двигайтесь, используйте навыки и уклонение.';
     event(s, 'enter', 'player', encounter.id); return true;
@@ -330,6 +350,8 @@ export function command(s: GameState, action: Command): boolean {
   if (action.type === 'retreat') { if (s.phase !== 'arena') return false; finish(s, 'retreat'); return true; }
   if (action.type === 'return') {
     if (s.phase !== 'result' || !s.returnPoint || !s.result?.committed) return false;
+    if(s.currentContent){s.content=s.currentContent;delete s.currentContent;}
+    delete s.waveArrival;
     s.player.x = s.returnPoint.x; s.player.y = s.returnPoint.y; s.phase = 'world'; delete s.visitedPlaces; delete s.waveIndex; s.enemies = []; s.effects = []; s.result = null; s.encounterId = null; s.returnPoint = null;
     resetCombat(s); pose(s.player, 'idle', 0); s.message = 'Вы вернулись к месту входа.'; event(s, 'return'); return true;
   }
@@ -389,12 +411,12 @@ function clearLine(a: Vec2, b: Vec2, walls: readonly Rect[]): boolean {
   }
   return true;
 }
-function steering(enemy: Enemy, target: Vec2, zone: ZoneDef): Vec2 {
+function steering(enemy: Enemy, target: Vec2, zone: ZoneDef, travel=false): Vec2 {
   // A hit pose must not move an elite out of the promised recovery window.
   const recovery=enemy.cycle?.memory&&enemy.cycle.recovery;
   const resting=recovery&&enemy.attackCooldown>(recovery==='blight'?2:.1);
   if(enemy.kind==='object'||resting||enemy.telegraph||enemy.cycle&&enemy.pose==='attack'||
-     distance(enemy,target)<approach(enemy))return {x:0,y:0};
+     (distance(enemy,target)<(travel?8:approach(enemy))&&(!enemy.watch||clearLine(enemy,target,zone.walls))))return {x:0,y:0};
   const desired = unit({ x: target.x - enemy.x, y: target.y - enemy.y }), angle = Math.atan2(desired.y, desired.x);
   let best: Vec2 = { x: 0, y: 0 }, score = -Infinity;
   // The foundation has bounded local steering, not general pathfinding or adaptive AI.
@@ -448,6 +470,7 @@ function applyContactTag(s: GameState, enemy: Enemy, tag?: ContactTag): void {
 }
 function hurtEnemy(s: GameState, enemy: Enemy, damage: number, grantsCharge = true, owner = s.activeHeroId, charge = s.content.combat.ultimateGainPerHit, projectile?: ProjectileContact, tier: FeedbackTier = 'auto', tag?: ContactTag): void {
   if (enemy.hp <= 0 || damage <= 0) return;
+  if(enemy.watch&&clearLine(enemy,s.player,getZone(s).walls))engage(enemy,s);
   const before = enemy.hp;
   // One successful auto contact spends the owner's tokens, even after a swap.
   const source=s.heroCombat[owner];
@@ -461,6 +484,16 @@ function hurtEnemy(s: GameState, enemy: Enemy, damage: number, grantsCharge = tr
   }
   damage=tacticalDamage(s,enemy,damage,owner,tag);
   enemy.hp = Math.max(0, enemy.hp - damage); pose(enemy, enemy.hp > 0 ? 'hit' : 'dead', enemy.hp > 0 ? (enemy.art==='wolf'?4/12:.15) : 999);
+  if(enemy.definitionId===SEAL&&!enemy.hp){
+    const heart=s.enemies.find(e=>e.definitionId===SOURCE);
+    if(heart?.echoPending){heart.echoPending=false;heart.telegraph=null;heart.attackCooldown=1.75;}
+  }
+  if(enemy.hp<=0&&s.tactics?.dragon){
+    const t=s.tactics;
+    if(t.incoming)t.incoming=t.incoming.filter(shot=>shot.owner!==enemy.id);
+    t.dragon!.remaining=0;
+    t.dragon!.ready=s.tick+84;
+  }
   if (enemy.hp <= 0) { clearSource(s,enemy.id);enemy.telegraph = null; if (s.targetId === enemy.id) s.targetId = null; }
   if (grantsCharge) gainUltimate(s, charge, owner);
   const cue = effect(s, 'hit', enemy, 28, enemy.hp <= 0 ? .75 : .42, 0xffd791);
@@ -501,7 +534,7 @@ function hurtPlayer(s: GameState, damage: number, sourceId: string, move?:Move):
   if (damage<=0 || s.invulnerableFor > 0 || s.phase !== 'arena') return;
   const source=s.enemies.find(enemy=>enemy.id===sourceId);
   const combat=s.heroCombat[s.activeHeroId]!,shield=combat.shield;
-  if(combat.curse&&combat.curse.until>s.tick&&combat.curse.owner!==sourceId&&source&&source.hp>0&&
+  if(source?.kind!=='object'&&combat.curse&&combat.curse.until>s.tick&&combat.curse.owner!==sourceId&&source&&source.hp>0&&
      (!move||patterns[move].kind!=='field')){
     damage=Math.round(damage*1.25);
     delete combat.curse;
@@ -556,9 +589,9 @@ function hurtPlayer(s: GameState, damage: number, sourceId: string, move?:Move):
     else { pose(s.player, 'dead', 999); finish(s, 'defeat'); }
   }
 }
-function targetFor(s: GameState, range: number): Enemy | null {
+function targetFor(s: GameState, range: number, active=false): Enemy | null {
   const walls = getZone(s).walls;
-  const valid = s.enemies.filter(e => e.hp > 0 && distance(s.player, e) <= range + e.radius && clearLine(s.player, e, walls));
+  const valid = s.enemies.filter(e => e.hp > 0 && (active||!e.watch||e.id===s.targetId||e.watch.mode==='chase') && distance(s.player, e) <= range + e.radius && clearLine(s.player, e, walls));
   return valid.find(e => e.id === s.targetId) ?? valid.sort((a, b) => distance(s.player, a) - distance(s.player, b))[0] ?? null;
 }
 function damageScale(s: GameState): number {
@@ -646,7 +679,7 @@ function beginAbility(s: GameState, which: AimSkill, explicitAim?: Vec2, fractio
   if (which === 'ultimate') combat.ultimate = 0;
   else combat.cooldowns[which] = skill.cooldown;
   const range = getSkillRange(s, which);
-  const target = targetFor(s, range);
+  const target = targetFor(s, range,true);
   const supplied = explicitAim && finite(explicitAim.x) && finite(explicitAim.y) && Math.hypot(explicitAim.x, explicitAim.y) > 0.001 ? unit(explicitAim) : null;
   const direction = supplied ?? (s.aim?.skill === which ? s.aim.direction : null) ?? (target ? unit({ x: target.x - s.player.x, y: target.y - s.player.y }) : { ...s.player.facing });
   s.player.facing = { ...direction };
@@ -796,10 +829,12 @@ export function step(s: GameState, input: Input, dt: number = FIXED_DT, movement
   const requests: MovementRequest[] = [{ id: 'player', x: s.player.x, y: s.player.y, radius: s.player.radius, vx: velocity.x, vy: velocity.y }];
   const alive = s.enemies.filter(e => e.hp > 0);
   for (const enemy of alive) {
-    const activation=getEncounter(s)?.activationRange;
+    const stage=getEncounter(s)!,activation=stage.activationRange;
+    const goal=enemy.watch?pursuit(enemy,s,stage.enemySpawns.find(p=>enemy.id.endsWith(':'+p.id))!,zone,clearLine(enemy,s.player,zone.walls)):
+      activation&&(distance(enemy,s.player)>activation||!clearLine(enemy,s.player,zone.walls))?null:s.player;
     const stunned=s.tactics&&(enemy.status?.stunUntil??0)>s.tick;
     const slowed=s.tactics&&(enemy.status?.slowUntil??0)>s.tick;
-    const direction = stunned || activation && (distance(enemy,s.player)>activation || !clearLine(enemy,s.player,zone.walls)) ? {x:0,y:0} : steering(enemy, s.player, zone), def = getDefinition(s.content.enemies, enemy.definitionId);
+    const direction = stunned || !goal ? {x:0,y:0} : steering(enemy,goal,zone,goal!==s.player), def = getDefinition(s.content.enemies, enemy.definitionId);
     const speed=def.speed*(slowed?(enemy.kind==='boss'?.85:.65):1);
     if (Math.hypot(direction.x, direction.y) > 0.001) enemy.facing = direction;
     requests.push({ id: enemy.id, x: enemy.x, y: enemy.y, radius: enemy.radius, vx: direction.x * speed, vy: direction.y * speed });
@@ -822,7 +857,7 @@ export function step(s: GameState, input: Input, dt: number = FIXED_DT, movement
   if (s.targetId) {
     const target = s.enemies.find(e => e.id === s.targetId);
     const selectionRange = Math.max(getWeapon(s).range, getSkillRange(s,'ability1'), getSkillRange(s,'ultimate'), canAimSecond(s)?getSkillRange(s,'ability2'):0);
-    if (!target || target.hp <= 0 || distance(s.player, target) > selectionRange + target.radius || !clearLine(s.player, target, zone.walls)) s.targetId = null;
+    if (!target || target.hp <= 0 || (target.art!=='dragon' && distance(s.player, target) > selectionRange + target.radius) || !clearLine(s.player, target, zone.walls)) s.targetId = null;
   }
   for (const hit of [...s.pendingHits]) {
     hit.remaining -= dt;
@@ -900,8 +935,17 @@ export function step(s: GameState, input: Input, dt: number = FIXED_DT, movement
       }
     }else hurtPlayer(s,patterns[move].damage,source.id,move);
   });
+  if(s.tactics?.dragon&&s.phase==='arena'){
+    advanceDragon(s,dt);
+    return;
+  }
   for (const enemy of alive) {
-    if (enemy.hp <= 0 || s.phase !== 'arena' || enemy.kind==='object') continue;
+    if (enemy.hp <= 0 || s.phase !== 'arena') continue;
+    if(enemy.kind==='object'){
+      if(enemy.definitionId===SOURCE)advanceSource(s,enemy,zone,dt);
+      continue;
+    }
+    if(enemy.watch&&enemy.watch.mode!=='chase'&&!enemy.telegraph)continue;
     const def = getDefinition(s.content.enemies, enemy.definitionId);
     enemy.attackCooldown = Math.max(0, enemy.attackCooldown - dt);
     if(s.tactics&&(enemy.status?.stunUntil??0)>s.tick)continue;
@@ -997,4 +1041,58 @@ export function step(s: GameState, input: Input, dt: number = FIXED_DT, movement
       pose(enemy,'skill',duration);effect(s,'telegraph',enemy.telegraph,def.telegraphRadius,duration,0xe58c73);
     }
   }
+}
+
+function advanceDragon(s:GameState,dt:number){
+ const d=s.tactics!.dragon!;
+ const e=s.enemies.find(a=>a.hp>0&&a.telegraph);
+ if(!e){
+   const next=direct(s);
+   if(next){
+     const w=next.telegraph!;
+     pose(next,'skill',w.duration);
+     effect(s,'telegraph',w,w.radius,w.duration,0xff784d).tell=w.move;
+   }
+   return;
+ }
+ const w=e.telegraph!;
+ w.remaining-=dt;
+ if(w.remaining>1e-9)return;
+ e.telegraph=null;
+ d.ready=s.tick+(d.remaining?14:94);
+ pose(e,'attack',.375);
+ if(w.move==='fireball'){release(s,e,w,[]);return;}
+ const inside=threatened(s.player,w);
+ confirmDodge(s,e,w,!inside||s.invulnerableFor>0);
+ if(w.move==='breath'){
+   const angle=Math.atan2(w.y-e.y,w.x-e.x);
+   for(let i=-2;i<=2;i++)for(let r=65;r<w.radius;r+=88)
+     effect(s,'pulse',{x:e.x+r*Math.cos(angle+i*.23),y:e.y+r*Math.sin(angle+i*.23)},48,.35,0xff852e);
+ }else effect(s,'pulse',w,w.radius,.3,0xffb965);
+ if(inside)hurtPlayer(s,e.damage,e.id,w.move);
+ if(!e.hp&&s.phase==='arena')advanceObjective(s);
+}
+
+// The heart never walks, retargets a committed circle or attacks through a wall.
+function advanceSource(s:GameState,e:Enemy,zone:ZoneDef,dt:number){
+ const seal=s.enemies.some(a=>a.definitionId===SEAL&&a.hp>0);
+ const pattern=e.echoPending?echo:pulse;
+ if(e.telegraph){
+   const w=e.telegraph;
+   w.remaining-=dt;
+   if(w.remaining>1e-9)return;
+   e.telegraph=null;
+   const hit=distance(w,s.player)<=w.radius+s.player.radius&&clearLine(e,s.player,zone.walls);
+   confirmDodge(s,e,w,!hit||s.invulnerableFor>0);
+   effect(s,'pulse',w,w.radius,.32,0xc582fb);
+   if(hit)hurtPlayer(s,pattern.damage,e.id);
+   e.echoPending=!e.echoPending&&seal;
+   e.attackCooldown=e.echoPending?.2:1.75;
+   return;
+ }
+ e.attackCooldown=Math.max(0,e.attackCooldown-dt);
+ if(e.attackCooldown||distance(e,s.player)>490||!clearLine(e,s.player,zone.walls)||dangerBusy(s,e))return;
+ const {radius,duration}=pattern;
+ e.telegraph={x:s.player.x,y:s.player.y,issuedTick:s.tick,radius,duration,remaining:duration};
+ effect(s,'telegraph',e.telegraph,radius,duration,0xcc79f8);
 }

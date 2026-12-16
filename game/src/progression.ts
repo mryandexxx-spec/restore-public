@@ -1,3 +1,5 @@
+import {LAIR} from './gorynych.js';
+import {THICKET,CACHE} from './thicket.js';
 import {encounterUnlocked} from './content.js';
 import {initialBattle,restoreBattle,type BattleResume} from './battle-resume.js';
 import { DEFAULT_CONTENT, COMBAT_KIT, canApproachEncounter, canStand, getDefinition, getWorldZone, validId, validateContent, type Content, type Costume, type ProgressView, type Vec2 } from './content.js';
@@ -147,7 +149,10 @@ export function validateSave(value: unknown, content: Content = DEFAULT_CONTENT,
   if (!uniqueIds(value.restoredIds) || !uniqueIds(value.rewardedIds)) fail('corrupt', 'Invalid restoration or reward ownership');
   if (value.restoredIds.some(id => !content.restorations.some(definition => definition.id === id)) || value.rewardedIds.some(id => !content.rewards.some(definition => definition.id === id))) fail('content-mismatch', 'Saved restoration or reward definition is unavailable');
   const restored = value.restoredIds, rewarded = value.rewardedIds;
-  if (restored.some(id => !content.encounters.some(e => e.restorationId === id && rewarded.includes(e.rewardId))) || rewarded.some(id => !content.encounters.some(e => e.rewardId === id && restored.includes(e.restorationId)))) fail('corrupt', 'Restoration and first-clear reward ownership disagree');
+  if (restored.some(id => !content.encounters.some(e => e.restorationId === id && rewarded.includes(e.rewardId))) || rewarded.some(id => {
+    const parent=getDefinition(content.rewards,id).bonusFor;
+    return parent?!rewarded.includes(parent):!content.encounters.some(e=>e.rewardId===id&&restored.includes(e.restorationId));
+  })) fail('corrupt', 'Restoration and first-clear reward ownership disagree');
   const save = value as unknown as SaveSnapshot;
   if (value.costumes !== undefined) {
     if (!record(value.costumes)) fail('corrupt', 'Malformed costumes');
@@ -269,10 +274,28 @@ function migratePreviousSave(value: unknown, content: Content = DEFAULT_CONTENT,
   const migrated: unknown = { ...value, schema: SAVE_SCHEMA, revision: value.revision + 1, counters: { pity: {}, target: {} } };
   validateSave(migrated, content, config); return { save: migrated, migrated: true };
 }
+// This grant shares the first-clear transaction. Preserve equipped items and the
+// chosen squad, including when an older save already earned the same entitlement.
+function recruitFor(save:SaveSnapshot,content:Content,rewardId:string):boolean{
+ const recruit=getDefinition(content.rewards,rewardId).recruit;
+ if(!recruit||own(save.heroes,recruit.hero))return false;
+ const item='recruit-'+recruit.hero;
+ if(own(save.items,item))fail('conflict','Recruit item ID occupied');
+ save.heroes[recruit.hero]={level:1};save.items[item]={definitionId:recruit.weapon,level:1};
+ save.equipment[recruit.hero]=item;
+ return true;
+}
 export function migrateSave(value:unknown,content:Content=DEFAULT_CONTENT,config:LedgerConfig=DEMO_LEDGER):{save:SaveSnapshot;migrated:boolean}{
  const prior=migratePreviousSave(value,content,config);
- if(!config.attempts||prior.save.configVersion>=2)return prior;
- const save=structuredClone(prior.save);initializeAttempts(save,config);
+ const upgrade=config.attempts&&prior.save.configVersion<2;
+ const save=structuredClone(prior.save);
+ let recruited=false;
+ if(record(value)&&Number(value.contentVersion)<content.configVersion){
+   for(const id of save.rewardedIds)if(recruitFor(save,content,id))recruited=true;
+ }
+ if(!upgrade&&!recruited)return prior;
+ if(upgrade)initializeAttempts(save,config);
+ if(recruited)save.contentVersion=content.configVersion;
  if(!prior.migrated){if(save.revision===Number.MAX_SAFE_INTEGER)fail('invalid','Save revision overflow');save.revision++;}
  save.configVersion=config.version;validateSave(save,content,config);return{save,migrated:true};
 }
@@ -301,6 +324,14 @@ export function getUpgradeQuote(save: SaveSnapshot, itemId: string, config: Ledg
   if (!positiveInteger(amount) || !positiveInteger(item.level + 1)) fail('balance', 'Upgrade arithmetic overflow');
   return { resourceId: config.upgrade.resourceId, amount, nextLevel: item.level + 1, available: item.level < config.upgrade.maximumLevel && (save.balances[config.upgrade.resourceId] ?? 0) >= amount };
 }
+// Changes that persist across section retirement cannot be reversed by a newer snapshot.
+function checkTrail(previous:BattleResume,next:BattleResume){
+  if(previous.arenaId!==THICKET&&previous.arenaId!==LAIR)return;
+  if(previous.visitedPlaces.some(id=>!next.visitedPlaces.includes(id))||
+    previous.enemies.some(e=>next.enemies.some(n=>e.id===n.id&&n.hp>e.hp)))
+    fail('session','Attempt lost a discovery or restored a guardian');
+}
+
 /** Applies one command to a copy. Adapter adds revision/time and writes save+receipt atomically. */
 export function applyAction(current: SaveSnapshot, action: SaveAction, content: Content = DEFAULT_CONTENT, config: LedgerConfig = DEMO_LEDGER, mockAllowed = false,now=current.savedAt): { save: SaveSnapshot; outcome: string } {
   validateSave(current, content, config);
@@ -367,9 +398,12 @@ export function applyAction(current: SaveSnapshot, action: SaveAction, content: 
     case 'checkpoint-battle':{
       checkId(action.sessionId);checkId(action.runId);
       if(!save.session?.attempt||save.session.id!==action.sessionId||save.session.attempt.runId!==action.runId)fail('session','Attempt belongs to another window');
+      const stage=getDefinition(content.encounters,save.session.encounterId);
+      const arena=save.session.attempt.resume.arenaId??stage.previous?.arenaId??stage.arenaId;
       try{
         const s=restoreBattle(content,toProgressView(save),action.resume);
-        if(s.encounterId!==save.session.encounterId||s.tick<save.session.attempt.resume.tick)fail('session','Stale battle checkpoint');
+        checkTrail(save.session.attempt.resume,action.resume);
+        if(action.resume.arenaId!==arena||s.encounterId!==save.session.encounterId||s.tick<save.session.attempt.resume.tick)fail('session','Stale battle checkpoint');
       }catch(cause){if(cause instanceof ProgressionError)throw cause;fail('invalid',cause instanceof Error?cause.message:'Invalid battle checkpoint');}
       save.session.attempt.resume=structuredClone(action.resume);outcome='battle-checkpoint';break;
     }
@@ -383,7 +417,8 @@ export function applyAction(current: SaveSnapshot, action: SaveAction, content: 
         if(!action.proof)fail('session','Missing terminal battle proof');
         try{
           const s=restoreBattle(content,toProgressView(save),action.proof,action.outcome);
-          if(s.encounterId!==encounter.id||s.tick<save.session.attempt.resume.tick)fail('session','Stale terminal proof');
+          checkTrail(save.session.attempt.resume,action.proof);
+          if(action.proof.arenaId!==(save.session.attempt.resume.arenaId??encounter.previous?.arenaId??encounter.arenaId)||s.encounterId!==encounter.id||s.tick<save.session.attempt.resume.tick)fail('session','Stale terminal proof');
         }catch(cause){if(cause instanceof ProgressionError)throw cause;fail('invalid',cause instanceof Error?cause.message:'Invalid terminal proof');}
         const reservation=save.attemptLedger![action.sessionId]!;
         if(reservation.status!=='reserved')fail('session','Attempt already settled');
@@ -399,8 +434,15 @@ export function applyAction(current: SaveSnapshot, action: SaveAction, content: 
         else {
           const reward = getDefinition(content.rewards, encounter.rewardId);
           for (const [resourceId, amount] of Object.entries(reward.resources)) credit(save, resourceId, amount);
+          recruitFor(save,content,reward.id);
           save.rewardedIds.push(reward.id); if (!save.restoredIds.includes(encounter.restorationId)) save.restoredIds.push(encounter.restorationId);
           outcome = 'first-clear';
+        }
+        if(action.proof?.arenaId===THICKET&&action.proof.visitedPlaces.includes('secret')&&!save.rewardedIds.includes(CACHE)){
+          const bonus=getDefinition(content.rewards,CACHE);
+          if(bonus.bonusFor!==encounter.rewardId)fail('invalid','Wrong secret entitlement');
+          credit(save,'supplies',bonus.resources.supplies!);
+          save.rewardedIds.push(CACHE);
         }
       } else outcome = 'encounter-' + action.outcome;
       save.session = null; break;

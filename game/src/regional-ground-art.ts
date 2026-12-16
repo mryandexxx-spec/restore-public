@@ -5,7 +5,7 @@ import type Phaser from 'phaser';
 import { SECTION } from './graybox-layout.js';
 import { LANDSCAPE_TEXTURE, landscapeFrame } from './landscape-assets.js';
 import { terrainNoise } from './terrain-layout.js';
-import { inverseRegionProjection, isRegionalFloor, streamDistance, streamX, regionalMaterial, type RegionalGroundPlan } from './regional-ground.js';
+import { inverseRegionProjection, isRegionalFloor, waterDistance, marshY, streamX, regionalMaterial, type RegionalGroundPlan } from './regional-ground.js';
 
 /** Reuse the existing painted material atlas inside each bounded section.
  * The low-resolution masks have a one-sample apron so interpolation is
@@ -26,7 +26,14 @@ export function bakeRegionalGround(scene:Phaser.Scene,ctx:CanvasRenderingContext
    const shade=terrainNoise(p.x,p.y,175);
    const moss=[53+22*shade,73+24*shade,47+17*shade],litter=[79+12*m.grain,70+9*m.grain,47+9*m.grain],earth=[136+17*m.grain,118+14*m.grain,82+12*m.grain];
    const warm=[34,24,5];
-   const d=streamDistance(p)+9*(m.grain-.5);
+   const forest=plan.map.id==='q11-adventure';
+   if(forest){
+     const marsh=Math.max(0,1-Math.abs(p.y-2530)/540),violet=Math.min(1,Math.max(0,(p.x-3380)/700));
+     moss[0]!-=15; moss[2]!+=8+24*marsh;
+     earth[0]!-=21*marsh; earth[2]!+=22*marsh+28*violet;earth[1]!-=19*violet;
+     litter[2]!+=18+18*violet;
+   }
+   const d=waterDistance(plan.map,p)+9*(m.grain-.5);
    const wet=Math.min(1,Math.max(0,(67-d)/18));
    const shoal=m.floor?Math.max(0,1-Math.abs(p.y-2240)/172):0;
    const water=[32+33*m.grain+56*shoal,82+43*shade+53*shoal,86+40*shade+37*shoal];
@@ -74,12 +81,21 @@ export function bakeRegionalGround(scene:Phaser.Scene,ctx:CanvasRenderingContext
     if(n<.58)continue;
     const px=x+32*(j-.5),py=y+29*(n-.5),p=inverseRegionProjection(px,py);
     const m=regionalMaterial(plan,p,restored);
-    if(m.earth>.32||streamDistance(p)<78)continue;
+    if(m.earth>.32||waterDistance(plan.map,p)<78)continue;
     tuft(px,py,j<.45?'tuft-wide':'tuft-low',18+16*j);
    }
   }
   ctx.globalAlpha=1;
-  for(let y=1760;y<3200;y+=13) {
+  if(plan.map.id==='q11-adventure'){
+   for(let x=975;x<=2130;x+=14){
+    const y=marshY(x),n=terrainNoise(x,y,24),p=project(x,y);
+    ctx.fillStyle='rgba(190,243,216,.45)';ctx.fillRect(p.x+18*n,p.y,5+n*17,1+n);
+    for(const side of [-1,1]){
+     const bank=project(x,y+side*(52+8*n));
+     if(n>.49)tuft(bank.x,bank.y,'bank-grass',23+n*26);
+    }
+   }
+  }else for(let y=1760;y<3200;y+=13) {
    const x=streamX(y),center=project(x,y);
    if(center.x<left-130||center.x>left+SECTION+130||center.y<top-100||center.y>top+SECTION+100)continue;
    const n=terrainNoise(x,y,13),px=center.x+(n-.5)*53,py=center.y;
