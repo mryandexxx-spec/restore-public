@@ -37,7 +37,7 @@ export function squadChange(save: SaveSnapshot, capacity: number, slot: number,
   return {type:'squad', squadIds:next, activeHeroId:leader};
 }
 
-export function skillCard(hero: HeroDef, weapon: WeaponDef, key: AimSkill, tactical: boolean) {
+export function skillCard(hero: HeroDef, weapon: WeaponDef, key: AimSkill, tactical: boolean, damageScale: number) {
   const skill = tactical ? referenceAbility(hero, key) : hero.skills[key];
   const reach = skillReach(hero.id, weapon, key, skill, tactical);
   const {name, cooldown, heal, damage} = skill;
@@ -48,7 +48,7 @@ export function skillCard(hero: HeroDef, weapon: WeaponDef, key: AimSkill, tacti
     if (!tactical) return {name, details:'Действует только в Лесоречье'};
     target = hero.id === 'vasilisa' ? 'Весь отряд' : 'На себя';
   } else if (tactical && hero.id === 'yaga' && key === 'ability2') target = 'До ' + reach + ' · радиус ' + CHARM_RADIUS;
-  else if (tactical && hero.id === 'dobrynya' && key === 'ability2') target = 'Одна цель до ' + reach;
+  else if (hero.id === 'dobrynya' && key === 'ability2') target = 'Одна цель до ' + reach;
   else if (tactical && (hero.id === 'ivan' || (hero.id === 'vasilisa' && key === 'ability2')
            || (hero.id === 'yaga' && key === 'ability1'))) target = 'Дальность ' + reach;
   else if (key === 'ability2' || (tactical && key === 'ultimate' && ['vanguard','yaga'].includes(hero.id)))
@@ -57,5 +57,6 @@ export function skillCard(hero: HeroDef, weapon: WeaponDef, key: AimSkill, tacti
     target = (key === 'ability1' ? 'Два снаряда' : 'Веер снарядов') + ' до ' + reach;
   else target = 'Сектор перед собой до ' + reach;
   const healing = heal ? ' · себе до +' + heal + ' здоровья' : '';
-  return {name, details: target + healing + ' · ' + timing};
+  const base = damage ? ' · базовый урон ' + Math.round(damage * damageScale) : '';
+  return {name, details: target + base + healing + ' · ' + timing};
 }

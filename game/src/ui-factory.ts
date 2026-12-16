@@ -3,6 +3,7 @@ import { COMBAT_KIT, getDefinition, type Content } from './content.js';
 import { factoryOutfit, isFactoryHero } from './factory-content.js';
 import type { SaveAction, SaveSnapshot } from './progression.js';
 import { ActorPreviews } from './ui-actors.js';
+import { ownedDamageScale } from './core.js';
 import { itemProfile, skillCard, squadChange } from './party.js';
 
 const referenceInfo:Record<string,{passive:string;skills:string[]}>= {
@@ -96,8 +97,9 @@ export class CollectionUI {
       const tactical = c.encounters.some(e=>e.regionId===s.checkpoint.regionId&&e.tacticalRules==='reference-v1');
       const reference = tactical ? referenceInfo[h.id] : undefined;
       const region = getDefinition(c.regions,s.checkpoint.regionId);
+      const scale = ownedDamageScale(c,s,h.id);
       const skills = (['ability1','ability2','ultimate'] as const).map((key,j)=>{
-        const card = skillCard(h,w,key,tactical);
+        const card = skillCard(h,w,key,tactical,scale);
         const effect = reference?.skills[j];
         return `<div class="skillline">${icon(skillIcons[h.id]![j]!)}<div><b>${escapeUI(card.name)}</b><small>${escapeUI(card.details)}${effect?'<br>'+escapeUI(effect):''}</small></div></div>`;
       }).join('');

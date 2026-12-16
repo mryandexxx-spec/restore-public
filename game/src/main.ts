@@ -6,6 +6,8 @@ import {WORLD_MAP} from './graybox-layout.js';
 import './style.css';
 import './ui-r5.css';
 import './polish.css';
+import {FieldTips} from './field-tips.js';
+const tips=new FieldTips();
 import { itemProfile, upgradeDetails } from './party.js';
 import { CollectionUI, installUIFactory, icon, portrait, skillIcons, skillLabels, artURL, syncDialogFocus } from './ui-factory.js';
 installUIFactory();
@@ -406,9 +408,13 @@ function updateUI(): void {
   text('region-name', getDefinition(gameContent.regions, state.regionId).name); text('supplies', String(save.balances.supplies ?? 0));
   const destination=state.regionId===WORLD_MAP.id?worldDestination(gameContent,state.progress.restoredIds):null;
   const next=destination?gameContent.encounters.find(e=>e.id===destination.encounterId)??null:view.nextEncounter;
+  const travel=!destination && state.regionId==='borderland' && state.progress.restoredIds.includes('old-forge');
+  const tip=tips.read(state,view);
+  text('tip',tip);
+  show('lesson',!!tip && !modal && !userPaused && !currentError && (combat||!!element('objective-detail').hidden));
   const liberated=destination&&state.progress.restoredIds.includes('q11-r6');
-  text('objective',liberated?'Свободный перевал':next?.id==='q11-s6'?'Путь к логову открыт':next?next.name:destination?'Путь к логову открыт':'Долина оживает');
-  text('objective-hint',liberated?'Дозор на Околице и Охота в засеке доступны через разведку. Загляните в Книгу.':next?.id==='q11-s6'?'Логово Горыныча — к востоку от Обзорного холма.':destination&&!next?'Идите к востоку от Обзорного холма. Баня и двор остаются добровольными.':destination&&state.progress.restoredIds.includes('q11-r1')&&!state.progress.restoredIds.includes('q11-r3')&&!state.progress.restoredIds.includes('q11-r4')?'Выберите засеку или чащу. Для Дозора разведайте Околицу снова.':next?(view.canScout&&view.encounter?.id===next.id?'Разведайте угрозу и решите, готовы ли войти.':next.objective):'Используйте мастерскую и попробуйте другой стиль боя.');
+  text('objective',travel?'Отправьтесь в Лесоречье':liberated?'Свободный перевал':next?.id==='q11-s6'?'Путь к логову открыт':next?next.name:destination?'Путь к логову открыт':'Долина оживает');
+  text('objective-hint',travel?'Карта → Отправиться в Лесоречье. '+chapterGuide(save.restoredIds).next:liberated?'Глава завершена. Следующий регион пока закрыт. В разведке доступны Дозор на Околице и Охота в засеке.':next?.id==='q11-s6'?'Логово Горыныча — к востоку от Обзорного холма.':destination&&!next?'Идите к востоку от Обзорного холма. Баня и двор остаются добровольными.':destination&&state.progress.restoredIds.includes('q11-r1')&&!state.progress.restoredIds.includes('q11-r3')&&!state.progress.restoredIds.includes('q11-r4')?'Выберите засеку или чащу. Для Дозора разведайте Околицу снова.':next?(view.canScout&&view.encounter?.id===next.id?'Разведайте угрозу и решите, готовы ли войти.':next.objective):'Используйте мастерскую и попробуйте другой стиль боя.');
   show('journey', !combat && state.phase !== 'result'); show('battle-top', combat); const warning=view.boss?.telegraph;
   const namedMove=warning?.move&&eliteLabels[warning.move];
   const heart=state.enemies.find(e=>e.definitionId===SOURCE&&e.telegraph);
@@ -537,6 +543,7 @@ function updateUI(): void {
   syncDialogFocus();
 }
 
+button('skip-tip').addEventListener('click',()=>{tips.skip();show('lesson',false);});
 button('map-open').addEventListener('click',()=>{if(state&&canReadMap()&&['world','arena'].includes(state.phase))openModal('map');});
 button('route-compass').addEventListener('click',()=>openModal('map'));
 button('map-close').addEventListener('click',()=>openModal(null));
@@ -687,7 +694,7 @@ async function boot(): Promise<void> {
     onError: fail,
     onContextLost() { suspend(); text('pause-text', 'Графика была приостановлена. Дождитесь восстановления и продолжите.'); },
     onContextRestored() { text('pause-text', 'Изображение восстановлено. Можно продолжить.'); updateUI(); },
-    onTarget(targetId) { if (inputEnabled() && state?.phase === 'arena') command(state, { type: 'target', id: targetId }); },
+    onTarget(targetId) { if (inputEnabled() && state?.phase === 'arena' && command(state, { type: 'target', id: targetId }) && targetId) tips.select(); },
     onFrame(time) {
       if (!state) return;
       if (paused() || state.phase === 'scout' || state.phase === 'result') clock.reset(time);

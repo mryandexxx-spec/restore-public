@@ -119,7 +119,7 @@ function heroMaxHp(content: Content, progress: ProgressView, id: string): number
   return hp;
 }
 export const weaponLevelMultiplier = (level: number) => 1 + 0.12 * (level - 1);
-function ownedDamageScale(content: Content, progress: ProgressView, heroId: string): number {
+export function ownedDamageScale(content: Content, progress: Pick<ProgressView,'heroes'|'items'|'equipment'>, heroId: string): number {
   const hero = getDefinition(content.heroes, heroId), item = progress.items[progress.equipment[heroId]!]!;
   return hero.damageScale * (1 + 0.08 * (progress.heroes[heroId]!.level - 1)) * weaponLevelMultiplier(item.level);
 }

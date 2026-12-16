@@ -5,6 +5,7 @@ import {WORLD_MAP,pathPoints,type PlayableMap} from './graybox-layout.js';
 import {stateMap} from './graybox-art.js';
 import {chapterGuide,navigationPath,worldDestination} from './map-navigation.js';
 import {project} from './projection.js';
+const symbols:Record<string,string>={village:'⌂',outskirts:'⚑',bath:'♨',barricade:'⚔',thicket:'✧',yard:'⚒',lair:'♛',secret:'◆',ruins:'◇',source:'✧'};
 export class MapUI {
  private lastRestored?:readonly string[];
  private worldGuide=chapterGuide([]);
@@ -20,6 +21,11 @@ export class MapUI {
  }
  update(state:GameState,visible:boolean):void {
   const map=stateMap(state);this.compass.hidden=!map||!['world','arena'].includes(state.phase);if(!map){
+   if(state.phase==='world'&&state.regionId==='borderland'&&state.progress.restoredIds.includes('old-forge')){
+    this.compass.hidden=false;
+    this.compass.classList.add('travel-link');
+    this.compass.textContent='Отправьтесь в Лесоречье · Карта';
+   }
    if(visible&&this.signature!=='intro-'+state.phase){
     this.list.replaceChildren();delete this.list.dataset.signature;
     const journey=chapterGuide(state.progress.restoredIds);
@@ -33,6 +39,7 @@ export class MapUI {
    }
    return;
   }
+  this.compass.classList.remove('travel-link');
   const world=map===WORLD_MAP;
   if(world&&this.lastRestored!==state.progress.restoredIds){
    this.lastRestored=state.progress.restoredIds;
@@ -59,9 +66,11 @@ export class MapUI {
     else if(!near)this.compass.textContent=place.name;
     if(state.enemies.some(e=>e.telegraph)||state.tactics?.fields?.length||state.tactics?.incoming?.length)this.compass.hidden=true;
   }
+  const number=map.places.filter(p=>p.id!=='secret'||visited('secret')).findIndex(p=>p.id===place.id)+1;
+  if(!production||!near)this.compass.textContent=number+' · '+this.compass.textContent;
   if(!visible)return;
   this.canvas.classList.remove('map-intro');
-  this.hint.textContent=guide?.summary??'Три тропы к источнику на востоке. Засовы избы и поляны открывают сокращения до конца боя.';
+  this.hint.textContent='Выберите место. Стрелка ведёт по тропе. '+(guide?.summary??'Гребень — простор для манёвра. Изба — короткий путь. Через болото можно добраться до печати. '+(opened?'Эхо снято.':'Разбейте печать, чтобы убрать повторный удар.'));
   const signature=[this.routeSignature,opened,known,Math.round(state.player.x/25),Math.round(state.player.y/25)].join(':');if(signature===this.signature)return;this.signature=signature;
   const revealed=(id:string)=>id!=='secret'||(state.visitedPlaces??[]).includes('secret');
   const lines=map.paths.filter(path=>path.id!=='final-seal'&&revealed(path.from)&&revealed(path.to)).map(path=>{const open=(!world||path.id!=='final'||guide?.ready)&&(!path.requires||state.progress.restoredIds.includes(path.requires))&&(!path.openAt||(state.visitedPlaces??[]).includes(path.openAt));return '<polyline points="'+pathPoints(map,path).map(p=>p.x+','+p.y).join(' ')+'" fill="none" stroke="'+(open?'#aab884':'#a66f5b')+'" stroke-width="55"'+(open?'':' stroke-dasharray="65 45"')+'/>';}).join('');
@@ -71,7 +80,7 @@ export class MapUI {
   const route='<polyline points="'+[state.player,...this.path].map(p=>p.x+','+p.y).join(' ')+'" fill="none" stroke="#e9d49a" stroke-width="20"/>';
   this.canvas.innerHTML='<svg role="img" aria-label="Схема маршрутов и положение героя" viewBox="0 0 '+map.bounds.width+' '+map.bounds.height+'">'+lines+route+nodes+'<circle cx="'+state.player.x+'" cy="'+state.player.y+'" r="70" fill="#e9faf8" stroke="#203b35" stroke-width="25"/></svg>';
   const listSignature=[map.id,opened,known,state.visitedPlaces?.join(),this.target,state.progress.restoredIds.join(),revealed('secret')].join(':');
-  if(this.list.dataset.signature!==listSignature){this.list.dataset.signature=listSignature;this.list.innerHTML=visiblePlaces.map((p,i)=>'<button data-place="'+p.id+'" aria-pressed="'+(p.id===this.target)+'"><b>'+(i+1)+'. '+p.name+(marked(p.id)?' ✓':'')+'</b><small>'+(hints[p.id]??p.hint)+'</small></button>').join('');}
+  if(this.list.dataset.signature!==listSignature){this.list.dataset.signature=listSignature;this.list.innerHTML=visiblePlaces.map((p,i)=>'<button data-place="'+p.id+'" aria-pressed="'+(p.id===this.target)+'"><b>'+(i+1)+'. '+(symbols[p.id]?symbols[p.id]+' ':'')+p.name+(marked(p.id)?' ✓':'')+'</b><small>'+(hints[p.id]??p.hint)+'</small></button>').join('');}
  }
  reset():void{this.target='';this.signature=this.routeSignature='';}
 }
