@@ -1,8 +1,10 @@
 # RESTORE — game foundation
 
-[Open the game](https://mryandexxx-spec.github.io/restore-public/game/) · v0.1.12
+[Open the game](https://mryandexxx-spec.github.io/restore-public/game/) · v0.1.13
 
 In **Карта → Лесоречье**, clear Околица, then Лесная засека and Заклятая чаща in either order. The eastern pass leads to Змей Горыныч. Tap a head to prioritize it, sidestep the marked attacks and strike between combinations. The bath and workshop are optional.
+The map now marks restored sites and shows the remaining seals. Visit **Проклятый двор** to rescue the smith. Select **Мастерская** near the yard to spend supplies on an owned weapon.
+
 
 **Книга** opens the illustrated field guide. Sightings and victories are recorded from v0.1.12 onward. Previous clears remain intact. Scout liberated Околица for Дозор (+1 supply) or Лесная засека for a rotating Охота (+2). A loss leaves the same hunt available. Both use the normal attempt cost. The previous bestiary URL opens the campaign. The isolated developer profile remains available via `?combat=bestiary-lab`.
 

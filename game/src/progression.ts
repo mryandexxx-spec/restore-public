@@ -330,6 +330,15 @@ export function getUpgradeQuote(save: SaveSnapshot, itemId: string, config: Ledg
 }
 // Changes that persist across section retirement cannot be reversed by a newer snapshot.
 function checkTrail(previous:BattleResume,next:BattleResume){
+  // A later tick cannot undo a defeated wave or move its announced arrival.
+  // A living upyr can heal, so monotonic HP is not universal.
+  const a=previous.waveArrival,b=next.waveArrival;
+  if(previous.waveIndex!==null&&(
+    next.waveIndex===null||next.waveIndex<previous.waveIndex||
+    previous.enemies.some(e=>e.hp===0&&!next.enemies.some(n=>n.id===e.id&&n.hp===0))||
+    a&&(next.waveIndex===previous.waveIndex?
+      !b||a.tick!==b.tick||a.x!==b.x||a.y!==b.y:next.tick<a.tick)
+  ))fail('session','Attempt reversed a wave or changed its announced arrival');
   if(previous.arenaId!==THICKET&&previous.arenaId!==LAIR)return;
   if(previous.visitedPlaces.some(id=>!next.visitedPlaces.includes(id))||
     previous.enemies.some(e=>next.enemies.some(n=>e.id===n.id&&n.hp>e.hp)))

@@ -3,9 +3,11 @@ import type {GameState} from './core.js';
 import {getZone} from './core.js';
 import {WORLD_MAP,pathPoints,type PlayableMap} from './graybox-layout.js';
 import {stateMap} from './graybox-art.js';
-import {navigationPath,worldDestination} from './map-navigation.js';
+import {chapterGuide,navigationPath,worldDestination} from './map-navigation.js';
 import {project} from './projection.js';
 export class MapUI {
+ private lastRestored?:readonly string[];
+ private worldGuide=chapterGuide([]);
  target='';private signature='';private path:Array<{x:number;y:number}>=[];private routeSignature='';
  constructor(private canvas:HTMLElement,private list:HTMLElement,private hint:HTMLElement,private compass:HTMLElement){
   list.addEventListener('click',event=>{const target=(event.target as Element).closest<HTMLElement>('[data-place]');if(target){this.target=target.dataset.place!;this.signature='';}});
@@ -17,10 +19,25 @@ export class MapUI {
   return place;
  }
  update(state:GameState,visible:boolean):void {
-  const map=stateMap(state);this.compass.hidden=!map||!['world','arena'].includes(state.phase);if(!map)return;
+  const map=stateMap(state);this.compass.hidden=!map||!['world','arena'].includes(state.phase);if(!map){
+   if(visible&&this.signature!=='intro-'+state.phase){
+    this.list.replaceChildren();delete this.list.dataset.signature;
+    this.hint.textContent=state.phase==='world'?'Через лес лежит путь к логову Горыныча. Начните с Околицы. Чтобы вернуться в долину, откройте карту в поселении.':'Завершите бой или отступите, чтобы путешествовать.';
+    this.canvas.textContent=state.phase==='world'?'Лесоречье':'Бой на арене';
+    this.canvas.classList.add('map-intro');
+    this.signature='intro-'+state.phase;
+   }
+   return;
+  }
+  const world=map===WORLD_MAP;
+  if(world&&this.lastRestored!==state.progress.restoredIds){
+   this.lastRestored=state.progress.restoredIds;
+   this.worldGuide=chapterGuide(this.lastRestored);
+  }
+  const guide=world?this.worldGuide:null;
   const place=this.route(state,map),near=Math.hypot(state.player.x-place.x,state.player.y-place.y)<190,waypoint=this.path[0],p=project(state.player.x,state.player.y),q=waypoint?project(waypoint.x,waypoint.y):p;
   const angle=Math.atan2(q.y-p.y,q.x-p.x);this.compass.style.setProperty('--bearing',angle+'rad');
-  this.compass.textContent=near?place.name+' · '+place.hint:this.path.length?place.name+' · Карта: выбрать путь':'Проход закрыт · нужны засека S3 и чаща S4';
+  this.compass.textContent=near?place.name+' · '+(guide?.hints[place.id]??place.hint):this.path.length?place.name+' · Карта: выбрать путь':guide?.next??'Путь пока закрыт';
   const production=state.content.encounters.find(e=>e.id===state.encounterId)?.arenaId===THICKET;
   const opened=state.enemies.some(e=>e.definitionId===SEAL&&!e.hp);
   const known=state.progress.rewardedIds.includes(CACHE);
@@ -31,7 +48,7 @@ export class MapUI {
     hut:visited('hut')?'Засов к гребню открыт. Севернее видны следы.':'У избы можно открыть путь к гребню.',
     glade:visited('glade')?'Открыт путь к избе. На юге — печать.':'На поляне можно открыть путь к избе.',
     source:opened?'Уходите из круга.':'За первым ударом следует эхо.'
-  }:{};
+  }:guide?.hints??{};
   if(production){
     const here=map.places.find(a=>Math.hypot(a.x-state.player.x,a.y-state.player.y)<170);
     if(here&&hints[here.id])this.compass.textContent=here.name+' · '+hints[here.id];
@@ -39,16 +56,18 @@ export class MapUI {
     if(state.enemies.some(e=>e.telegraph)||state.tactics?.fields?.length||state.tactics?.incoming?.length)this.compass.hidden=true;
   }
   if(!visible)return;
-  this.hint.textContent=map===WORLD_MAP?'Мир: S1 → S3/S4 в любом порядке → S6 Горыныч. S2, S5 необязательны. Выберите ориентир для указателя.':'Приключение: три пути к восточному источнику. Тайник и руины необязательны. Засовы избы и поляны открывают сокращения только в этой попытке.';
+  this.canvas.classList.remove('map-intro');
+  this.hint.textContent=guide?.summary??'Три тропы к источнику на востоке. Засовы избы и поляны открывают сокращения до конца боя.';
   const signature=[this.routeSignature,opened,known,Math.round(state.player.x/25),Math.round(state.player.y/25)].join(':');if(signature===this.signature)return;this.signature=signature;
   const revealed=(id:string)=>id!=='secret'||(state.visitedPlaces??[]).includes('secret');
-  const lines=map.paths.filter(path=>revealed(path.from)&&revealed(path.to)).map(path=>{const open=(!path.requires||state.progress.restoredIds.includes(path.requires))&&(!path.openAt||(state.visitedPlaces??[]).includes(path.openAt));return '<polyline points="'+pathPoints(map,path).map(p=>p.x+','+p.y).join(' ')+'" fill="none" stroke="'+(open?'#aab884':'#a66f5b')+'" stroke-width="55"'+(open?'':' stroke-dasharray="65 45"')+'/>';}).join('');
+  const lines=map.paths.filter(path=>path.id!=='final-seal'&&revealed(path.from)&&revealed(path.to)).map(path=>{const open=(!world||path.id!=='final'||guide?.ready)&&(!path.requires||state.progress.restoredIds.includes(path.requires))&&(!path.openAt||(state.visitedPlaces??[]).includes(path.openAt));return '<polyline points="'+pathPoints(map,path).map(p=>p.x+','+p.y).join(' ')+'" fill="none" stroke="'+(open?'#aab884':'#a66f5b')+'" stroke-width="55"'+(open?'':' stroke-dasharray="65 45"')+'/>';}).join('');
   const visiblePlaces=map.places.filter(p=>revealed(p.id));
-  const nodes=visiblePlaces.map((p,i)=>'<circle cx="'+p.x+'" cy="'+p.y+'" r="110" fill="'+(this.target===p.id?'#926630':visited(p.id)?'#27736b':p.optional?'#737f68':'#536b4b')+'"/><text x="'+p.x+'" y="'+(p.y+40)+'" text-anchor="middle" fill="#fff1cd" font-size="120">'+(i+1)+'</text>').join('');
+  const marked=(id:string)=>guide?.cleared.has(id)??visited(id);
+  const nodes=visiblePlaces.map((p,i)=>'<circle cx="'+p.x+'" cy="'+p.y+'" r="110" fill="'+(this.target===p.id?'#926630':marked(p.id)?'#27736b':p.optional?'#737f68':'#536b4b')+'"/><text x="'+p.x+'" y="'+(p.y+40)+'" text-anchor="middle" fill="#fff1cd" font-size="120">'+(i+1)+'</text>').join('');
   const route='<polyline points="'+[state.player,...this.path].map(p=>p.x+','+p.y).join(' ')+'" fill="none" stroke="#e9d49a" stroke-width="20"/>';
   this.canvas.innerHTML='<svg role="img" aria-label="Схема маршрутов и положение героя" viewBox="0 0 '+map.bounds.width+' '+map.bounds.height+'">'+lines+route+nodes+'<circle cx="'+state.player.x+'" cy="'+state.player.y+'" r="70" fill="#e9faf8" stroke="#203b35" stroke-width="25"/></svg>';
   const listSignature=[map.id,opened,known,state.visitedPlaces?.join(),this.target,state.progress.restoredIds.join(),revealed('secret')].join(':');
-  if(this.list.dataset.signature!==listSignature){this.list.dataset.signature=listSignature;this.list.innerHTML=visiblePlaces.map((p,i)=>'<button data-place="'+p.id+'" aria-pressed="'+(p.id===this.target)+'"><b>'+(i+1)+'. '+p.name+(visited(p.id)?' ✓':'')+'</b><small>'+(hints[p.id]??p.hint)+'</small></button>').join('');}
+  if(this.list.dataset.signature!==listSignature){this.list.dataset.signature=listSignature;this.list.innerHTML=visiblePlaces.map((p,i)=>'<button data-place="'+p.id+'" aria-pressed="'+(p.id===this.target)+'"><b>'+(i+1)+'. '+p.name+(marked(p.id)?' ✓':'')+'</b><small>'+(hints[p.id]??p.hint)+'</small></button>').join('');}
  }
  reset():void{this.target='';this.signature=this.routeSignature='';}
 }

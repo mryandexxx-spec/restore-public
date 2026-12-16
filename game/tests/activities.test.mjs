@@ -76,3 +76,32 @@ test('hunt rotation requires victory, one settlement and no second recruit',()=>
  assert.equal(save.guide.likho,2);
  assert.equal(activityAt(c,save,'q11-s3').id,'hunt-woods');
 });
+
+import {chapterGuide} from '../test-build/map-navigation.js';
+test('the map follows committed progress and both seal orders, without stale directions after the pass',()=>{
+ for(const [first,other] of [[3,'Заклятая чаща'],[4,'Лесная засека']]){
+  const half=chapterGuide(['q11-r1','q11-r'+first]);
+  assert.equal(half.ready,false);assert.ok(half.hints.lair.includes(other));
+  assert.match(half.hints.lair,/1\/2/);assert.match(half.summary,/2\/6/);
+ }
+ const done=chapterGuide(['q11-r1','q11-r3','q11-r4','q11-r6']);
+ assert.equal(done.ready,true);assert.match(done.hints.lair,/свободен/);
+ assert.match(done.hints.barricade,/Охота/);assert.match(done.hints.outskirts,/Дозор/);
+ assert.equal(done.cleared.size,4);assert.ok(!done.cleared.has('yard'));
+ assert.match(chapterGuide([...c.restorations.map(r=>r.id)]).summary,/6\/6/);
+});
+test('a later snapshot cannot move a promised wave or undo a defeated enemy',()=>{
+ const save=enter(win(enter(fresh(),'q11-s1')),'watch'),s=load(save);
+ const early=captureBattle(s);
+ for(let i=0;i<2400&&!s.waveArrival;i++)step(s,{x:0,y:0,ability1:true,ability2:true});
+ assert.ok(s.waveArrival);
+ const checkpoint=(save,resume)=>applyAction(save,{type:'checkpoint-battle',sessionId:'watch',runId:'owner',resume},c,Q2_LEDGER).save;
+ const prior=checkpoint(save,captureBattle(s)),changed=captureBattle(s);
+ changed.waveArrival.tick--;
+ assert.throws(()=>checkpoint(prior,changed),/announced arrival/);
+ for(let i=0;i<90;i++)step(s,{x:0,y:0});
+ const next=checkpoint(prior,captureBattle(s));assert.equal(s.waveIndex,1);
+ early.tick=s.tick+1;
+ assert.throws(()=>checkpoint(next,early),/reversed a wave/);
+ assert.equal(next.attemptLedger.watch.status,'reserved');
+});
