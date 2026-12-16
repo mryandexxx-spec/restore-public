@@ -5,11 +5,16 @@ import {MapUI} from './map-ui.js';
 import {WORLD_MAP} from './graybox-layout.js';
 import './style.css';
 import './ui-r5.css';
+import './polish.css';
+import {pages} from './homecoming.js';
+import {FieldTips} from './field-tips.js';
+const tips=new FieldTips();
+import { itemProfile, upgradeDetails } from './party.js';
 import { CollectionUI, installUIFactory, icon, portrait, skillIcons, skillLabels, artURL, syncDialogFocus } from './ui-factory.js';
 installUIFactory();
 import { factoryContent, unifiedContent } from './factory-content.js';
 import { DEFAULT_CONTENT, getDefinition } from './content.js';
-import { createState, applyProgress, command, getCheckpoint, getView, step, getAbility, canAimSecond, type GameState } from './core.js';
+import { createState, applyProgress, command, getCheckpoint, getView, step, combatNote, approachHint, getWeapon, getAbility, canAimSecond, type GameState } from './core.js';
 import { Q2_LEDGER, ProgressionError, applyAction, canonical, getUpgradeQuote, toProgressView, attemptQuote, type CommitResult, type Operation, type SaveAction, type SaveSnapshot } from './progression.js';
 import { openPersistence, type GameStore } from './persistence.js';
 import {captureBattle,restoreBattle} from './battle-resume.js';
@@ -263,7 +268,10 @@ function finishEncounter(): void {
   });
 }
 function returnToWorld(): void {
+  const result=state?.result;
   if (!canAct() || !state || !command(state, { type: 'return' })) return;
+  if(result?.committed && result.kind==='victory' && result.firstClear && pages[result.restorationId])
+    renderer?.welcome(result.restorationId);
   modal = null; mapUI.reset(); resetInputs(); saveWorld(); updateUI();
 }
 function navigateScout(action:'scout'|'decline'):void {
@@ -381,10 +389,12 @@ function renderUpgrades(): void {
   text('stock','Припасы · '+save.balances.supplies);
   element('upgrade-items').replaceChildren();
   for (const [itemId, item] of Object.entries(save.items)) {
-    const weapon = getDefinition(gameContent.weapons, item.definitionId), quote = getUpgradeQuote(save, itemId,Q2_LEDGER), owner = Object.entries(save.equipment).find(([, value]) => value === itemId)?.[0];
+    const {weapon, owner} = itemProfile(gameContent, save, itemId), quote = getUpgradeQuote(save, itemId,Q2_LEDGER);
     const row = document.createElement('div'); row.className = 'upgrade-card'; row.dataset.item = itemId;
     const description = document.createElement('div'), heading = document.createElement('h3'), info = document.createElement('p');
-    heading.textContent = weapon.name + ' · ур. ' + item.level; info.textContent = owner ? getDefinition(gameContent.heroes, owner).name : 'Свободный экземпляр'; if(!quote.available&&item.level<Q2_LEDGER.upgrade.maximumLevel)info.textContent+=' · Не хватает '+(quote.amount-save.balances.supplies!)+' прип.'; description.append(heading, info);
+    heading.textContent = weapon.name + ' · ур. ' + item.level;
+    info.textContent = (owner?.name ?? 'Свободный экземпляр') + ' · ' + upgradeDetails(item.level, quote, save.balances[quote.resourceId]!, Q2_LEDGER.upgrade.maximumLevel);
+    description.append(heading, info);
     const improve = document.createElement('button'); improve.className = 'secondary'; improve.id = 'upgrade-' + itemId;
     improve.textContent = item.level >= Q2_LEDGER.upgrade.maximumLevel ? 'Максимум' : 'Ур. '+quote.nextLevel+' · '+quote.amount+' ◇'; improve.disabled = saving || !quote.available;
     improve.addEventListener('click', () => {
@@ -394,17 +404,41 @@ function renderUpgrades(): void {
   }
 }
 const mapUI=new MapUI(element('map-canvas'),element('map-places'),element('map-hint'),element('route-compass'));
+// Quoting copies the ledger. Refresh on a new ACK or the next minute, not
+// on every HUD repaint. Attempt reservations still quote at confirmation.
+let quoteSave:SaveSnapshot|null=null, quoteUntil=0;
+function energyDisplay(save:SaveSnapshot,now:number) {
+  if(save===quoteSave && now<quoteUntil)return;
+  quoteSave=save;
+  const quote=attemptQuote(save,Q2_LEDGER,now);
+  show('energy',!!quote);
+  if(!quote)return;
+  const {available,capacity,nextAt}=quote;
+  const label=available+'/'+capacity;
+  text('energy','ϟ '+label);
+  element('energy').setAttribute('aria-label','Энергия '+label);
+  const wait=available<capacity?' · +1 через '+Math.max(1,Math.ceil((nextAt-now)/60000))+' мин':'';
+  text('map-energy','Энергия '+label+wait+' · Бои долины бесплатны');
+  quoteUntil=Math.min(now+60000,available<capacity?nextAt:Infinity);
+}
 function updateUI(): void {
   if (!state || !save) return;
+  energyDisplay(save,Date.now());
   mapUI.update(state,modal==='map');
   const view = getView(state), combat = state.phase === 'arena', currentError = !!error;
   element('app').dataset.phase=state.phase;
   text('region-name', getDefinition(gameContent.regions, state.regionId).name); text('supplies', String(save.balances.supplies ?? 0));
   const destination=state.regionId===WORLD_MAP.id?worldDestination(gameContent,state.progress.restoredIds):null;
   const next=destination?gameContent.encounters.find(e=>e.id===destination.encounterId)??null:view.nextEncounter;
+  const travel=!destination && state.regionId==='borderland' && state.progress.restoredIds.includes('old-forge');
+  const tip=tips.read(state,view);
+  text('tip',tip);
+  element('lesson').classList.toggle('pointing',tips.bearing!==null);
+  if(tips.bearing!==null)element('lesson').style.setProperty('--tip-angle',tips.bearing+'rad');
+  show('lesson',!!tip && !modal && !userPaused && !currentError && (combat||!!element('objective-detail').hidden));
   const liberated=destination&&state.progress.restoredIds.includes('q11-r6');
-  text('objective',liberated?'Свободный перевал':next?.id==='q11-s6'?'Путь к логову открыт':next?next.name:destination?'Путь к логову открыт':'Долина оживает');
-  text('objective-hint',liberated?'Дозор на Околице и Охота в засеке доступны через разведку. Загляните в Книгу.':next?.id==='q11-s6'?'Логово Горыныча — к востоку от Обзорного холма.':destination&&!next?'Идите к востоку от Обзорного холма. Баня и двор остаются добровольными.':destination&&state.progress.restoredIds.includes('q11-r1')&&!state.progress.restoredIds.includes('q11-r3')&&!state.progress.restoredIds.includes('q11-r4')?'Выберите засеку или чащу. Для Дозора разведайте Околицу снова.':next?(view.canScout&&view.encounter?.id===next.id?'Разведайте угрозу и решите, готовы ли войти.':next.objective):'Используйте мастерскую и попробуйте другой стиль боя.');
+  text('objective',travel?'Отправьтесь в Лесоречье':liberated?'Свободный перевал':next?.id==='q11-s6'?'Путь к логову открыт':next?next.name:destination?'Путь к логову открыт':'Долина оживает');
+  text('objective-hint',travel?'Карта → Отправиться в Лесоречье. '+chapterGuide(save.restoredIds).next:liberated?'Глава завершена. Следующий регион пока закрыт. В разведке доступны Дозор на Околице и Охота в засеке.':next?.id==='q11-s6'?'Логово Горыныча — к востоку от Обзорного холма.':destination&&!next?'Идите к востоку от Обзорного холма. Баня и двор остаются добровольными.':destination&&state.progress.restoredIds.includes('q11-r1')&&!state.progress.restoredIds.includes('q11-r3')&&!state.progress.restoredIds.includes('q11-r4')?'Выберите засеку или чащу. Для Дозора разведайте Околицу снова.':next?(view.canScout&&view.encounter?.id===next.id?'Разведайте угрозу и решите, готовы ли войти.':next.objective):'Используйте мастерскую и попробуйте другой стиль боя.');
   show('journey', !combat && state.phase !== 'result'); show('battle-top', combat); const warning=view.boss?.telegraph;
   const namedMove=warning?.move&&eliteLabels[warning.move];
   const heart=state.enemies.find(e=>e.definitionId===SOURCE&&e.telegraph);
@@ -415,6 +449,10 @@ function updateUI(): void {
     bar.max=view.maxBossHp;bar.value=view.bossHp;
   }
   text('battle-name', dragon?(namedMove??'Горыныч')+' · '+state.enemies.filter(e=>e.hp>0).length+'/3':heart?(heart.echoPending?'Эхо печати':'Удар чар'):state.waveArrival?'Волна '+((state.waveIndex??0)+2)+' · '+Math.ceil((state.waveArrival.tick-state.tick)/60)+' с':(namedMove?(warning?.second?'Второй свист':namedMove):(view.encounter?.name ?? '')) + (view.wave ? ' · '+view.wave.current+'/'+view.wave.total : ''));
+  const note=combat ? combatNote(state) : null;
+  const hint=combat&&!view.targetId&&!state.waveArrival?approachHint(state,getWeapon(state).range):'';
+  text('combat-note',note?.text??(hint?'Авто · '+hint:''));
+  show('combat-note',!!(note||hint));
   show('combat-actions', combat); show('world-help', !combat); show('explore', state.phase === 'world' && (view.canScout || !view.service));
   button('explore').disabled = !view.canScout || !(canAct()||canQueueScout()) || userPaused || !!modal;
   const repeat=state.progress.restoredIds.includes(view.encounter?.restorationId??'');
@@ -435,7 +473,7 @@ function updateUI(): void {
     const progress=key==='ultimate'?view.ultimate/view.ultimateMax:1-view.cooldowns[key]/Math.max(.001,view.hero.skills[key].cooldown);
     const fill=Math.max(0,Math.min(1,progress))*100+'%';if(control.style.getPropertyValue('--progress')!==fill)control.style.setProperty('--progress',fill);
     const ability=getAbility(state,key);
-    const label=view.tactical&&key==='ability2'&&view.hero.id==='ivan'?'Точный выстрел':skillLabels[view.hero.id]?.[j]??ability.name;
+    const label=view.hero.id==='ivan'?ability.name:skillLabels[view.hero.id]?.[j]??ability.name;
     if(control.querySelector('span')!.textContent!==label)control.querySelector('span')!.textContent=label;
     control.setAttribute('aria-label',ability.name+(key==='ultimate'?' · заряд '+Math.floor(progress*100)+'%':view.cooldowns[key]>0?' · готовность через '+view.cooldowns[key].toFixed(1)+' с':' · готово'));
   }
@@ -462,14 +500,17 @@ function updateUI(): void {
     const extra=encounter.activity?undefined:activityAt(gameContent,save,encounter.id);
     show('activity',!!encounter.activity||!!extra);
     button('activity').disabled=!canAct();
-    text('activity',extra?'Выбрать · '+extra.name:'К обычному бою');
+    text('activity',extra?'Выбрать · '+extra.name+' · +'+extra.activity!.supplies+' прип.':'К обычному бою');
     text('scout-title', encounter.name);
     text('scout-consequence', encounter.activity?'Место останется свободным при любом исходе.':getDefinition(gameContent.restorations,encounter.restorationId).description);
     element('scout-place-icon').innerHTML=icon(getDefinition(gameContent.restorations,encounter.restorationId).kind==='workshop'?'crush':'miniBridge');
     text('scout-status',preparingEncounter?'Подготавливаем противников…':save.restoredIds.includes(encounter.restorationId)?'Место восстановлено':'После победы · место оживёт');
     const partyKey=save.checkpoint.squadIds.join('|');
     if(element('scout-party').dataset.signature!==partyKey){element('scout-party').dataset.signature=partyKey;element('scout-party').innerHTML=save.checkpoint.squadIds.map(id=>'<div>'+portrait(id,getDefinition(gameContent.heroes,id).name)+'<span>'+getDefinition(gameContent.heroes,id).name+'</span></div>').join('');} text('scout-enemies', encounter.id==='q11-s6'?'Змей Горыныч':'Противники: ' + encounter.enemySpawns.map(e => getDefinition(gameContent.enemies, e.enemyId).name).join(', '));
-    text('scout-threat', encounter.threat); text('scout-objective', encounter.objective);
+    const tactic=encounter.id==='q11-s6'?' Вблизи зацепите две головы одним взмахом. Издали шагните поперёк огненного шара, затем стреляйте.':
+      encounter.id==='watch'?' Берегите лечение до третьей волны.':
+      encounter.id==='q11-s1'?' Замедлите врага Ягой и ударьте волной Стража, чтобы открыть его для отряда.':'';
+    text('scout-threat', encounter.threat+tactic); text('scout-objective', encounter.objective);
     text('scout-reward', encounter.activity?'За каждую победу · припасы +'+encounter.activity.supplies:save.rewardedIds.includes(encounter.rewardId) ? encounter.id==='q11-s4'&&!save.rewardedIds.includes(CACHE)?'Тайник ещё не получен. Найдите его и победите для +1 припаса.':'Обычный повтор без награды.' : encounter.id==='q11-s6'?'Освободите пленников и откройте перевал.':reward.recruit?.hero==='vasilisa'?'За победу — Василиса с чудесным зеркальцем.':reward.recruit?'За первую победу — Добрыня с клинком и проход к холму.': (reward.resources.supplies??0)>0?'Первое освобождение · припасы +' + reward.resources.supplies:'Первое освобождение: восстановление места и открытие пути.');
     const quote=encounter.tacticalRules==='reference-v1'?attemptQuote(save,Q2_LEDGER,Date.now()):null;
     show('scout-cost',!!quote);
@@ -489,13 +530,13 @@ function updateUI(): void {
       seal.innerHTML=badge===reward.recruit?.hero?portrait(badge,getDefinition(gameContent.heroes,badge).name):icon(badge);
     }
     text('result-kicker',result.committed?'ЛЕТОПИСЬ · ПОДТВЕРЖДЕНО':'ЛЕТОПИСЬ · СОХРАНЕНИЕ');
-    text('result-title', result.kind === 'victory' ? result.committed ? result.firstClear?'Место снова живёт':'Повторная победа' : 'Победа — сохраняем результат' : result.kind === 'retreat' ? 'Возвращение к дороге' : 'Отряд отступил');
+    text('result-title', result.kind === 'victory' ? result.committed ? result.firstClear?'Место снова живёт':'Повторная победа' : 'Победа — сохраняем результат' : result.kind === 'retreat' ? 'Отряд отступил' : 'Поражение');
     const road=state.regionId===WORLD_MAP.id?chapterGuide(save.restoredIds):null;
     const site=WORLD_MAP.places.find(p=>p.encounterId===result.encounterId);
     const story=road&&site&&site.id!=='lair'?
       (result.firstClear?restored.description+' ': '')+(site.id==='outskirts'||site.id==='barricade'?road.hints[site.id]:road.next)
       :restored.description;
-    text('result-text', result.kind === 'victory' ? result.committed ? story : 'Подтверждаем награду и восстановление на устройстве.' : 'Награда за этот бой не начислена. Прежние достижения остались с вами.');
+    text('result-text', result.kind === 'victory' ? result.committed ? story : 'Подтверждаем награду и восстановление на устройстве.' : (result.kind==='defeat'?'Все герои пали.':'Вы покинули бой.')+' Награды нет. Прежние достижения сохранены.');
     const attempt=activeAttemptId?save.attemptLedger?.[activeAttemptId]:null;
     const energy=attempt?.status==='settled'?' Энергия списана: '+attempt.spent+'.'+(attempt.spent!<attempt.cost?' Остаток резерва возвращён.':''):'';
     text('result-reward', (result.committed ? result.kind === 'victory' ? result.firstClear ? (reward.recruit?getDefinition(gameContent.heroes,reward.recruit.hero).name+' в коллекции. Можно добавить в отряд. ':supplies>=5?'Получено '+supplies+' припасов. ':supplies>0?'Припасы +'+supplies+'. ':'')+'Восстановление сохранено.' : 'Первая награда уже получена. Сохранённое восстановление осталось с вами.' : 'Результат сохранён. Следующий обычный бой начнётся с полным здоровьем.' : 'Записываем результат на устройство…')+(result.cacheAwarded?' Тайник +1 припас.':'')+energy);
@@ -504,6 +545,26 @@ function updateUI(): void {
       text('result-title',activity.site==='q11-s1'?'Дозор завершён':'Охота завершена');
       text('result-text',activity.site==='q11-s1'?'Околица в безопасности. Дозор можно повторить.':'У засеки замечены свежие следы. Следующая охота уже доступна.');
       text('result-reward','Припасы +'+activity.supplies+' · Книга обновлена.'+energy);
+    }
+    const page=result.committed&&result.kind==='victory'&&result.firstClear&&pages[restored.id];
+    const picture=element('homecoming');
+    show('homecoming',!!page);
+    show('resident',!!page);
+    show('result-seal',!page||!!reward.recruit);
+    if(page){
+      if(picture.dataset.site!==restored.id){
+        renderer?.illustrate(picture.querySelector('canvas')!,restored.id);
+        picture.dataset.site=restored.id;
+        element('result-text').closest('.bookbody')!.scrollTop=0;
+      }
+      text('result-title',page.title);
+      text('resident',page.voice);
+      if(restored.id==='old-bridge')text('result-text','Прямая дорога открыта. Перейдите мост к угасшей мастерской.');
+      if(restored.id==='old-forge')text('result-text','Улучшайте оружие за припасы. Дальше — Карта → Отправиться в Лесоречье.');
+      if(restored.id==='q11-r6'){
+        text('result-kicker','ЛЕСОРЕЧЬЕ · ГЛАВА ЗАВЕРШЕНА');
+        text('result-text','Пленники свободны. Следующий регион пока недоступен. Остались Дозор на Околице, Охота у засеки и Книга существ.');
+      }
     }
     text('return', result.committed ? 'Вернуться в мир' : 'Сохраняем…'); button('return').disabled = !view.canReturn || !canAct();
   }
@@ -529,6 +590,7 @@ function updateUI(): void {
   syncDialogFocus();
 }
 
+button('skip-tip').addEventListener('click',()=>{tips.skip();show('lesson',false);});
 button('map-open').addEventListener('click',()=>{if(state&&canReadMap()&&['world','arena'].includes(state.phase))openModal('map');});
 button('route-compass').addEventListener('click',()=>openModal('map'));
 button('map-close').addEventListener('click',()=>openModal(null));
@@ -679,7 +741,7 @@ async function boot(): Promise<void> {
     onError: fail,
     onContextLost() { suspend(); text('pause-text', 'Графика была приостановлена. Дождитесь восстановления и продолжите.'); },
     onContextRestored() { text('pause-text', 'Изображение восстановлено. Можно продолжить.'); updateUI(); },
-    onTarget(targetId) { if (inputEnabled() && state?.phase === 'arena') command(state, { type: 'target', id: targetId }); },
+    onTarget(targetId) { if (inputEnabled() && state?.phase === 'arena' && command(state, { type: 'target', id: targetId }) && targetId) tips.select(); },
     onFrame(time) {
       if (!state) return;
       if (paused() || state.phase === 'scout' || state.phase === 'result') clock.reset(time);

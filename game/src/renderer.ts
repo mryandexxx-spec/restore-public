@@ -1,3 +1,4 @@
+import {paintPage,celebration,lightSweep} from './homecoming.js';
 import {SectionLandscape,stateMap} from './graybox-art.js';
 import {CreaturePacks} from './creature-packs.js';
 import {dragonArt} from './dragon-art.js';
@@ -37,6 +38,8 @@ export interface RendererOptions {
   onContextLost(): void; onContextRestored(): void; onTarget(id?: string): void; fps: 30 | 60; directClips?: boolean; factoryMode?: boolean; unified?: boolean;
 }
 export interface RendererHandle {
+  illustrate(canvas:HTMLCanvasElement,id:string):void;
+  welcome(id:string):void;
   prepareAssets(progress: ProgressView): Promise<void>; releasePreparedAssets(): void;
   prepareEncounter(encounterId:string,content?:GameState['content']):Promise<void>; cancelEncounterPreparation():void; releaseEncounterPreparation():void;
   moveActors: MovementPort; setFps(fps: 30 | 60): void; pause(): void; resume(): void; destroy(): void;
@@ -82,6 +85,7 @@ export function createRenderer(host: HTMLElement, options: RendererOptions): Ren
   const feedbackBaseline = new URLSearchParams(window.location.search).get('feedback') === 'before';
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
   const projectileBaseline = new URLSearchParams(window.location.search).get('feel') === 'before';
+  let welcome:ReturnType<typeof celebration>|null=null;
   const observedActors = new Map<string, PaintedActorDiagnostics | DirectActorDiagnostics | FactoryDiagnostics>();
   let game: Phaser.Game, active: PlayScene | null = null, ready = false, destroyed = false, contextLost = false;
   const factoryResidency = (options.factoryMode || options.unified) ? new FactoryResidency(() => active, import.meta.env.BASE_URL) : null;
@@ -241,6 +245,7 @@ export function createRenderer(host: HTMLElement, options: RendererOptions): Ren
           if(this.scale.height<=500)at.x+=36;
         }
       }
+      if(this.location==='arena'&&this.scale.height<=500&&!s.tactics?.dragon)at.y+=22;
       return this.safeCameraFocus(s,at);
     }
     private safeCameraFocus(s: GameState, at: Vec2): Vec2 {
@@ -248,8 +253,9 @@ export function createRenderer(host: HTMLElement, options: RendererOptions): Ren
       const p=project(s.player.x,s.player.y),width=this.scale.width,height=this.scale.height,zoom=this.cameras.main.zoom;
       // Apply to the actual interpolated camera too, including a layout change.
       // Insets reserve space for the current responsive header and controls.
-      const side=Math.min(84,width*.19),top=Math.min(height*.43,height<=500?180:215);
-      const bottom=Math.max(top+24,height-(height<=500?122:235));
+      const shortFight=this.location==='arena'&&height<=500;
+      const side=Math.min(84,width*.19),top=Math.min(height*.43,shortFight?158:height<=500?180:215);
+      const bottom=Math.max(top+24,height-(shortFight?134:height<=500?122:235));
       return{x:Math.max(p.x-(width-side-width/2)/zoom,Math.min(p.x-(side-width/2)/zoom,at.x)),
         y:Math.max(p.y-(bottom-height/2)/zoom,Math.min(p.y-(top-height/2)/zoom,at.y))};
     }
@@ -467,13 +473,35 @@ export function createRenderer(host: HTMLElement, options: RendererOptions): Ren
       const targetId=getView(s).targetId,target=s.enemies.find(e=>e.id===targetId&&e.hp>0);
       if(target){const p=project(target.x,target.y);this.effects.lineStyle(3,0xffdb9c,.95).strokeEllipse(p.x,p.y,95,46);}
       const p=project(s.player.x,s.player.y);
+      // A selected distant head is still tracked, even if auto targets a nearer one.
+      const pinned=s.targetId && s.enemies.find(e=>e.id===s.targetId&&e.hp>0);
+      if(pinned && pinned.id!==targetId){
+        const q=project(pinned.x,pinned.y);
+        this.effects.lineStyle(3,0xace8fb,.92).strokeEllipse(q.x,q.y,88,41);
+      }
+      if(s.activeHeroId==='warden'||s.activeHeroId==='vanguard'){
+        const guard=s.activeHeroId==='vanguard';
+        const ink=this.effects.lineStyle(3,guard?0x8bf6d7:0xd9c0ff,.9);
+        if(guard)ink.lineBetween(p.x-13,p.y+9,p.x,p.y+15).lineBetween(p.x,p.y+15,p.x+13,p.y+9);
+        else ink.strokeEllipse(p.x,p.y+12,14,7).lineBetween(p.x-20,p.y+10,p.x-10,p.y+12).lineBetween(p.x+10,p.y+12,p.x+20,p.y+10);
+      }
       if(s.aim){
         const range=getSkillRange(s,s.aim.skill),charm=s.aim.skill==='ability2'&&s.activeHeroId==='yaga'&&!!s.tactics;
         const point=charm?charmPlacement(s,s.aim.direction,s.aim.fraction):{x:s.player.x+s.aim.direction.x*range,y:s.player.y+s.aim.direction.y*range};
         const end=project(point.x,point.y);this.effects.lineStyle(7,0xd1f8d7,.6).lineBetween(p.x,p.y,end.x,end.y).fillStyle(0xd1f8d7,.7).fillCircle(end.x,end.y,7);
         if(charm)this.effects.lineStyle(3,0xc0a1f2,.9).strokeEllipse(end.x,end.y,CHARM_RADIUS*2*ISO_X*Math.SQRT2,CHARM_RADIUS*2*ISO_Y*Math.SQRT2);
       }
-      const focus=this.cameraTarget(s);
+      let focus=this.cameraTarget(s);
+      if(welcome&&this.location==='world'){
+        const {origin,point,start,region}=welcome,age=s.time-start;
+        if(age>2.2||s.phase!=='world'||region!==s.regionId||reducedMotion.matches||
+            Math.hypot(s.player.x-origin.x,s.player.y-origin.y)>14)welcome=null;
+        else{
+          lightSweep(this.effects,point,age);
+          const weight=.52*Math.sin(Math.PI*age/2.2);
+          focus=this.safeCameraFocus(s,{x:focus.x+(point.x-focus.x)*weight,y:focus.y+(point.y-50-focus.y)*weight});
+        }
+      }
       if(!this.focus)this.focus={...focus};
       const t=delta>0?1-Math.exp(-delta/160):1;this.focus.x+=(focus.x-this.focus.x)*t;this.focus.y+=(focus.y-this.focus.y)*t;
       this.focus=this.safeCameraFocus(s,this.focus);
@@ -500,6 +528,8 @@ export function createRenderer(host: HTMLElement, options: RendererOptions): Ren
   const rendered=()=>{renderFrames++;};
   game=new Phaser.Game({type:Phaser.WEBGL,parent:host,width:Math.max(1,host.clientWidth),height:Math.max(1,host.clientHeight),backgroundColor:'#1a3832',scale:{mode:Phaser.Scale.RESIZE,autoCenter:Phaser.Scale.CENTER_BOTH},render:{antialias:true,roundPixels:false},fps:{target:60,limit:fpsLimit,smoothStep:false},input:{keyboard:false,mouse:false,touch:false},audio:{noAudio:true},physics:{default:'arcade',arcade:{gravity:{x:0,y:0},debug:false,customUpdate:true}},scene:[new BootScene(),new PlayScene('world'),new PlayScene('arena')],callbacks:{postBoot:(booted:Phaser.Game)=>{canvas=booted.canvas;canvas.setAttribute('aria-label','Карта мира и арена');canvas.addEventListener('pointerdown',pointer);canvas.addEventListener('webglcontextlost',lost);canvas.addEventListener('webglcontextrestored',restored);booted.events.on(Phaser.Core.Events.POST_RENDER,rendered);}}});
   return {
+    illustrate:(canvas,id)=>paintPage(game.textures,canvas,id),
+    welcome:id=>{if(!reducedMotion.matches)welcome=celebration(options.getState(),id);},
     prepareAssets: async progress => { if (factoryResidency) await factoryResidency.prepare(progress); },
     releasePreparedAssets: () => factoryResidency?.releasePrepared(),
     async prepareEncounter(encounterId,content=options.getState().content){

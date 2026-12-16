@@ -5,12 +5,13 @@ import { project } from './assets.js';
 import { getWorldAsset } from './world-assets.js';
 import { worldMeadowPlan, type MeadowTrail } from './meadow-layout.js';
 import { buildMeadowArt, type MeadowDiagnostics } from './meadow-art.js';
-import { createSceneryShadow } from './scenery-light.js';
+import { siteFrames, residentWidth } from './regional-sites.js';
+import { ActorGroundShadow, createSceneryShadow } from './scenery-light.js';
 import { paintLandscapeBackdrop, buildLandscapeMargin, buildLandscapeDepth } from './landscape-edge.js';
 import { LANDSCAPE_TEXTURE, landscapeFrame } from './landscape-assets.js';
 import { buildWorldTerrain, buildForestDetails, type TerrainDiagnostics } from './terrain-art.js';
 import { riverSection } from './terrain-layout.js';
-import { buildSceneAtmosphere, type AtmosphereDiagnostics } from './scene-atmosphere.js';
+import { buildSceneAtmosphere, roadLamp, type AtmosphereDiagnostics } from './scene-atmosphere.js';
 
 /** Presentation only. The existing zone and committed progress remain authoritative. */
 export interface WorldArtLayer {
@@ -139,12 +140,16 @@ export function buildWorldArt(scene: Phaser.Scene, ground: Phaser.GameObjects.Gr
   objects.push(...buildLandscapeDepth(scene,bounds,70929));
 
   const bridgePoint=gate?{x:gate.wall.x+gate.wall.width/2,y:gate.wall.y+gate.wall.height/2}:null;
-  const terrain=buildWorldTerrain(scene,meadowPlan,forge?.point);objects.push(...terrain.objects);
+  // Keep the doorway beside the service point so that approaching it
+  // doesn't turn the entire building transparent in the victory view.
+  const pavilion=forge?{x:forge.point.x+89,y:forge.point.y-115}:undefined;
+  const terrain=buildWorldTerrain(scene,meadowPlan,pavilion);objects.push(...terrain.objects);
   const river=meadowPlan.water[0]??null;
   const water=own(scene.add.graphics().setDepth(-7000).setName('world-art-water'));
   if(bridgePoint) {
     // The full low bridge deck stays below feet. No tall baked rails hide the hero.
-    sprite(bridgeRestored?'bridge-ready':'bridge-ruined',bridgePoint,-5000);
+    const deck=sprite(bridgeRestored?'bridge-ready':'bridge-ruined',bridgePoint,-5000);
+    if(!bridgeRestored)deck.setTint(0x9ca9bb);
   }
 
   // Solid-looking scenery lives outside bounds or over existing blocked water banks.
@@ -181,12 +186,37 @@ export function buildWorldArt(scene: Phaser.Scene, ground: Phaser.GameObjects.Gr
 
   let forgeSprite:Phaser.GameObjects.Image|null=null;
   let forgePoint:Vec2|null=null;
-  if(forge) {
-    forgePoint=project(forge.point.x,forge.point.y);
-    forgeSprite=sprite(forgeRestored?'forge-ready':'forge-ruined',forge.point,forgePoint.y+14);
+  if(pavilion) {
+    forgePoint=project(pavilion.x,pavilion.y);
+    forgeSprite=sprite(forgeRestored?'forge-ready':'forge-ruined',pavilion,forgePoint.y+14);
+    if(!forgeRestored)forgeSprite.setTint(0xb9c2de);
   }
   const meadow=buildMeadowArt(scene,meadowPlan);objects.push(...meadow.objects);
-  const atmosphere=buildSceneAtmosphere(scene,bounds,'world',forgeRestored?forge?.point:undefined);objects.push(...atmosphere.objects);
+  const atmosphere=buildSceneAtmosphere(scene,bounds,'world',forgeRestored&&forgeSprite?forgeSprite:undefined);
+  const reduce=window.matchMedia('(prefers-reduced-motion: reduce)');
+  const lamps:((time:number)=>void)[]=[];
+  const resident=(id:'farmer'|'weaver',at:Vec2)=>{
+    const texture=getWorldAsset('lesorechye').key,atlas=scene.textures.get(texture);
+    const [x,y,w,h,ax,ay]=siteFrames[id],p=project(at.x,at.y);
+    if(!atlas.has(id))atlas.add(id,0,x,y,w,h);
+    const person=own(scene.add.image(p.x,p.y,texture,id).setOrigin(ax,ay).setScale(residentWidth(id)/w).setDepth(p.y));
+    // Reuse the actor's alpha projection without allocating a new penumbra
+    // texture for each person. Its source positions are local to the root.
+    const shadow=new ActorGroundShadow(scene);
+    shadow.update([person.setPosition(0,0)],false);
+    person.setPosition(p.x,p.y);
+    own(shadow.root.setPosition(p.x,p.y).setDepth(-5800));
+    treeOccluders.push(person);
+  };
+  if(bridgePoint&&bridgeRestored){
+    resident('weaver',{x:bridgePoint.x-108,y:bridgePoint.y-160});
+    const p=project(bridgePoint.x,bridgePoint.y);
+    // Opposite corners of the painted deck. Low lanterns leave the
+    // crossing unobstructed. Their light catches both banks.
+    for(const dy of [-57,58])lamps.push(roadLamp(scene,objects,p.x,p.y+dy,-4900,-5600));
+  }
+  if(forge&&forgeRestored)resident('farmer',{x:forge.point.x+170,y:forge.point.y-16});
+  objects.push(...atmosphere.objects);
 
   // Keep the actual scouting positions readable. The physical bridge is separate.
   for(const encounter of encounters) {
@@ -205,22 +235,28 @@ export function buildWorldArt(scene: Phaser.Scene, ground: Phaser.GameObjects.Gr
     meadowDiagnostics:()=>meadow.diagnostics(),terrainDiagnostics:()=>terrain.diagnostics(),atmosphereDiagnostics:()=>atmosphere.diagnostics(),
     update(s) {
       // Cosmetic motion uses simulation time: modal/visibility pauses cannot advance it.
-      meadow.update(s.time);atmosphere.update(s.time);
+      meadow.update(s.time);
+      const time=reduce.matches?0:s.time;
+      for(const lamp of lamps)lamp(time);
       water.clear();
-      if(river)for(let i=0;i<12;i++) {
-        const y=river.y+12+((i*43+s.time*9)%(river.height-24));
+      if(river)for(let i=0;i<(bridgeRestored?30:12);i++) {
+        const y=river.y+12+((i*43+time*(bridgeRestored?19+i%7:9))%(river.height-24));
         const section=riverSection(river,y),fraction=.16+(i%4)*.21;
         const a=project(section.left+(section.right-section.left)*fraction,y);
-        const nextY=Math.min(river.y+river.height-1,y+17),next=riverSection(river,nextY),b=project(next.left+(next.right-next.left)*fraction,nextY);
-        water.lineStyle(1.1,0xc0d4b8,.14+.07*Math.sin(s.time+i)).lineBetween(a.x,a.y,b.x,b.y);
+        const nextY=Math.min(river.y+river.height-1,y+8+i%11),next=riverSection(river,nextY),b=project(next.left+(next.right-next.left)*fraction,nextY);
+        const wave=Math.sin(time*1.6+i);
+        if(bridgeRestored)water.lineStyle(5,0x6fd3c4,.11+.07*wave).lineBetween(a.x,a.y,b.x,b.y);
+        water.lineStyle(bridgeRestored?1.6:1,0xcdf9dd,(bridgeRestored?.37:.13)*(1+.6*wave)).lineBetween(a.x,a.y,b.x,b.y);
       }
       if(forgeSprite&&forgePoint) {
         const p=project(s.player.x,s.player.y),rect=forgeSprite.getBounds();
         // The source has transparent side margins and an open side bay. Keep a
         // hero beside the left post from fading the whole enlarged pavilion.
         const behind=p.x>rect.left+rect.width*.2&&p.x<rect.right-rect.width*.18&&p.y>rect.top+rect.height*.22&&p.y<forgePoint.y+22;
-        forgeSprite.setAlpha(behind?.42:1);
+        const byPost=p.x<=rect.left+rect.width*.2 && p.y>forgePoint.y-60;
+        forgeSprite.setDepth(byPost?Math.min(p.y-1,forgePoint.y+14):forgePoint.y+14).setAlpha(behind?.42:1);
       }
+      atmosphere.update(s.time);
       const feet=project(s.player.x,s.player.y);
       for(const tree of treeOccluders) {
         const rect=tree.getBounds(),covered=feet.y<tree.depth+12&&feet.y>rect.top+rect.height*.18&&feet.x>rect.left+rect.width*.15&&feet.x<rect.right-rect.width*.15;

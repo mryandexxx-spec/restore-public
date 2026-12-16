@@ -5,6 +5,10 @@ import {WORLD_MAP,pathPoints,type PlayableMap} from './graybox-layout.js';
 import {stateMap} from './graybox-art.js';
 import {chapterGuide,navigationPath,worldDestination} from './map-navigation.js';
 import {project} from './projection.js';
+const symbols:Record<string,string>={village:'M2 10L10 3L18 10V18H2Z',outskirts:'M4 19V2L17 6L4 10',bath:'M5 3Q9 6 5 9 M12 3Q16 6 12 9 M2 12H18L14 17H6Z',barricade:'M3 3L17 17M3 17L17 3M5 11L9 15M11 15L15 11',thicket:'M10 1L3 15H17ZM10 15V20',yard:'M5 18L12 8M7 3L10 1L18 9L15 12Z',lair:'M2 5L6 10L10 2L14 10L18 5L16 17H4Z',secret:'M2 7H18V17H2ZM2 10H18',ruins:'M3 18V4H17V18M7 18V8H13V18',source:'M10 2Q25 18 10 18Q-5 18 10 2Z'};
+function symbol(id:string){
+  return symbols[id]?'<svg aria-hidden="true" width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8"><path d="'+symbols[id]+'"/></svg> ':'';
+}
 export class MapUI {
  private lastRestored?:readonly string[];
  private worldGuide=chapterGuide([]);
@@ -20,6 +24,11 @@ export class MapUI {
  }
  update(state:GameState,visible:boolean):void {
   const map=stateMap(state);this.compass.hidden=!map||!['world','arena'].includes(state.phase);if(!map){
+   if(state.phase==='world'&&state.regionId==='borderland'&&state.progress.restoredIds.includes('old-forge')){
+    this.compass.hidden=false;
+    this.compass.classList.add('travel-link');
+    this.compass.textContent='Отправьтесь в Лесоречье · Карта';
+   }
    if(visible&&this.signature!=='intro-'+state.phase){
     this.list.replaceChildren();delete this.list.dataset.signature;
     const journey=chapterGuide(state.progress.restoredIds);
@@ -33,6 +42,7 @@ export class MapUI {
    }
    return;
   }
+  this.compass.classList.remove('travel-link');
   const world=map===WORLD_MAP;
   if(world&&this.lastRestored!==state.progress.restoredIds){
    this.lastRestored=state.progress.restoredIds;
@@ -59,9 +69,11 @@ export class MapUI {
     else if(!near)this.compass.textContent=place.name;
     if(state.enemies.some(e=>e.telegraph)||state.tactics?.fields?.length||state.tactics?.incoming?.length)this.compass.hidden=true;
   }
+  const number=map.places.filter(p=>p.id!=='secret'||visited('secret')).findIndex(p=>p.id===place.id)+1;
+  if(!production||!near)this.compass.textContent=number+' · '+this.compass.textContent;
   if(!visible)return;
   this.canvas.classList.remove('map-intro');
-  this.hint.textContent=guide?.summary??'Три тропы к источнику на востоке. Засовы избы и поляны открывают сокращения до конца боя.';
+  this.hint.textContent='Выберите место. Стрелка ведёт по тропе. '+(guide?.summary??'Гребень — простор для манёвра. Изба — короткий путь. Через болото можно добраться до печати. '+(opened?'Эхо снято.':'Разбейте печать, чтобы убрать повторный удар.'));
   const signature=[this.routeSignature,opened,known,Math.round(state.player.x/25),Math.round(state.player.y/25)].join(':');if(signature===this.signature)return;this.signature=signature;
   const revealed=(id:string)=>id!=='secret'||(state.visitedPlaces??[]).includes('secret');
   const lines=map.paths.filter(path=>path.id!=='final-seal'&&revealed(path.from)&&revealed(path.to)).map(path=>{const open=(!world||path.id!=='final'||guide?.ready)&&(!path.requires||state.progress.restoredIds.includes(path.requires))&&(!path.openAt||(state.visitedPlaces??[]).includes(path.openAt));return '<polyline points="'+pathPoints(map,path).map(p=>p.x+','+p.y).join(' ')+'" fill="none" stroke="'+(open?'#aab884':'#a66f5b')+'" stroke-width="55"'+(open?'':' stroke-dasharray="65 45"')+'/>';}).join('');
@@ -71,7 +83,7 @@ export class MapUI {
   const route='<polyline points="'+[state.player,...this.path].map(p=>p.x+','+p.y).join(' ')+'" fill="none" stroke="#e9d49a" stroke-width="20"/>';
   this.canvas.innerHTML='<svg role="img" aria-label="Схема маршрутов и положение героя" viewBox="0 0 '+map.bounds.width+' '+map.bounds.height+'">'+lines+route+nodes+'<circle cx="'+state.player.x+'" cy="'+state.player.y+'" r="70" fill="#e9faf8" stroke="#203b35" stroke-width="25"/></svg>';
   const listSignature=[map.id,opened,known,state.visitedPlaces?.join(),this.target,state.progress.restoredIds.join(),revealed('secret')].join(':');
-  if(this.list.dataset.signature!==listSignature){this.list.dataset.signature=listSignature;this.list.innerHTML=visiblePlaces.map((p,i)=>'<button data-place="'+p.id+'" aria-pressed="'+(p.id===this.target)+'"><b>'+(i+1)+'. '+p.name+(marked(p.id)?' ✓':'')+'</b><small>'+(hints[p.id]??p.hint)+'</small></button>').join('');}
+  if(this.list.dataset.signature!==listSignature){this.list.dataset.signature=listSignature;this.list.innerHTML=visiblePlaces.map((p,i)=>'<button data-place="'+p.id+'" aria-pressed="'+(p.id===this.target)+'"><b>'+(i+1)+'. '+symbol(p.id)+p.name+(marked(p.id)?' ✓':'')+'</b><small>'+(hints[p.id]??p.hint)+'</small></button>').join('');}
  }
  reset():void{this.target='';this.signature=this.routeSignature='';}
 }

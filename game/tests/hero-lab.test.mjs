@@ -6,7 +6,7 @@ import {factoryAssetPlan} from '../test-build/factory-plan.js';
 import {grayboxContent} from '../test-build/graybox-content.js';
 import {WORLD_MAP} from '../test-build/graybox-layout.js';
 import {initialSave,toProgressView,applyAction,validateSave} from '../test-build/progression.js';
-import {createState,command,step,getZone,getWeapon} from '../test-build/core.js';
+import {createState,command,combatNote,step,getZone,getWeapon} from '../test-build/core.js';
 import {captureBattle,restoreBattle} from '../test-build/battle-resume.js';
 
 const ordinary=grayboxContent(unifiedContent(DEFAULT_CONTENT));
@@ -46,6 +46,7 @@ test('isolated family, legacy IDs and ownership, selected layers only',()=>{
 test('parry once, real counter, one charge, mark consumed by precision only',()=>{
  const s=fixture(),e=s.enemies[0],h=s.heroCombat[D];
  use(s,'ability1');strike(s);
+ assert.match(combatNote(s).text,/Парирование · контрудар/);
  assert.equal(s.player.hp,118);assert.equal(e.hp,4976);assert.ok(e.status.markUntil>s.tick);assert.equal(h.ultimate,10);
  strike(s);assert.equal(s.player.hp,97);assert.equal(e.hp,4976);
  use(s,'ability2');ticks(s,11);assert.equal(e.hp,4976-49);assert.equal(e.status.markUntil,0);
@@ -54,7 +55,7 @@ test('parry once, real counter, one charge, mark consumed by precision only',()=
 });
 test('outside reach prevents counter, walls block hits, dodge and expired windows give no bonuses',()=>{
  const s=fixture(),e=s.enemies[0],h=s.heroCombat[D];e.x=855;
- use(s,'ability1');strike(s);assert.ok(h.boostUntil);assert.equal(e.hp,5000);
+ use(s,'ability1');strike(s);assert.ok(h.boostUntil);assert.equal(e.hp,5000);assert.match(combatNote(s).text,/без ответа/);
  ticks(s,240);assert.equal(h.boostUntil,undefined);
  const a=fixture();use(a,'ability1');strike(a,{...idle,dodge:true});assert.equal(a.player.hp,125);assert.equal(a.heroCombat[D].boostUntil,undefined);
  const b=fixture();use(b,'ability1');ticks(b,35);strike(b);assert.equal(b.player.hp,104);

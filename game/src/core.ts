@@ -50,6 +50,8 @@ export interface PendingHit {
 export interface Result { cacheAwarded?:boolean; kind: 'victory' | 'defeat' | 'retreat'; encounterId: string; rewardId: string; restorationId: string; firstClear: boolean; committed: boolean }
 export type AimSkill = 'ability1' | 'ability2' | 'ultimate';
 export interface Aim { skill: AimSkill; direction: Vec2; fraction?: number }
+// Ephemeral UI only. Never persisted, never used to resolve an attack.
+export interface CombatNote { text:string; until:number; priority:number }
 export interface GameState {
   phase: 'world' | 'scout' | 'arena' | 'result'; tick: number; time: number; content: Content; progress: ProgressView; regionId: string;
   player: Actor; enemies: Enemy[]; effects: Effect[]; events: GameEvent[]; eventSerial: number; effectSerial: number;
@@ -115,9 +117,10 @@ function heroMaxHp(content: Content, progress: ProgressView, id: string): number
   if (!Number.isSafeInteger(hp) || hp < 1) throw new Error('Derived hero HP must be a positive safe integer');
   return hp;
 }
-function ownedDamageScale(content: Content, progress: ProgressView, heroId: string): number {
+export const weaponLevelMultiplier = (level: number) => 1 + 0.12 * (level - 1);
+export function ownedDamageScale(content: Content, progress: Pick<ProgressView,'heroes'|'items'|'equipment'>, heroId: string): number {
   const hero = getDefinition(content.heroes, heroId), item = progress.items[progress.equipment[heroId]!]!;
-  return hero.damageScale * (1 + 0.08 * (progress.heroes[heroId]!.level - 1)) * (1 + 0.12 * (item.level - 1));
+  return hero.damageScale * (1 + 0.08 * (progress.heroes[heroId]!.level - 1)) * weaponLevelMultiplier(item.level);
 }
 export function createState(content: Content, progress: ProgressView): GameState {
   validateContent(content); validateProgress(content, progress);
@@ -155,10 +158,12 @@ export function referenceAbility(hero: HeroDef, which: AimSkill): SkillDef {
 }
 export function canAimSecond(s: GameState): boolean { return tacticalEnabled(s) && ['ivan','yaga','dobrynya','vasilisa'].includes(s.activeHeroId); }
 export function getSkillRange(s: GameState, which: AimSkill): number {
-  const weapon = getWeapon(s), skill = getAbility(s,which);
-  if (tacticalEnabled(s)) {
-    if (s.activeHeroId === 'vanguard' || s.activeHeroId === 'yaga' && which === 'ability2') return skill.range;
-    if (s.activeHeroId === 'ivan' && which === 'ability2') return Math.max(skill.range,weapon.range);
+  return skillReach(s.activeHeroId, getWeapon(s), which, getAbility(s,which), tacticalEnabled(s));
+}
+export function skillReach(heroId: string, weapon: WeaponDef, which: AimSkill, skill: SkillDef, tactical: boolean): number {
+  if (tactical) {
+    if (heroId === 'vanguard' || heroId === 'yaga' && which === 'ability2') return skill.range;
+    if (heroId === 'ivan' && which === 'ability2') return Math.max(skill.range,weapon.range);
   }
   const range = skill.range + (weapon.kind === 'staff' && which === 'ability1' ? 70 : 0);
   return range * (which !== 'ability2' && weapon.kind !== 'blade' ? weapon.skillRangeMultiplier ?? 1 : 1);
@@ -340,7 +345,7 @@ export function command(s: GameState, action: Command): boolean {
     resetCombat(s); s.player.x = arena.spawn.x; s.player.y = arena.spawn.y; s.player.facing = { x: 1, y: 0 }; pose(s.player, 'idle', 0);
     if (encounter.waveSpawnIds) s.waveIndex = 0; else delete s.waveIndex;
     s.enemies = spawnWave(s, encounter, 0);
-    s.phase = 'arena'; s.result = null; s.effects = [];
+    s.phase = 'arena'; notes.delete(s); s.result = null; s.effects = [];
     if (encounter.tacticalRules === 'reference-v1') s.tactics = {zones:[]};
     if(encounter.arenaId===LAIR)s.tactics!.dragon={cursor:0,remaining:0,ready:s.tick+90};
     if(getMap(encounter.arenaId))s.visitedPlaces=[];else delete s.visitedPlaces;
@@ -440,15 +445,19 @@ function tacticalDamage(s: GameState, enemy: Enemy, damage: number, owner: strin
   const st = statusFor(enemy);
   let factor = st.exposeUntil > s.tick ? 1.2 : 1;
   if (owner === 'yaga' && st.slowUntil > s.tick) factor *= 1.12;
-  if (tag === 'precision' && st.markUntil > s.tick) { st.markUntil=0; factor*=1.35; }
-  if (tag === 'heavy' && st.slowUntil > s.tick) { st.slowUntil=0; st.exposeUntil=s.tick+(enemy.kind==='boss'?90:180); }
+  if (tag === 'precision' && st.markUntil > s.tick) { st.markUntil=0; factor*=1.35; signal(s,'Точно по метке · +35%',4); }
+  if (tag === 'heavy' && st.slowUntil > s.tick) { signal(s,'Броня раскрыта · +20%',4); st.slowUntil=0; st.exposeUntil=s.tick+(enemy.kind==='boss'?90:180); }
   return Math.max(1,Math.round(damage*factor));
 }
 function applyContactTag(s: GameState, enemy: Enemy, tag?: ContactTag): void {
   if (!s.tactics || !tag || enemy.hp <= 0 || enemy.kind==='object') return;
   const st=statusFor(enemy);
-  if (tag==='mark' && st.markUntil<=s.tick) st.markUntil=s.tick+300;
+  if (tag==='mark' && st.markUntil<=s.tick) {
+    st.markUntil=s.tick+300;
+    signal(s,'Метка · выпад или выстрел Ивана',2,80);
+  }
   if (tag==='snare' && st.slowUntil<=s.tick && st.slowLockUntil<=s.tick) {
+    signal(s,'Замедление · тяжёлый удар откроет цель',2,70);
     st.slowUntil=s.tick+(enemy.kind==='boss'?90:180);
     st.slowLockUntil=s.tick+(enemy.kind==='boss'?360:300);
   }
@@ -483,9 +492,11 @@ function hurtEnemy(s: GameState, enemy: Enemy, damage: number, grantsCharge = tr
     }
   }
   damage=tacticalDamage(s,enemy,damage,owner,tag);
+  if(tier!=='auto')signal(s,'Попадание · '+Math.min(enemy.hp,damage),1,28);
   enemy.hp = Math.max(0, enemy.hp - damage); pose(enemy, enemy.hp > 0 ? 'hit' : 'dead', enemy.hp > 0 ? (enemy.art==='wolf'?4/12:.15) : 999);
   if(enemy.definitionId===SEAL&&!enemy.hp){
     const heart=s.enemies.find(e=>e.definitionId===SOURCE);
+    signal(s,'Печать разбита · эхо стихло',5,120);
     if(heart?.echoPending){heart.echoPending=false;heart.telegraph=null;heart.attackCooldown=1.75;}
   }
   if(enemy.hp<=0&&s.tactics?.dragon){
@@ -526,6 +537,7 @@ function counter(s:GameState, target:Enemy):void {
     s.player.facing=direction;
     const slash=effect(s,'slash',s.player,weapon.range,.28,weapon.color,Math.atan2(direction.y,direction.x));
     slash.melee=true;slash.tier='skill';slash.heroId=id;
+    signal(s,'Парирование · контрудар',5,68);
     hurtEnemy(s,target,Math.round(24*damageScale(s)),false,id,0,undefined,'skill','mark');
   }
 }
@@ -545,6 +557,7 @@ function hurtPlayer(s: GameState, damage: number, sourceId: string, move?:Move):
   let retaliation:Enemy|undefined;
   if((!move||patterns[move].kind==='melee') && s.tactics && source && source.kind!=='object' && (combat.parryUntil??0)>s.tick){
     parry(s);
+    signal(s,'Парирование · без ответа',5,68);
     amount=Math.round(amount*.35);
     retaliation=source;
   }
@@ -561,6 +574,7 @@ function hurtPlayer(s: GameState, damage: number, sourceId: string, move?:Move):
     }else{
       const charge=Math.min(shield.chargeLeft,absorbed*.4);shield.chargeLeft-=charge;gainUltimate(s,charge);
     }
+    if(!retaliation)signal(s,'Щит поглотил '+absorbed,3,44);
     effect(s,'pulse',s.player,34,.24,0x88dcb7);
   }
   // Resolve the reduced hit and any ward first. A wiped squad cannot
@@ -569,6 +583,7 @@ function hurtPlayer(s: GameState, damage: number, sourceId: string, move?:Move):
     counter(s,retaliation);
   }
   if(amount<=0)return;
+  if(!retaliation)signal(s,'Урон −'+Math.min(s.player.hp,amount),2,28);
   const before = s.player.hp;
   s.player.hp = Math.max(0, s.player.hp - amount); s.heroHp[s.activeHeroId] = s.player.hp;
   effect(s, 'hit', s.player, 24, s.player.hp <= 0 ? .75 : .42, 0xf48691).feedback = { sourceId, targetId: 'player', heroId: s.activeHeroId,
@@ -660,6 +675,8 @@ function flyProjectiles(s: GameState, dt: number): void {
         shot.tacticalTier ?? (shot.charge === 0 ? 'ultimate' : shot.charge < s.content.combat.ultimateGainPerHit ? 'skill' : 'auto'), shot.contactTag); }
       else if (contact) effect(s, 'hit', shot, 14, .14, shot.color).projectile = cue;
       else effect(s, 'projectile-expire', shot, 6, .12, shot.color).projectile = cue;
+      if(!target && shot.tacticalTier!=='auto' && (shot.tacticalTier || shot.charge<s.content.combat.ultimateGainPerHit))
+        signal(s,contact?'Преграда · снаряд разбился':'Снаряд прошёл мимо',1,30);
       s.projectiles.splice(s.projectiles.indexOf(shot), 1);
     }
   }
@@ -673,14 +690,46 @@ function gesture(s:GameState, hit:PendingHit, clip:'sword'|'cast', count:number,
   s.player.action={clip,windup:hit.remaining,cycle,duration,direction:{...hit.direction}};
 }
 
+const notes=new WeakMap<GameState,CombatNote>();
+export function combatNote(s:GameState) {
+  const cue=notes.get(s);
+  return cue && cue.until>s.tick ? cue : undefined;
+}
+function signal(s:GameState, text:string, priority=1, duration=60):void {
+  const current=combatNote(s);
+  if(current && (current.priority>priority || (priority===1 && current.priority===1)))return;
+  notes.set(s,{text,until:s.tick+duration,priority});
+}
+
+export function approachHint(s:GameState, range:number):string {
+  const alive=s.enemies.filter(e=>e.hp>0);
+  const target=alive.find(e=>e.id===s.targetId) ?? alive.sort((a,b)=>distance(s.player,a)-distance(s.player,b))[0];
+  if(!target)return 'Дождитесь цели';
+  if(!clearLine(s.player,target,getZone(s).walls))return 'Обойдите преграду';
+  const gap=Math.ceil(distance(s.player,target)-target.radius-range);
+  return gap>0?'Подойдите ещё на '+gap:'';
+}
+
 function beginAbility(s: GameState, which: AimSkill, explicitAim?: Vec2, fraction?: number): void {
   const combat = s.heroCombat[s.activeHeroId]!, hero = getActiveHero(s), skill = getAbility(s,which), weapon = getWeapon(s);
   if (s.dodgeRemaining > 0 || (which === 'ultimate' ? combat.ultimate < s.content.combat.ultimateMax : combat.cooldowns[which] > 0)) { if(s.aim?.skill===which)s.aim=null; return; }
+  if(!s.tactics && which==='ability1' && (hero.id==='dobrynya'||hero.id==='vasilisa')){
+    signal(s,'Этот приём — в Лесоречье',3);
+    s.aim=null;
+    return;
+  }
   if (which === 'ultimate') combat.ultimate = 0;
   else combat.cooldowns[which] = skill.cooldown;
   const range = getSkillRange(s, which);
   const target = targetFor(s, range,true);
   const supplied = explicitAim && finite(explicitAim.x) && finite(explicitAim.y) && Math.hypot(explicitAim.x, explicitAim.y) > 0.001 ? unit(explicitAim) : null;
+  // Free aim and pre-firing at a moving target are legal, including a miss.
+  // Never refund a released skill, a dodge cancel, or an interrupted wind-up.
+  const support=skill.heal>0 || !skill.damage || (s.tactics && (
+    hero.id==='vasilisa' && which!=='ability2' || hero.id==='dobrynya' && which==='ability1' ||
+    hero.id==='yaga' && which==='ability2'));
+  if(!target && !support && !supplied && s.aim?.skill!==which)
+    signal(s,(approachHint(s,range)||'Нет цели')+' · навык потрачен',3,90);
   const direction = supplied ?? (s.aim?.skill === which ? s.aim.direction : null) ?? (target ? unit({ x: target.x - s.player.x, y: target.y - s.player.y }) : { ...s.player.facing });
   s.player.facing = { ...direction };
   const kind = which === 'ultimate' ? 'ultimate' : which === 'ability1' ? 'wave' : 'ward';
@@ -736,6 +785,7 @@ function beginAbility(s: GameState, which: AimSkill, explicitAim?: Vec2, fractio
   else { s.pendingHits = [hit]; pose(s.player, 'skill', .35); }
   if (skill.heal > 0) {
     const before = s.player.hp; s.player.hp = Math.min(s.player.maxHp, s.player.hp + skill.heal); s.heroHp[s.activeHeroId] = s.player.hp;
+    if(s.player.hp>before)signal(s,'Лечение +'+(s.player.hp-before),3);
     if (s.player.hp > before && which !== 'ultimate') gainUltimate(s, Math.min(10, s.player.hp - before));
   }
   s.aim = null; event(s, 'skill', 'player', which);
@@ -872,11 +922,13 @@ export function step(s: GameState, input: Input, dt: number = FIXED_DT, movement
         else s.heroCombat[id]!.feastUntil ??= s.tick+420;
       }
       if(hit.support==='thread'){
+        signal(s,'Обереги на отряде',2);
         effect(s,'pulse',s.player,55,.42,0x71ffe4).heroId=hit.heroId;continue;
       }
     }
     if(s.tactics&&hit.shield){
       grantShield(s,hit.heroId);
+      signal(s,'Щит · '+s.heroCombat[hit.heroId]!.shield!.hp,2);
       effect(s,'pulse',s.player,48,.35,0x88dcb7);continue;
     }
     if(s.tactics&&hit.zoneAt){
@@ -893,6 +945,8 @@ export function step(s: GameState, input: Input, dt: number = FIXED_DT, movement
       const inCone=hit.coneCos<=-1||direction.x*hit.direction.x+direction.y*hit.direction.y>=hit.coneCos;
       return enemy.hp>0&&inCone&&distance(s.player,enemy)<=hit.range+enemy.radius&&clearLine(s.player,enemy,zone.walls);
     });
+    if(!targets.length && hit.damage && hit.kind!=='blade' && hit.kind!=='bolt' && (hit.kind!=='ward'||hit.heroId==='dobrynya') && !hit.support)
+      signal(s,'Промах · навык потрачен',2);
     const sword=hit.heroId==='dobrynya';
     if(sword && hit.kind!=='ultimate'){
       targets.sort((a,b)=>a.id===s.targetId?-1:b.id===s.targetId?1:distance(a,s.player)-distance(b,s.player));

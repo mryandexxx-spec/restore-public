@@ -94,3 +94,18 @@ test('four barriers follow collision midlines, including every independent combi
   }
  }
 });
+
+test('no released captive inherits a building scale, even when only the pass is open',()=>{
+ for(let subset=0;subset<64;subset++){
+  const restored=Array.from({length:6},(_,n)=>'q11-r'+(n+1)).filter((_,n)=>subset&(1<<n));
+  const sites=visibleLandmarks(plan.sites,restored);
+  const people=sites.filter(p=>['farmer','weaver'].includes(p.frame));
+  for(const actor of people){
+    const [,,width,height]=siteFrames[actor.frame];
+    assert.ok(actor.width*height/width>=90 && actor.width*height/width<=100);
+    assert.ok(actor.ready);
+  }
+  assert.equal(people.filter(p=>p.place==='lair').length,subset&32?2:0);
+  assert.equal(sites.some(p=>p.place==='lair'&&p.frame==='arch'),!!(subset&32));
+ }
+});

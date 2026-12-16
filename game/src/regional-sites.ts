@@ -16,6 +16,12 @@ export const siteFrames = {
   market: [465,448,234,240,.49,.9]
 } as const;
 export type SiteFrame = keyof typeof siteFrames;
+// Common scale relative to the 112px standing guardian. Never inherit
+// a structure's display width when its replacement is a person.
+export const residentWidth=(id:'farmer'|'weaver')=>{
+  const [,,width,height]=siteFrames[id];
+  return width*(id==='farmer'?98:94)/height;
+};
 export type Landmark = Vec2 & {
   place:string; width:number; frame:SiteFrame|'rock'|'forge-ready'|'forge-ruined'; restorationId?:string;
   after?:SiteFrame|'forge-ready'; returning?:boolean;
@@ -56,20 +62,23 @@ export function landmarks(map:PlayableMap):Landmark[] {
   at('village',166,-246,155,'market','q11-r1',undefined,true);
   at('village',-245,114,40,'weaver','q11-r1',undefined,true);
   at('village',244,-163,38,'farmer','q11-r1',undefined,true);
-  at('outskirts',95,-280,136,'logs','q11-r1','market');
-  at('outskirts',185,-260,40,'weaver','q11-r1',undefined,true);
-  at('bath',40,-280,218,'bath','q11-r2');
-  at('barricade',-280,80,158,'logs','q11-r3','oak');
+  at('outskirts',95,-280,174,'logs','q11-r1','market');
+  at('outskirts',245,-169,40,'weaver','q11-r1',undefined,true);
+  at('bath',40,-280,240,'bath','q11-r2');
+  at('bath',88,-245,38,'farmer','q11-r2',undefined,true);
+  at('barricade',-280,80,222,'logs','q11-r3','oak');
+  at('barricade',-248,181,38,'farmer','q11-r3',undefined,true);
   at('crossroads',117,-260,239,'oak');
-  at('thicket',268,-60,198,'briar','q11-r4','arch');
+  at('thicket',268,-60,232,'briar','q11-r4','arch');
+  at('thicket',260,-206,175,'oak','q11-r4',undefined,true);
   at('yard',165,-249,248,'forge-ruined','q11-r5','forge-ready');
-  at('yard',247,-181,42,'farmer','q11-r5',undefined,true);
+  at('yard',250,-131,42,'farmer','q11-r5',undefined,true);
   at('hill',-324,180,164,'rock');
   at('hill',-291,269,113,'rock');
   at('hill',-250,207,96,'rock');
-  at('lair',270,-45,227,'arch');
-  at('lair',240,171,112,'briar','q11-r6','farmer');
-  at('lair',129,-257,91,'briar','q11-r6','weaver');
+  at('lair',270,-45,260,'briar','q11-r6','arch');
+  at('lair',-56,246,121,'briar','q11-r6','farmer');
+  at('lair',-165,245,40,'weaver','q11-r6',undefined,true);
   at('lair',262,-192,112,'rock');
   at('lair',270,112,89,'rock');
   return sites;
@@ -78,7 +87,9 @@ export function landmarks(map:PlayableMap):Landmark[] {
 export function visibleLandmarks(sites:readonly Landmark[],restored:readonly string[]) {
   return sites.filter(s=>!s.returning||restored.includes(s.restorationId!)).map(site=>{
     const ready=!!site.restorationId&&restored.includes(site.restorationId);
-    return {...site,ready,frame:ready&&site.after?site.after:site.frame};
+    const frame=ready&&site.after?site.after:site.frame;
+    const width=frame==='farmer'||frame==='weaver'?residentWidth(frame):site.width;
+    return {...site,ready,frame,width};
   });
 }
 export function barriers(map:PlayableMap,restored:readonly string[]) {

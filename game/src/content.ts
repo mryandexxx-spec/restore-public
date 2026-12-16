@@ -117,7 +117,7 @@ export const DEFAULT_CONTENT: Content = {
       threat: 'Страж отмечает область перед ударом. Выйдите из круга или уклонитесь.', objective: 'Победите стража и откройте прямую дорогу через ущелье.' },
     { id: 'workshop', regionId: 'borderland', arenaId: 'forge-arena', name: 'Угасшая мастерская', x: 865, y: 410, radius: 70,
       enemySpawns: [{ id: 'keeper', enemyId: 'forge-keeper', x: 790, y: 440 }], rewardId: 'first-workshop', restorationId: 'old-forge',
-      threat: 'Удары покрывают широкую область. Дальность посоха и смена героев помогают держать темп.', objective: 'Победите хранителя угрозы и верните мастерскую для улучшения оружия.' }
+      threat: 'Камень преграждает выстрелы. Выманите стража, отойдите из круга и ударьте в ответ.', objective: 'Коснитесь стража, чтобы выбрать цель. Победите его и разожгите горн.' }
   ],
   rewards: [ { id: 'first-crossing', resources: { supplies: 8 } }, { id: 'first-workshop', resources: { supplies: 12 } } ],
   restorations: [

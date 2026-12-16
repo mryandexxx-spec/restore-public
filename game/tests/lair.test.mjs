@@ -7,7 +7,7 @@ import {chapterArenas} from '../test-build/chapter-arenas.js';
 import {chapterAdventure} from '../test-build/thicket.js';
 import {initialSave,toProgressView,Q2_LEDGER,applyAction} from '../test-build/progression.js';
 import {captureBattle,restoreBattle} from '../test-build/battle-resume.js';
-import {step,command,getView} from '../test-build/core.js';
+import {step,command,getView,combatNote} from '../test-build/core.js';
 import {roles,headPose} from '../test-build/gorynych.js';
 import {project} from '../test-build/projection.js';
 const c=chapterAdventure(chapterArenas(grayboxContent(unifiedContent(DEFAULT_CONTENT))));
@@ -148,5 +148,24 @@ test('each possible last head chains three fixed warnings with a longer recovery
      assert.ok(s.enemies.every(e=>e.hp||!e.telegraph));
    }
    assert.deepEqual(breaks,[14,14,94]);
+ }
+});
+
+test('last head beyond reach explains the spent skill, deliberate aim still costs a cooldown',()=>{
+ for(const index of [0,1,2]){
+   for(const aim of [undefined,{x:-1,y:0}]){
+     const s=load(begin()),target=s.enemies[index];
+     for(const e of s.enemies)if(e!==target)e.hp=0;
+     s.player.x=target.x-430;s.player.y=target.y;
+     assert.ok(command(s,{type:'target',id:target.id}));
+     const hp=target.hp;
+     step(s,{x:0,y:0,ability1:true,aim});
+     assert.ok(s.heroCombat.vanguard.cooldowns.ability1>0);
+     if(!aim)assert.match(combatNote(s).text,/Подойдите.*потрачен/);
+     for(let i=0;i<16;i++)step(s,{x:0,y:0});
+     assert.equal(target.hp,hp);
+     assert.match(combatNote(s).text,aim?/Промах/:/Подойдите/);
+     assert.ok(!('note' in captureBattle(s)));
+   }
  }
 });
