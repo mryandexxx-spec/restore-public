@@ -26,6 +26,7 @@ const factoryMode = new URLSearchParams(location.search).get('combat') === 'fact
 import { heroLab } from './factory-content.js';
 const labMode = new URLSearchParams(location.search).get('combat') === 'hero-lab';
 const ordinary = grayboxContent(factoryMode ? factoryContent(DEFAULT_CONTENT) : unifiedContent(DEFAULT_CONTENT));
+import {creatureData} from './creature-data.js';
 import { bestiaryData } from './bestiary-data.js';
 import { eliteLabels } from './elite.js';
 import { bestiaryRegion } from './bestiary-region.js';
@@ -168,7 +169,7 @@ async function executePending(): Promise<void> {
     }
     if(current.operation.action.type==='begin-encounter'){
       const encounter=getDefinition(gameContent.encounters,current.operation.action.encounterId);
-      if(encounter.enemySpawns.some(spawn=>['wolf','bestiary'].includes(getDefinition(gameContent.enemies,spawn.enemyId).art??''))){
+      if(encounter.enemySpawns.some(spawn=>['wolf','bestiary','dragon'].includes(getDefinition(gameContent.enemies,spawn.enemyId).art??''))){
         // Validation and pack identity precede the durable entry, never the reverse.
         applyAction(save,current.operation.action,gameContent,Q2_LEDGER,false,Date.now());
         preparingEncounter=true;updateUI();
@@ -449,7 +450,9 @@ function updateUI(): void {
       image.dataset.encounter=encounter.id;
       const sheet=!!foe;
       image.classList.toggle('foe-strip',sheet);
-      image.src=sheet?artURL('bestiary-scout'):artURL('sentinel');
+      const lair=encounter.id==='q11-s6';
+      image.classList.toggle('dragon-portrait',lair);
+      image.src=lair?import.meta.env.BASE_URL+creatureData.assets.find(a=>a.key==='creature-heads-a')!.file:sheet?artURL('bestiary-scout'):artURL('sentinel');
       image.style.setProperty('--frame',String(foe?Object.keys(bestiaryData).indexOf(foe):0));
     }
     image.alt=encounter.enemySpawns.map(e=>getDefinition(gameContent.enemies,e.enemyId).name).join(', ');
@@ -458,7 +461,7 @@ function updateUI(): void {
     element('scout-place-icon').innerHTML=icon(getDefinition(gameContent.restorations,encounter.restorationId).kind==='workshop'?'crush':'miniBridge');
     text('scout-status',preparingEncounter?'Подготавливаем противников…':save.restoredIds.includes(encounter.restorationId)?'Место восстановлено':'После победы · место оживёт');
     const partyKey=save.checkpoint.squadIds.join('|');
-    if(element('scout-party').dataset.signature!==partyKey){element('scout-party').dataset.signature=partyKey;element('scout-party').innerHTML=save.checkpoint.squadIds.map(id=>'<div>'+portrait(id,getDefinition(gameContent.heroes,id).name)+'<span>'+getDefinition(gameContent.heroes,id).name+'</span></div>').join('');} text('scout-enemies', 'Противники: ' + encounter.enemySpawns.map(e => getDefinition(gameContent.enemies, e.enemyId).name).join(', '));
+    if(element('scout-party').dataset.signature!==partyKey){element('scout-party').dataset.signature=partyKey;element('scout-party').innerHTML=save.checkpoint.squadIds.map(id=>'<div>'+portrait(id,getDefinition(gameContent.heroes,id).name)+'<span>'+getDefinition(gameContent.heroes,id).name+'</span></div>').join('');} text('scout-enemies', encounter.id==='q11-s6'?'Змей Горыныч':'Противники: ' + encounter.enemySpawns.map(e => getDefinition(gameContent.enemies, e.enemyId).name).join(', '));
     text('scout-threat', encounter.threat); text('scout-objective', encounter.objective);
     text('scout-reward', save.rewardedIds.includes(encounter.rewardId) ? 'Повторный бой без награды первого освобождения.' : encounter.id==='q11-s6'?'Освободите пленников и откройте перевал.':reward.recruit?.hero==='vasilisa'?'За победу — Василиса с чудесным зеркальцем.':reward.recruit?'За первую победу — Добрыня с клинком и проход к холму.': (reward.resources.supplies??0)>0?'Первое освобождение: +' + reward.resources.supplies + ' припасов и восстановление места.':'Первое освобождение: восстановление места и открытие пути.');
     const quote=encounter.tacticalRules==='reference-v1'?attemptQuote(save,Q2_LEDGER,Date.now()):null;

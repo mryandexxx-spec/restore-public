@@ -205,7 +205,10 @@ async function mapDuringCheckpoint(){
  await page.locator('#map-close').click();await until('map returns to real battle',s=>s.phase==='arena'&&!s.paused);
 }
 async function lair(order){
- await goWorld('lair');await enter('q11-s6');
+ await goWorld('lair');
+ // The first download of optional art needs a connection, including after a cold map reload.
+ await context.setOffline(false);
+ await enter('q11-s6');
  await page.waitForTimeout(380);
  const s=await snap(),session=s.progress.session.id;
  assert.deepEqual(s.renderer.art.creatureResidency.resident,['creature-body','creature-heads-a']);
@@ -216,6 +219,15 @@ async function lair(order){
  await page.touchscreen.tap((point.x-scrollX-width/2)*zoom+width/2,(point.y-scrollY-height/2)*zoom+height/2);
  await until('native head selection',v=>v.view.manualTargetId===head.id);
  await capture('lair-'+order);
+ await until('S6 checkpoint with target',v=>v.progress.session.attempt.resume.targetId===head.id);
+ await context.setOffline(true);await page.reload();await waitForControlledBoot(page,65000);
+ const back=await until('resume S6 offline',v=>v.phase==='arena'&&v.paused&&v.renderer.activeScene==='game-arena');
+ assert.equal(back.progress.session.id,session);
+ assert.equal(back.view.manualTargetId,head.id);
+ assert.deepEqual(back.enemies,back.progress.session.attempt.resume.enemies);
+ assert.deepEqual(back.tactics.dragon,back.progress.session.attempt.resume.tactics.dragon);
+ await page.locator('#resume').click();await until('resume S6 action',v=>!v.paused);
+
  await fight();
  const won=await until('three heads settled',v=>v.result?.committed);
  assert.ok(won.enemies.every(e=>!e.hp&&!e.telegraph));assert.equal(won.view.bossHp,0);
