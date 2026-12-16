@@ -75,7 +75,9 @@ async function fight(source=false){
   const orientation=page.viewportSize().width<600?'portrait':'landscape';
   if(!wolfCaptures.has(orientation)&&s.enemies.some(e=>e.definitionId==='volkolak'&&e.hp>0&&Math.hypot(e.x-s.player.x,e.y-s.player.y)<450)){await capture('wolf-'+orientation);wolfCaptures.add(orientation);}
   const target=source?s.enemies.find(e=>e.id.endsWith(':source')):s.enemies.find(e=>e.hp>0);
-  if(!target){assert.equal(s.view.wave?.current,1);await page.waitForTimeout(70);continue;}
+  if(!target){
+   if(s.view.encounter.id==='watch')assert.ok([1,2].includes(s.view.wave.current)&&s.view.wave.total===3);
+   else assert.equal(s.view.wave?.current,1);await page.waitForTimeout(70);continue;}
   if(Math.hypot(target.x-s.player.x,target.y-s.player.y)>80)await move({x:target.x-65,y:target.y},true);
   await page.keyboard.press('1');await page.keyboard.press('2');if(s.view.canUltimate)await page.keyboard.press('3');
   // A released shot may win while these native skill inputs are dispatched.
@@ -113,6 +115,24 @@ async function fight(source=false){
 }
 const wolfCaptures=new Set();
 async function returnWorld(){await until('result committed',s=>s.result?.committed);await page.locator('#return').waitFor({state:'visible'});const t=Date.now();await page.locator('#return').click();await until('world returned',s=>s.phase==='world'&&s.renderer.activeScene==='game-world');await record('return world',{transitionMs:Date.now()-t});}
+async function repeat(place,id,gain){
+ await goWorld(place);
+ const before=await until('ready for another outing',s=>s.phase==='world'&&s.view.canScout);
+ await page.locator('#explore').click();
+ await page.locator('#activity').click();
+ await until('repeat preview',s=>s.phase==='scout'&&s.view.encounter.id===id);
+ await capture(id);
+ await page.locator('#enter').click();
+ await until('new outing',s=>s.phase==='arena'&&s.progress.session?.encounterId===id);
+ await fight();
+ await returnWorld();
+ const after=await snap();
+ assert.equal(after.progress.balances.supplies,before.progress.balances.supplies+gain);
+ assert.deepEqual(after.progress.restoredIds,before.progress.restoredIds);
+ assert.deepEqual(after.progress.rewardedIds,before.progress.rewardedIds);
+ assert.deepEqual(after.progress.items,before.progress.items);
+ await record('activity settled '+id);
+}
 async function referenceSquad(){
  await openParty(page);
  for(const [slot,hero] of [[1,'ivan'],[2,'yaga']]){
@@ -346,6 +366,23 @@ try{
   await goWorld('lair');assert.equal(await page.locator('#objective').textContent(),'Путь к логову открыт');await record('final physically reached '+order);assert.ok(last.progress.restoredIds.includes('q11-r3')&&last.progress.restoredIds.includes('q11-r4'));assert.equal(last.progress.restoredIds.includes('q11-r2'),order==='S3-S4');assert.equal(last.progress.restoredIds.includes('q11-r5'),false);
   await capture('final-'+order);await context.setOffline(true);await page.reload();await waitForControlledBoot(page,65000);await until('offline map checkpoint',s=>s.regionId===WORLD_MAP.id);await record('offline durable map '+order);
   lairStart=Date.now();await lair(order);lairElapsed+=Date.now()-lairStart;lairStart=0;
+  if(order==='S4-S3'){
+   await context.setOffline(false);
+   await repeat('barricade','hunt-woods',2);
+   await repeat('barricade','hunt-river',2);
+   await repeat('outskirts','watch',1);
+   await context.setOffline(true);
+   await page.reload();await waitForControlledBoot(page,65000);
+   const completed=await until('activities persist offline',s=>s.phase==='world');
+   assert.equal(Object.keys(completed.progress.guide).length,9);
+   assert.equal(completed.progress.guide.dragon,1);
+   assert.equal(completed.progress.guide.solovey,2);
+  }
+  await page.locator('#guide-open').click();
+  await page.locator('#leaf-dragon').click();
+  assert.match(await page.locator('#guide-detail').textContent(),/Горыныч.*· 1/);
+  if(order==='S4-S3')assert.equal(await page.locator('#guide-grid .unseen').count(),0);
+  await capture('guide-'+order);await page.locator('#guide-close').click();
   const saved=await snap();await goWorld('village');await page.locator('#map-open').click();const t2=Date.now();await page.locator('#map-travel').click();await until('legacy returned and sections freed',s=>s.regionId==='borderland'&&!s.renderer.art.sections);await record('all map sections freed '+order,{transitionMs:Date.now()-t2});
   assert.deepEqual(last.renderer.art.mapSurfaceKeys,[]);assert.deepEqual(last.progress.restoredIds,saved.progress.restoredIds);assert.deepEqual(last.progress.heroes,saved.progress.heroes);await context.close();
  }

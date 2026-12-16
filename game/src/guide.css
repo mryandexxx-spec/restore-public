@@ -1,0 +1,23 @@
+#guide-panel .fieldbook{width:min(94vw,740px);max-height:92dvh;overflow:auto;background:linear-gradient(110deg,#f6ebc8,#e8d39e);color:#322412;padding:16px;border:3px double #85532c}
+.fieldbook .panel-heading h2{color:#442817;font:700 clamp(19px,4vw,27px) Georgia,serif}
+#guide-count{margin:0 0 10px;color:#774725;font-weight:700}
+.folio{display:grid;grid-template-columns:55% 1fr;align-items:center;gap:14px}
+#guide-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
+#guide-grid .leaf{display:grid;justify-items:center;align-content:center;gap:2px;box-shadow:none;background:radial-gradient(ellipse at 50% 32%,#80734c,#243e31 76%);color:#fff3c9;border:2px solid #695235;border-radius:6px;padding:3px 1px;font:600 12px/1.05 Georgia,serif;min-width:0;overflow-wrap:anywhere}
+#guide-grid .leaf[aria-pressed=true]{border-color:#ffda72;box-shadow:0 0 0 2px #884924}
+.specimen{display:block;width:clamp(48px,10dvh,88px);aspect-ratio:1;background-size:800% 100%}
+.unseen .specimen{filter:brightness(.12) sepia(1)}
+.serpent:not(.painted){background:#221b14;clip-path:polygon(10% 85%,27% 55%,9% 51%,1% 29%,21% 36%,34% 50%,31% 21%,43% 5%,58% 17%,53% 54%,68% 32%,93% 21%,87% 45%,72% 54%,91% 87%)}
+.serpent.painted{background-size:800% 300%}
+#guide-detail{padding:10px;font:16px/1.35 Georgia,serif}
+#guide-detail small{color:#6b4022;font-weight:bold}
+#guide-detail h3{margin:6px 0;color:#3e281b;font:700 22px Georgia,serif}
+#guide-detail p{color:#3e281b;margin:8px 0 12px}
+#guide-detail strong{color:#235339}
+@media(orientation:portrait){.folio{grid-template-columns:1fr;gap:6px}.specimen{width:min(18vw,9dvh)}}
+@media(orientation:landscape) and (max-height:500px){
+ #guide-panel .fieldbook{padding:6px 14px;max-height:96dvh}
+ .fieldbook .panel-heading,#guide-count{margin:0}
+ .specimen{width:12dvh}
+ #guide-grid .leaf{font-size:11px}
+}
