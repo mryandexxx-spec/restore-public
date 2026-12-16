@@ -1,13 +1,15 @@
+import type {Move} from './bestiary.js';
 import { soundPriority } from './combat-cues.js';
 import { SOUND_KINDS, soundSamples, type SoundKind } from './sound-recipes.js';
 import type { FeedbackTier } from './core.js';
 const enemySounds:Record<string,[SoundKind,number]>={
+  fireball:['fire-release',1.45],breath:['ward',.57],lunge:['blade-swing',.58],
   whistle:['ice-release',1.81],cry:['fire-release',.83],echo:['ice-release',1.16],
   axe:['blade-hit',.55],sweep:['blade-swing',.79],blight:['ward',.45],
   thread:['bow-release',1.31],bind:['arrow-hit',.52],song:['ice-release',1.46],dance:['ward',1.19],
   claw:['blade-swing',.65],drain:['fire-release',.53],absorb:['ward',.74],
   stone:['fire-hit',.59],steam:['blade-swing',.42],curse:['ice-release',.56],mischief:['bow-release',.67],
-};
+} satisfies Record<Move|'absorb',[SoundKind,number]>;
 type AudioStatus='off'|'running'|'suspended'|'blocked'|'unavailable';
 type Voice={source:AudioBufferSourceNode;gain:GainNode;priority:number};
 /** One WebAudio stack; synthesis is lazy and buffers are bounded by recipe × 2.
@@ -72,7 +74,7 @@ export class SoundPort {
     const voiceCue=variantCue?.[0];
     const name=voiceCue??(kind==='parry'?'blade-hit':kind==='mirror-release'?'ward':kind==='restore'?'victory':kind==='hit'?'blade-hit':kind==='skill'?'ward':kind);
     if(!SOUND_KINDS.includes(name as SoundKind))return;
-    const tone=name as SoundKind,priority=soundPriority(tone),now=ctx.currentTime;
+    const tone=name as SoundKind,priority=Math.max(soundPriority(tone),soundPriority(kind)),now=ctx.currentTime;
     const cue=voiceCue||kind==='parry'||kind==='mirror-release'?kind:tone;
     if(now-(this.recent.get(cue)??-Infinity)<.055){this.dropped++;return;}
     if(this.activeEffects.size>=6){

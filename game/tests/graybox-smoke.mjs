@@ -316,6 +316,9 @@ async function lair(order){
  assert.equal(won.progress.attemptLedger[session].status,'settled');
  assert.equal(won.progress.rewardedIds.filter(id=>id==='q11-first-s6').length,1);
  assert.ok(won.progress.restoredIds.includes('q11-r6'));
+ assert.equal(won.audio.status,'running');
+ assert.ok(['fireball','breath','lunge'].some(move=>won.audio.counts[move]>0),'Missing live dragon warning');
+ assert.ok(won.audio.peakEffects<=6);
  await record('S6 offline victory '+order,{session,audio:won.audio});
  await returnWorld();await until('lair packs released',v=>!v.renderer.art.creatureResidency?.resident.length);
  await page.reload();await waitForControlledBoot(page,65000);

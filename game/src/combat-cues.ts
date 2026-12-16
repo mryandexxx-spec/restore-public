@@ -46,6 +46,7 @@ export class CombatCues {
   }
 }
 export function soundPriority(kind: string): number {
+  if(kind==='fireball'||kind==='breath'||kind==='lunge')return 3;
   return kind === 'hurt' || kind === 'kill' ? 3 : kind === 'victory' || kind === 'restore' ? 4 : kind.endsWith('-hit') ? 2 : 1;
 }
 
