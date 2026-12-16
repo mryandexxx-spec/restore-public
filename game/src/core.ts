@@ -446,15 +446,19 @@ function tacticalDamage(s: GameState, enemy: Enemy, damage: number, owner: strin
   const st = statusFor(enemy);
   let factor = st.exposeUntil > s.tick ? 1.2 : 1;
   if (owner === 'yaga' && st.slowUntil > s.tick) factor *= 1.12;
-  if (tag === 'precision' && st.markUntil > s.tick) { st.markUntil=0; factor*=1.35; }
-  if (tag === 'heavy' && st.slowUntil > s.tick) { st.slowUntil=0; st.exposeUntil=s.tick+(enemy.kind==='boss'?90:180); }
+  if (tag === 'precision' && st.markUntil > s.tick) { st.markUntil=0; factor*=1.35; signal(s,'Точно по метке · +35%',4); }
+  if (tag === 'heavy' && st.slowUntil > s.tick) { signal(s,'Броня раскрыта · +20%',4); st.slowUntil=0; st.exposeUntil=s.tick+(enemy.kind==='boss'?90:180); }
   return Math.max(1,Math.round(damage*factor));
 }
 function applyContactTag(s: GameState, enemy: Enemy, tag?: ContactTag): void {
   if (!s.tactics || !tag || enemy.hp <= 0 || enemy.kind==='object') return;
   const st=statusFor(enemy);
-  if (tag==='mark' && st.markUntil<=s.tick) st.markUntil=s.tick+300;
+  if (tag==='mark' && st.markUntil<=s.tick) {
+    st.markUntil=s.tick+300;
+    signal(s,'Метка · выпад или выстрел Ивана',2,80);
+  }
   if (tag==='snare' && st.slowUntil<=s.tick && st.slowLockUntil<=s.tick) {
+    signal(s,'Замедление · тяжёлый удар откроет цель',2,70);
     st.slowUntil=s.tick+(enemy.kind==='boss'?90:180);
     st.slowLockUntil=s.tick+(enemy.kind==='boss'?360:300);
   }
@@ -489,9 +493,11 @@ function hurtEnemy(s: GameState, enemy: Enemy, damage: number, grantsCharge = tr
     }
   }
   damage=tacticalDamage(s,enemy,damage,owner,tag);
+  if(tier!=='auto')signal(s,'Попадание · '+Math.min(enemy.hp,damage),1,28);
   enemy.hp = Math.max(0, enemy.hp - damage); pose(enemy, enemy.hp > 0 ? 'hit' : 'dead', enemy.hp > 0 ? (enemy.art==='wolf'?4/12:.15) : 999);
   if(enemy.definitionId===SEAL&&!enemy.hp){
     const heart=s.enemies.find(e=>e.definitionId===SOURCE);
+    signal(s,'Печать разбита · эхо стихло',5,120);
     if(heart?.echoPending){heart.echoPending=false;heart.telegraph=null;heart.attackCooldown=1.75;}
   }
   if(enemy.hp<=0&&s.tactics?.dragon){
@@ -532,6 +538,7 @@ function counter(s:GameState, target:Enemy):void {
     s.player.facing=direction;
     const slash=effect(s,'slash',s.player,weapon.range,.28,weapon.color,Math.atan2(direction.y,direction.x));
     slash.melee=true;slash.tier='skill';slash.heroId=id;
+    signal(s,'Парирование · контрудар',5,68);
     hurtEnemy(s,target,Math.round(24*damageScale(s)),false,id,0,undefined,'skill','mark');
   }
 }
@@ -551,6 +558,7 @@ function hurtPlayer(s: GameState, damage: number, sourceId: string, move?:Move):
   let retaliation:Enemy|undefined;
   if((!move||patterns[move].kind==='melee') && s.tactics && source && source.kind!=='object' && (combat.parryUntil??0)>s.tick){
     parry(s);
+    signal(s,'Парирование · без ответа',5,68);
     amount=Math.round(amount*.35);
     retaliation=source;
   }
@@ -567,6 +575,7 @@ function hurtPlayer(s: GameState, damage: number, sourceId: string, move?:Move):
     }else{
       const charge=Math.min(shield.chargeLeft,absorbed*.4);shield.chargeLeft-=charge;gainUltimate(s,charge);
     }
+    if(!retaliation)signal(s,'Щит поглотил '+absorbed,3,44);
     effect(s,'pulse',s.player,34,.24,0x88dcb7);
   }
   // Resolve the reduced hit and any ward first. A wiped squad cannot
@@ -575,6 +584,7 @@ function hurtPlayer(s: GameState, damage: number, sourceId: string, move?:Move):
     counter(s,retaliation);
   }
   if(amount<=0)return;
+  if(!retaliation)signal(s,'Урон −'+Math.min(s.player.hp,amount),2,28);
   const before = s.player.hp;
   s.player.hp = Math.max(0, s.player.hp - amount); s.heroHp[s.activeHeroId] = s.player.hp;
   effect(s, 'hit', s.player, 24, s.player.hp <= 0 ? .75 : .42, 0xf48691).feedback = { sourceId, targetId: 'player', heroId: s.activeHeroId,
@@ -666,6 +676,8 @@ function flyProjectiles(s: GameState, dt: number): void {
         shot.tacticalTier ?? (shot.charge === 0 ? 'ultimate' : shot.charge < s.content.combat.ultimateGainPerHit ? 'skill' : 'auto'), shot.contactTag); }
       else if (contact) effect(s, 'hit', shot, 14, .14, shot.color).projectile = cue;
       else effect(s, 'projectile-expire', shot, 6, .12, shot.color).projectile = cue;
+      if(!target && shot.tacticalTier!=='auto' && (shot.tacticalTier || shot.charge<s.content.combat.ultimateGainPerHit))
+        signal(s,contact?'Преграда · снаряд разбился':'Снаряд прошёл мимо',1,30);
       s.projectiles.splice(s.projectiles.indexOf(shot), 1);
     }
   }
@@ -680,7 +692,7 @@ function gesture(s:GameState, hit:PendingHit, clip:'sword'|'cast', count:number,
 }
 
 function signal(s:GameState, text:string, priority=1, duration=60):void {
-  if(s.note && s.note.until>s.tick && s.note.priority>priority)return;
+  if(s.note && s.note.until>s.tick && (s.note.priority>priority || (priority===1 && s.note.priority===1)))return;
   s.note={text,until:s.tick+duration,priority};
 }
 
@@ -768,6 +780,7 @@ function beginAbility(s: GameState, which: AimSkill, explicitAim?: Vec2, fractio
   else { s.pendingHits = [hit]; pose(s.player, 'skill', .35); }
   if (skill.heal > 0) {
     const before = s.player.hp; s.player.hp = Math.min(s.player.maxHp, s.player.hp + skill.heal); s.heroHp[s.activeHeroId] = s.player.hp;
+    if(s.player.hp>before)signal(s,'Лечение +'+(s.player.hp-before),3);
     if (s.player.hp > before && which !== 'ultimate') gainUltimate(s, Math.min(10, s.player.hp - before));
   }
   s.aim = null; event(s, 'skill', 'player', which);
@@ -904,11 +917,13 @@ export function step(s: GameState, input: Input, dt: number = FIXED_DT, movement
         else s.heroCombat[id]!.feastUntil ??= s.tick+420;
       }
       if(hit.support==='thread'){
+        signal(s,'Обереги на отряде',2);
         effect(s,'pulse',s.player,55,.42,0x71ffe4).heroId=hit.heroId;continue;
       }
     }
     if(s.tactics&&hit.shield){
       grantShield(s,hit.heroId);
+      signal(s,'Щит · '+s.heroCombat[hit.heroId]!.shield!.hp,2);
       effect(s,'pulse',s.player,48,.35,0x88dcb7);continue;
     }
     if(s.tactics&&hit.zoneAt){

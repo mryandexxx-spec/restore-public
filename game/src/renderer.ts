@@ -469,6 +469,12 @@ export function createRenderer(host: HTMLElement, options: RendererOptions): Ren
       const targetId=getView(s).targetId,target=s.enemies.find(e=>e.id===targetId&&e.hp>0);
       if(target){const p=project(target.x,target.y);this.effects.lineStyle(3,0xffdb9c,.95).strokeEllipse(p.x,p.y,95,46);}
       const p=project(s.player.x,s.player.y);
+      // A selected distant head is still tracked, even if auto targets a nearer one.
+      const pinned=s.targetId && s.enemies.find(e=>e.id===s.targetId&&e.hp>0);
+      if(pinned && pinned.id!==targetId){
+        const q=project(pinned.x,pinned.y);
+        this.effects.lineStyle(3,0xace8fb,.92).strokeEllipse(q.x,q.y,88,41);
+      }
       if(s.aim){
         const range=getSkillRange(s,s.aim.skill),charm=s.aim.skill==='ability2'&&s.activeHeroId==='yaga'&&!!s.tactics;
         const point=charm?charmPlacement(s,s.aim.direction,s.aim.fraction):{x:s.player.x+s.aim.direction.x*range,y:s.player.y+s.aim.direction.y*range};
