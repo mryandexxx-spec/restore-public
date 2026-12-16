@@ -53,13 +53,20 @@ test('game offline shell is bounded to its own route and natural worker activati
   }
 });
 
-test('shared publisher retains both historical builds and distinct output directories', () => {
+test('shared publisher delivers checked Codex artifacts without building or testing in Actions', () => {
   const source = readFileSync(new URL('../../.github/workflows/lab-pages.yml', import.meta.url), 'utf8');
   for (const expected of [
-    "node-version: '22'", 'run: npm run vendor', "node-version: '24.23.0'",
-    'working-directory: qualify', 'cp -R lab/. site/lab/', 'cp -R qualify/dist/. site/qualify/',
-    'working-directory: game', 'cp -R game/dist/. site/game/',
-    'site/lab/build-sha.txt', 'site/qualify/build-sha.txt', 'site/game/build-sha.txt',
-    'path: site',
+    "paths: ['.github/pages-release.json']", 'codex-pages.mjs release',
+    'codex-pages.mjs verify', 'steps.release.outputs.artifact_commit',
+    'steps.release.outputs.manifest_sha256', 'path: pages-package/site',
+    'persist-credentials: false', 'name: github-pages',
   ]) assert.ok(source.includes(expected), 'publisher lost ' + expected);
+  assert.doesNotMatch(source, /(?:npm|npx|setup-node|playwright|vite build|workflow_dispatch|pull_request)/);
+  const packager = readFileSync(new URL('../scripts/codex-pages.mjs', import.meta.url), 'utf8');
+  for (const route of ['game', 'qualify', 'lab']) {
+    assert.ok(packager.includes('href="' + route + '/"'), 'shared root lost historical route ' + route);
+  }
+  for (const expected of ['verifyResult(root, reportPath)', 'pwaTestRevision', 'build-sha.txt', 'sourceTree', 'distDigest']) {
+    assert.ok(packager.includes(expected), 'packager lost exact build provenance: ' + expected);
+  }
 });

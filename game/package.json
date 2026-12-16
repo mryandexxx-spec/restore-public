@@ -14,7 +14,8 @@
     "preview": "vite preview --host 127.0.0.1 --port 4173",
     "smoke": "node tests/smoke.mjs",
     "smoke:pwa": "node tests/pwa-smoke.mjs",
-    "verify:inputs": "node scripts/verify-inputs.mjs"
+    "verify:inputs": "node scripts/verify-inputs.mjs",
+    "check:codex": "node scripts/codex-check.mjs"
   },
   "dependencies": {
     "phaser": "4.2.1",
