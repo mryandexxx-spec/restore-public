@@ -56,7 +56,7 @@ choices and portrait offline reload. Existing game/direct/factory journeys and
 PWA checkpoint-coordinated update smoke remain. A synthetic catalogue expansion checks
 planning scope, not the performance or art quality of a thousand playable heroes.
 
-CI review artifacts use the independent source-bound packages in [CI evidence delivery](ci-parallel.md). The former combined 20/25 MB review-transfer gate is retired; it was not a runtime resource limit. Missing or invalid mandatory evidence still fails CI. Preserve original media and actual storage/retention observations; the game budgets above remain enforced.
+Codex review artifacts use the source-bound reports in [Codex checks](codex-checks.md); earlier hosted packages are described in [historical CI evidence](ci-parallel.md). The former combined 20/25 MB review-transfer gate is retired; it was not a runtime resource limit. Missing or invalid mandatory evidence still fails verification. Preserve original media and actual storage/retention observations; the game budgets above remain enforced.
 
 
 ## Unified roster
@@ -88,4 +88,4 @@ files directly. The build reports world texture RGBA and checks the per-image
 8 MiB limit. Region area must grow through bounded sections and shared scenery,
 with section transition and eviction checks before shipping new layouts.
 
-The CI evidence layout preserves original native media and all reports without repacking the entire game and captures into a second archive. The existing per-capture assertions, source identity and completeness checks still apply.
+The Codex evidence layout preserves original native media and all reports without repacking the entire game and captures into a second archive. The existing per-capture assertions, source identity and completeness checks still apply.

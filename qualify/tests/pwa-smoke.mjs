@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os';
 import { dirname, extname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
+import { assertCodexTestContext } from '../../game/scripts/codex-test-context.mjs';
 
 const packageRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const evidenceRoot = join(packageRoot, 'evidence');
@@ -25,7 +26,7 @@ const evidence = {
   checks: [], requests: [], failedRequests: [], consoleErrors: [], pageErrors: [], serverRequests: [],
   limits: {
     budgetMs: 240000,
-    releaseFixture: 'Production dist A and a second Vite build of the exact same source with CI-only candidate-b release identity. This is a controlled update fixture, not a second production release or cross-schema compatibility proof.',
+    releaseFixture: 'Production dist A and a second Vite build of the exact same source with Codex-check-only candidate-b release identity. This is a controlled update fixture, not a second production release or cross-schema compatibility proof.',
     offline: 'A new document in the same browser context with the network disabled; not iOS installed standalone or an operating-system restart.',
     concurrency: 'An actual second in-scope document deliberately does not implement the update handshake.',
     performance: 'Software-rendered headless Chromium; no device FPS, temperature, battery, or memory claim.',
@@ -171,8 +172,7 @@ function profile(value) {
   };
 }
 try {
-  assert.equal(process.env.GITHUB_ACTIONS, 'true', 'The second-release fixture is restricted to public qualification CI');
-  assert.equal(process.env.GITHUB_REPOSITORY, 'mryandexxx-spec/restore-public');
+  assertCodexTestContext({ ...process.env, QUALIFY_SW_TEST_REVISION: 'candidate-b' }, expected, 'QUALIFY');
   execFileSync(process.execPath, [join(packageRoot, 'node_modules/vite/bin/vite.js'), 'build', '--outDir', candidate, '--emptyOutDir'], {
     cwd: packageRoot,
     env: { ...process.env, QUALIFY_SW_TEST_REVISION: 'candidate-b' },
@@ -229,10 +229,11 @@ try {
   const url = origin + basePath;
   evidence.baseURL = url;
   browser = await chromium.launch({
+    ...(process.env.RESTORE_RESOURCE_BROWSER_PATH ? { executablePath: process.env.RESTORE_RESOURCE_BROWSER_PATH } : {}),
     headless: true, timeout: 30000,
     args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
   });
-  evidence.browser = { engine: 'chromium', version: browser.version(), playwright: expected.versions.playwright, renderer: 'headless software GL requested' };
+  evidence.browser = { engine: 'chromium', version: browser.version(), playwright: expected.versions.playwright, executable: process.env.RESTORE_RESOURCE_BROWSER_PATH || 'playwright-default', renderer: 'headless software GL requested' };
   context = await browser.newContext({
     viewport: { width: 956, height: 440 }, deviceScaleFactor: 1, isMobile: true, hasTouch: true,
     locale: 'ru-RU', colorScheme: 'dark', reducedMotion: 'reduce', serviceWorkers: 'allow',
