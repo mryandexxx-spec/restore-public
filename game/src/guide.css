@@ -7,7 +7,7 @@
 #guide-grid .leaf[aria-pressed=true]{border-color:#ffda72;box-shadow:0 0 0 2px #884924}
 .specimen{display:block;width:clamp(48px,10dvh,88px);aspect-ratio:1;background-size:800% 100%}
 .unseen .specimen{filter:brightness(.12) sepia(1)}
-.serpent:not(.painted){background:#221b14;clip-path:polygon(10% 85%,27% 55%,9% 51%,1% 29%,21% 36%,34% 50%,31% 21%,43% 5%,58% 17%,53% 54%,68% 32%,93% 21%,87% 45%,72% 54%,91% 87%)}
+.serpent:not(.painted){background:#221b14;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cpath d='M9 85Q36 62 22 46L7 48L1 41L12 34L14 27L23 31L36 24L33 37Q39 50 42 65Q51 46 41 28L33 22L36 8L44 14L51 7L58 14L65 8L66 25L59 31Q54 45 60 62Q64 44 69 37L65 23L78 30L86 26L89 36L99 41L94 48L79 46Q66 62 93 85Q53 101 9 85'/%3E%3C/svg%3E") center/contain no-repeat;}
 .serpent.painted{background-size:800% 300%}
 #guide-detail{padding:10px;font:16px/1.35 Georgia,serif}
 #guide-detail small{color:#6b4022;font-weight:bold}

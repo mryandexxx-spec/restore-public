@@ -19,7 +19,7 @@ export function renderGuide(save:SaveSnapshot,sheet:string){
   title.textContent=known?name:'Неизвестный след';
   where.textContent=place;
   tip.textContent=known?advice:'Откройте Карту и отправляйтесь в Лесоречье. Встретьте существо в бою, чтобы узнать его повадки.';
-  wins.textContent=known?'Побед над существом · '+records[id]:'Начните с Околицы';
+  wins.textContent=known?'Побед над существом · '+records[id]:'Запись ещё закрыта';
   detail.replaceChildren(where,title,tip,wins);
  }
  for(const [index,id] of ids.entries()){
