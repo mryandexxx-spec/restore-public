@@ -150,3 +150,22 @@ test('each possible last head chains three fixed warnings with a longer recovery
    assert.deepEqual(breaks,[14,14,94]);
  }
 });
+
+test('last head beyond reach explains the spent skill, deliberate aim still costs a cooldown',()=>{
+ for(const index of [0,1,2]){
+   for(const aim of [undefined,{x:-1,y:0}]){
+     const s=load(begin()),target=s.enemies[index];
+     for(const e of s.enemies)if(e!==target)e.hp=0;
+     s.player.x=target.x-430;s.player.y=target.y;
+     assert.ok(command(s,{type:'target',id:target.id}));
+     const hp=target.hp;
+     step(s,{x:0,y:0,ability1:true,aim});
+     assert.ok(s.heroCombat.vanguard.cooldowns.ability1>0);
+     if(!aim)assert.match(s.note.text,/Подойдите.*потрачен/);
+     for(let i=0;i<16;i++)step(s,{x:0,y:0});
+     assert.equal(target.hp,hp);
+     assert.match(s.note.text,aim?/Промах/:/Подойдите/);
+     assert.ok(!('note' in captureBattle(s)));
+   }
+ }
+});

@@ -1,9 +1,9 @@
 import { UI_ART } from './ui-assets.js';
 import { COMBAT_KIT, getDefinition, type Content } from './content.js';
-import { factoryOutfit, factoryWeapon, isFactoryHero } from './factory-content.js';
+import { factoryOutfit, isFactoryHero } from './factory-content.js';
 import type { SaveAction, SaveSnapshot } from './progression.js';
 import { ActorPreviews } from './ui-actors.js';
-import { referenceAbility } from './core.js';
+import { itemProfile, skillCard, squadChange } from './party.js';
 
 const referenceInfo:Record<string,{passive:string;skills:string[]}>= {
   dobrynya:{passive:'Выдержка · после парирования усиливает следующую попавшую автоатаку',skills:['Снижает один удар. Вблизи отвечает и накладывает Метку.','Выпад расходует Метку и усиливает удар.','Три удара. Последний превращает Скованность в уязвимость.']},
@@ -21,7 +21,7 @@ export const icon = (name: string, cls = 'ico') => `<svg class="${cls}" aria-hid
 const portraitKey = (id: string, detail: boolean) => ((detail && ['vanguard','ivan','yaga'].includes(id) ? 'detail-' : 'portrait-') + id) as keyof typeof UI_ART;
 export const portrait = (id: string, name: string, detail = false) => `<img class="roster-portrait${detail ? ' master' : ''}" src="${artURL(portraitKey(id, detail))}" alt="Портрет героя «${escapeUI(name)}»" decoding="async" draggable="false">`;
 export const skillIcons: Record<string, string[]> = {dobrynya:['ward','slash','crush'],vasilisa:['bulwark','charms','vortex'],vanguard:['wave','ward','bulwark'],ranger:['farshot','breath','volley'],warden:['crush','earth','awaken'],ivan:['doublearrow','breath','volley'],yaga:['charms','circlecharm','vortex']};
-export const skillLabels: Record<string,string[]> = {dobrynya:['Парирование','Выпад','Натиск'],vasilisa:['Оберег','Узор','Пир чудес'],vanguard:['Волна','Защита','Рубеж'],ranger:['Всплеск','Дыхание','Залп'],warden:['Удар','Земля','Пробужд.'],ivan:['Два выстрела','Дыхание','Залп'],yaga:['Две чары','Круг','Вихрь']};
+export const skillLabels: Record<string,string[]> = {dobrynya:['Парирование','Выпад','Натиск'],vasilisa:['Оберег','Узор','Пир чудес'],vanguard:['Волна','Защита','Рубеж'],ranger:['Всплеск','Дыхание','Залп'],warden:['Удар','Земля','Пробужд.'],yaga:['Две чары','Круг','Вихрь']};
 export function installUIFactory(): void {
   const root = document.documentElement;
   for (const key of ['r5-title','r5-action','r5-woven','r5-paper','r5-shield','r5-seal','r5-page','r4-hero-arch'] as const) root.style.setProperty('--'+key, `url("${artURL(key)}")`);
@@ -63,25 +63,45 @@ export class CollectionUI {
     const scroll=this.body.scrollTop, focus=(document.activeElement as HTMLElement)?.dataset.ui;
     const heroes=c.heroes.filter(h=>s.heroes[h.id]), squad=s.checkpoint.squadIds, active=s.checkpoint.activeHeroId;
     const h=getDefinition(c.heroes,this.hero), current=s.equipment[this.hero]!, names={mirror:'Зеркальце',blade:'Клинок',staff:'Посох',bow:'Лук'};
-    const weapon=(itemId:string)=>{const w=getDefinition(c.weapons,s.items[itemId]!.definitionId);return isFactoryHero(this.hero)?factoryWeapon(w):w;};
-    const owner=(itemId:string)=>Object.entries(s.equipment).find(([,id])=>id===itemId)?.[0];
+    const weapon=(itemId:string)=>itemProfile(c,s,itemId).weapon;
+    const owner=(itemId:string)=>itemProfile(c,s,itemId).owner?.id;
     const compatible=(itemId:string)=>h.weaponKinds.includes(weapon(itemId).kind);
     const footer=(content:string)=>{this.footer.innerHTML=content;};
-    const model=(id:string,name:string,detail=false)=>`<span class="actor-preview${detail?' master':''}" data-actor-preview="${id}" ${detail?'data-animate="true"':''} role="img" aria-label="${escapeUI(name)} · игровой облик"><canvas width="240" height="280" aria-hidden="true"></canvas><span class="preview-status">Загрузка…</span></span>`;
+    const model=(id:string,name:string,detail=false)=>`<span class="actor-preview${detail?' master':''}" data-actor-preview="${id}" ${detail?'data-animate="true"':''} role="img" aria-label="${escapeUI(name)} · игровой облик"><canvas width="0" height="0" aria-hidden="true"></canvas><span class="preview-status">Загрузка…</span></span>`;
     if(this.screen==='collection') {
       this.title.textContent='Герои сказания';
       this.body.innerHTML=`<p class="sectionlead">Коллекция · ${heroes.length} героев. Выберите героя, чтобы увидеть умения, облик и оружие.</p><div class="gallery" id="roster">${heroes.map(hero=>btn(model(hero.id,hero.name)+`<strong>${escapeUI(hero.name)}</strong><small>Ур. ${s.heroes[hero.id]!.level} · ${active===hero.id?'Ведущий':squad.includes(hero.id)?'В отряде':'В резерве'}</small>`,'detail:'+hero.id,'gallerycard roster-card'+(active===hero.id?' is-active':''),busy,`data-hero="${hero.id}" aria-label="Открыть героя ${escapeUI(hero.name)}"`)).join('')}</div>`;
       footer(btn('В отряд','go:squad')+btn('Вернуться','close','primary',!context.canClose));
     } else if(this.screen==='squad') {
       this.title.textContent='Походная дружина';
-      this.slot=Math.min(this.slot,squad.length);
-      this.body.innerHTML=`<div class="exp-split"><section><h3>Состав · ${squad.length}/${c.combat.defaultSquadSize}</h3><p class="sectionlead">Выберите место, затем героя. Один участник управляется в бою.</p><div class="slots">${Array.from({length:c.combat.defaultSquadSize},(_,j)=>{const id=squad[j],hero=id?getDefinition(c.heroes,id):null;return `<div class="slotbox">${btn(hero?model(id!,hero.name)+`<b>${escapeUI(hero.name)}</b><small>${id===active?'Ведущий':'В отряде'}</small>`:'<span class="empty-slot">+</span><b>Добавить</b>','slot:'+j,'slotpick'+(this.slot===j?' selected':''),busy||j>squad.length,`aria-pressed="${this.slot===j}"`)}${id?btn('Вести','active:'+id,'slot-action',busy||active===id)+btn('Убрать','remove:'+id,'slot-action',busy||squad.length===1):''}</div>`;}).join('')}</div><p class="tiny">Последнего участника нельзя убрать.</p></section><section><h3>Герои из коллекции</h3><div class="candidategrid">${heroes.map(hero=>`<div class="candidate roster-card" data-hero="${hero.id}">${btn(model(hero.id,hero.name)+`<b>${escapeUI(hero.name)}</b>`, 'assign:'+hero.id,'candidate-pick',busy||squad.includes(hero.id))}${btn(squad.includes(hero.id)?'В отряде ✓':'Взять в отряд','member:'+hero.id,'quiet',busy||(squad.includes(hero.id)?squad.length===1:squad.length>=c.combat.defaultSquadSize))}</div>`).join('')}</div></section></div>`;
+      const capacity = c.combat.defaultSquadSize;
+      this.slot = Math.min(this.slot, squad.length, capacity - 1);
+      const selected = squad[this.slot], full = squad.length === capacity;
+      const place = selected ? escapeUI(getDefinition(c.heroes, selected).name) : '';
+      const destination = selected ? 'Замена · ' + place : 'Добавить';
+      const candidates = heroes.map(hero => {
+        const member = squad.includes(hero.id), name = escapeUI(hero.name);
+        const label = member ? 'В отряде ✓' : full ? destination : 'Взять в отряд';
+        const disabled = busy || (member ? squad.length === 1 : !s.equipment[hero.id]);
+        return `<div class="candidate roster-card" data-hero="${hero.id}">${btn(
+          model(hero.id,hero.name)+`<b>${name}</b>`, 'assign:'+hero.id,'candidate-pick',disabled||member,
+          `aria-label="${name} · ${member?'В отряде':destination}"`)}${btn(
+          label,'member:'+hero.id,'quiet',disabled, member ? `title="Убрать из отряда · ${name}"` : '')}</div>`;
+      }).join('');
+      this.body.innerHTML=`<div class="exp-split"><section><h3>Состав · ${squad.length}/${c.combat.defaultSquadSize}</h3><p class="sectionlead">Выберите место и коснитесь героя из резерва. Изменение сохранится сразу.</p><div class="slots">${Array.from({length:c.combat.defaultSquadSize},(_,j)=>{const id=squad[j],hero=id?getDefinition(c.heroes,id):null;return `<div class="slotbox">${btn(hero?model(id!,hero.name)+`<b>${escapeUI(hero.name)}</b><small>${id===active?'Ведущий':'В отряде'}</small>`:'<span class="empty-slot">+</span><b>Добавить</b>','slot:'+j,'slotpick'+(this.slot===j?' selected':''),busy||j>squad.length,`aria-pressed="${this.slot===j}"`)}${id?btn('Вести','active:'+id,'slot-action',busy||active===id)+btn('Убрать','remove:'+id,'slot-action',busy||squad.length===1):''}</div>`;}).join('')}</div><p class="tiny">Последнего участника нельзя убрать.</p></section><section><h3>${selected?'Смена · '+place:'Свободное место'}</h3><div class="candidategrid">${candidates}</div></section></div>`;
       footer(btn('Коллекция','go:collection')+btn('Готово','close','primary',!context.canClose));
     } else if(this.screen==='hero') {
       this.title.textContent=h.name;
       const look=s.costumes?.[h.id]??'forest',w=weapon(current),level=s.heroes[h.id]!.level;
-      const reference=c.encounters.some(e=>e.regionId===s.checkpoint.regionId&&e.tacticalRules==='reference-v1')?referenceInfo[h.id]:undefined;
-      this.body.innerHTML=`<div class="exp-split hero-detail"><section><div class="hero-display">${model(h.id,h.name,true)}<div class="hero-attributes"><span>Уровень <b>${level}</b></span><span>Здоровье <b>${Math.round(h.maxHp*(1+.08*(level-1)))}</b></span><span>Особенность <b>${escapeUI(reference?.passive??h.passive.name)}</b></span></div></div><div class="equip-summary">${icon(w.kind==='staff'||w.kind==='mirror'?'magic':w.kind==='bow'?'bow':'slash')}<div><b>${escapeUI(w.name)}</b><small>Ур. ${s.items[current]!.level} · дальность ${w.range}</small></div></div></section><section><h3>Умения</h3>${reference?(c.configId==='restore-hero-lab'?'<p class="tiny">Испытание героев</p>':'<p class="tiny">Для боёв Лесоречья с энергией. В прежней долине действуют прежние умения.</p>'):''}<div class="skill-list">${(['ability1','ability2','ultimate'] as const).map((key,j)=>`<div class="skillline">${icon(skillIcons[h.id]![j]!)}<div><b>${escapeUI((reference?referenceAbility(h,key):h.skills[key]).name)}</b><small>${key==='ultimate'?'Накопление заряда':'Перезарядка '+h.skills[key].cooldown+' с'}${reference?'<br>'+escapeUI(reference.skills[j]):''}</small></div></div>`).join('')}</div><h3>Облик</h3>${h.costumes?.length?`<label class="field-label" for="costume-${h.id}">Костюм</label><select id="costume-${h.id}" data-costume="${h.id}" ${busy?'disabled':''}>${h.costumes.map(costume=>`<option value="${costume}" ${look===costume?'selected':''}>${isFactoryHero(h.id)?factoryOutfit(h.id,costume)[1]:costume==='forest'?'Лесной костюм':'Алый костюм'}</option>`).join('')}</select><p class="tiny">Выбранный костюм и снаряжённое оружие показаны на герое.</p>`:'<p class="tiny">Других костюмов пока нет.</p>'}<div class="hero-stat">Совместимое оружие <b>${h.weaponKinds.map(k=>names[k]).join(' · ')}</b></div></section></div>`;
+      const tactical = c.encounters.some(e=>e.regionId===s.checkpoint.regionId&&e.tacticalRules==='reference-v1');
+      const reference = tactical ? referenceInfo[h.id] : undefined;
+      const region = getDefinition(c.regions,s.checkpoint.regionId);
+      const skills = (['ability1','ability2','ultimate'] as const).map((key,j)=>{
+        const card = skillCard(h,w,key,tactical);
+        const effect = reference?.skills[j];
+        return `<div class="skillline">${icon(skillIcons[h.id]![j]!)}<div><b>${escapeUI(card.name)}</b><small>${escapeUI(card.details)}${effect?'<br>'+escapeUI(effect):''}</small></div></div>`;
+      }).join('');
+      this.body.innerHTML=`<div class="exp-split hero-detail"><section><div class="hero-display">${model(h.id,h.name,true)}<div class="hero-attributes"><span>Уровень <b>${level}</b></span><span>Здоровье <b>${Math.round(h.maxHp*(1+.08*(level-1)))}</b></span><span>Особенность <b>${escapeUI(reference?.passive??h.passive.name)}</b></span></div></div><div class="equip-summary">${icon(w.kind==='staff'||w.kind==='mirror'?'magic':w.kind==='bow'?'bow':'slash')}<div><b>${escapeUI(w.name)}</b><small>Ур. ${s.items[current]!.level} · дальность ${w.range}</small></div></div></section><section><h3>Умения · ${escapeUI(region.name)}</h3>${c.configId==='restore-hero-lab'?'<p class="tiny">Испытание героев</p>':''}<div class="skill-list">${skills}</div><h3>Облик</h3>${h.costumes?.length?`<label class="field-label" for="costume-${h.id}">Костюм</label><select id="costume-${h.id}" data-costume="${h.id}" ${busy?'disabled':''}>${h.costumes.map(costume=>`<option value="${costume}" ${look===costume?'selected':''}>${isFactoryHero(h.id)?factoryOutfit(h.id,costume)[1]:costume==='forest'?'Лесной костюм':'Алый костюм'}</option>`).join('')}</select><p class="tiny">Выбранный костюм и снаряжённое оружие показаны на герое.</p>`:'<p class="tiny">Других костюмов пока нет.</p>'}<div class="hero-stat">Совместимое оружие <b>${h.weaponKinds.map(k=>names[k]).join(' · ')}</b></div></section></div>`;
       footer(btn('Назад','go:'+this.from)+btn('Экипировка','go:equipment','primary',busy));
     } else {
       this.title.textContent='Оружейная · '+h.name;
@@ -105,12 +125,10 @@ export class CollectionUI {
     if(verb==='active'){this.host.active(value!);return;}
     if(verb==='kit'){this.host.act({type:'receive-combat-kit'});return;}
     if(verb==='confirm'){if(this.pick)this.host.act({type:'equip',heroId:this.hero,itemId:this.pick});return;}
-    let squadIds=[...s.checkpoint.squadIds];
-    if(verb==='remove'||verb==='member'&&squadIds.includes(value!)) squadIds=squadIds.filter(id=>id!==value);
-    else if(verb==='member')squadIds.push(value!);
-    else if(verb==='assign')squadIds.splice(this.slot,1,value!);
-    else return;
-    this.host.act({type:'squad',squadIds,activeHeroId:squadIds.includes(s.checkpoint.activeHeroId)?s.checkpoint.activeHeroId:squadIds[0]!});
+    if (value && (verb === 'remove' || verb === 'member' || verb === 'assign')) {
+      const change = squadChange(s, ctx.content.combat.defaultSquadSize, this.slot, verb, value);
+      if (change) this.host.act(change);
+    }
   }
 }
 

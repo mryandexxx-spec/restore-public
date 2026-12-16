@@ -73,3 +73,14 @@ html,body,#app{height:100%;height:100dvh;overscroll-behavior:none}body{-webkit-t
 .story-hero:has(.dragon-portrait){background:radial-gradient(ellipse at 50% 40%,#ae9059,#304939 58%,#152c26)}
 .story-hero img.dragon-portrait{position:absolute;height:390%;width:auto;max-width:none;left:50%;top:-8%;transform:translateX(-6.25%);clip-path:inset(0 87.5% 66.667% 0)}
 .battle-top div:has(#dragon-life:not([hidden])) span{display:block;min-width:145px;text-align:center;padding:5px 10px}
+
+/* Keep the chosen replacement legible while the slot row scrolls away. */
+.candidate .quiet{font:600 11px/1.2 Arial,sans-serif;overflow-wrap:anywhere;flex:1}
+.candidate b,.slotpick b{overflow-wrap:anywhere}
+.skillline small{font-size:12px;line-height:1.35;color:#684329}
+.hero-attributes{min-width:0;overflow-wrap:anywhere}
+.hero-attributes b{font-size:15px}
+.upgrade-card p{line-height:1.35;color:#684329;margin:4px 0}
+.upgrade-card h3{margin:0;font-size:16px}
+.upgrade-card{padding:10px}
+.upgrade-card button{padding-inline:13px;font-size:13px}

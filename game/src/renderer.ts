@@ -241,6 +241,7 @@ export function createRenderer(host: HTMLElement, options: RendererOptions): Ren
           if(this.scale.height<=500)at.x+=36;
         }
       }
+      if(this.location==='arena'&&this.scale.height<=500&&!s.tactics?.dragon)at.y+=22;
       return this.safeCameraFocus(s,at);
     }
     private safeCameraFocus(s: GameState, at: Vec2): Vec2 {
@@ -248,8 +249,9 @@ export function createRenderer(host: HTMLElement, options: RendererOptions): Ren
       const p=project(s.player.x,s.player.y),width=this.scale.width,height=this.scale.height,zoom=this.cameras.main.zoom;
       // Apply to the actual interpolated camera too, including a layout change.
       // Insets reserve space for the current responsive header and controls.
-      const side=Math.min(84,width*.19),top=Math.min(height*.43,height<=500?180:215);
-      const bottom=Math.max(top+24,height-(height<=500?122:235));
+      const shortFight=this.location==='arena'&&height<=500;
+      const side=Math.min(84,width*.19),top=Math.min(height*.43,shortFight?158:height<=500?180:215);
+      const bottom=Math.max(top+24,height-(shortFight?134:height<=500?122:235));
       return{x:Math.max(p.x-(width-side-width/2)/zoom,Math.min(p.x-(side-width/2)/zoom,at.x)),
         y:Math.max(p.y-(bottom-height/2)/zoom,Math.min(p.y-(top-height/2)/zoom,at.y))};
     }

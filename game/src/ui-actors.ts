@@ -68,38 +68,52 @@ function bounds(list: Layer[]): [number,number,number,number] {
 
 /** Visible previews only: one decode job, temporary bitmaps, no Phaser textures.
  * Static cards retain just their small canvas; the single detail animates idle.
- * Scroll-out, close, rerender and visibility changes abort and release resources.
+ * Reuse visible, unchanged figures across ACKs and selection redraws.
+ * Scroll-out, close, outfit/item and visibility changes release resources.
  */
 export class ActorPreviews {
   private observer: IntersectionObserver | null = null;
   private jobs = new Map<HTMLElement, AbortController>();
-  private epoch = 0;
   private pending: Promise<void> = Promise.resolve();
+  private release(node: HTMLElement): void {
+    this.jobs.get(node)?.abort();
+    this.jobs.delete(node);
+    const canvas = node.querySelector('canvas')!;
+    canvas.width = canvas.height = 0;
+    delete node.dataset.ready;
+  }
   clear(): void {
-    this.epoch++; this.observer?.disconnect(); this.observer=null;
-    for(const [node,job] of this.jobs) { job.abort(); const canvas=node.querySelector('canvas')!;canvas.width=0;canvas.height=0;delete node.dataset.ready; }
-    this.jobs.clear();
+    this.observer?.disconnect();
+    this.observer = null;
+    for (const node of this.jobs.keys()) this.release(node);
   }
   mount(root: HTMLElement, save: SaveSnapshot, content: Content): void {
-    this.clear(); const epoch = this.epoch;
-    this.observer = new IntersectionObserver(entries => {
+    this.observer?.disconnect();
+    const observer = new IntersectionObserver(entries => {
+      if (observer !== this.observer) return;
       for (const entry of entries) {
         const node = entry.target as HTMLElement;
-        if (!entry.isIntersecting) {
-          this.jobs.get(node)?.abort(); this.jobs.delete(node);
-          const canvas = node.querySelector('canvas')!; canvas.width=0; canvas.height=0;
-          delete node.dataset.ready;
-          continue;
-        }
+        if (!entry.isIntersecting) { this.release(node); continue; }
         if (this.jobs.has(node)) continue;
-        const control = new AbortController(); this.jobs.set(node,control);
+        const control = new AbortController(); this.jobs.set(node, control);
         this.pending = this.pending.catch(()=>{}).then(async()=>{
-          if (control.signal.aborted || epoch!==this.epoch) return;
-          await this.draw(node, save, content, control.signal);
+          if (!control.signal.aborted) await this.draw(node, save, content, control.signal);
         });
       }
     }, {root, threshold: .01});
-    root.querySelectorAll<HTMLElement>('[data-actor-preview]').forEach(node=>this.observer!.observe(node));
+    this.observer = observer;
+    const unused = new Set(this.jobs.keys());
+    for (const node of root.querySelectorAll<HTMLElement>('[data-actor-preview]')) {
+      const id = node.dataset.actorPreview!, item = save.equipment[id]!;
+      const key = JSON.stringify([id, item, save.items[item]?.definitionId, save.costumes?.[id], save.settings.directClips, node.dataset.animate]);
+      const reuse = [...unused].find(old => old.dataset.previewKey === key && old.dataset.ready !== 'error');
+      if (reuse) {
+        unused.delete(reuse);
+        node.replaceWith(reuse);
+      } else node.dataset.previewKey = key;
+      observer.observe(reuse ?? node);
+    }
+    for (const node of unused) this.release(node);
   }
   private async draw(node: HTMLElement, save: SaveSnapshot, content: Content, signal: AbortSignal): Promise<void> {
     const images = new Map<string,ImageBitmap>(), hero = node.dataset.actorPreview!;
@@ -108,6 +122,18 @@ export class ActorPreviews {
     signal.addEventListener('abort',release,{once:true});
     try {
       status.hidden=false; status.textContent='Загрузка…';
+      // A squad slot and the same visible candidate share a completed static
+      // rendering. Keep no separate bitmap cache after either card scrolls out.
+      const duplicate = [...this.jobs.keys()].find(other => other !== node &&
+        other.dataset.previewKey === node.dataset.previewKey && other.dataset.ready === 'true');
+      if (duplicate && !node.dataset.animate) {
+        canvas.width = 240; canvas.height = 280;
+        canvas.getContext('2d')!.drawImage(duplicate.querySelector('canvas')!, 0, 0);
+        node.dataset.frame = '0'; node.dataset.ready = 'true'; status.hidden = true;
+        node.dataset.outfit = save.costumes?.[hero] ?? 'forest';
+        node.dataset.item = save.equipment[hero]!;
+        return;
+      }
       const first = layers(save,content,hero);
       for (const file of new Set(first.map(l=>l.file))) {
         const response=await fetch(import.meta.env.BASE_URL+file,{signal,headers:{'X-Restore-Preview':'1'}});

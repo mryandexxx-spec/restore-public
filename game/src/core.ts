@@ -50,7 +50,10 @@ export interface PendingHit {
 export interface Result { cacheAwarded?:boolean; kind: 'victory' | 'defeat' | 'retreat'; encounterId: string; rewardId: string; restorationId: string; firstClear: boolean; committed: boolean }
 export type AimSkill = 'ability1' | 'ability2' | 'ultimate';
 export interface Aim { skill: AimSkill; direction: Vec2; fraction?: number }
+// Ephemeral UI only. Never persisted, never used to resolve an attack.
+export interface CombatNote { text:string; until:number; priority:number }
 export interface GameState {
+  note?:CombatNote;
   phase: 'world' | 'scout' | 'arena' | 'result'; tick: number; time: number; content: Content; progress: ProgressView; regionId: string;
   player: Actor; enemies: Enemy[]; effects: Effect[]; events: GameEvent[]; eventSerial: number; effectSerial: number;
   activeHeroId: string; selectedWeaponId: string; heroHp: Record<string, number>; heroCombat: Record<string, HeroCombatState>;
@@ -115,9 +118,10 @@ function heroMaxHp(content: Content, progress: ProgressView, id: string): number
   if (!Number.isSafeInteger(hp) || hp < 1) throw new Error('Derived hero HP must be a positive safe integer');
   return hp;
 }
+export const weaponLevelMultiplier = (level: number) => 1 + 0.12 * (level - 1);
 function ownedDamageScale(content: Content, progress: ProgressView, heroId: string): number {
   const hero = getDefinition(content.heroes, heroId), item = progress.items[progress.equipment[heroId]!]!;
-  return hero.damageScale * (1 + 0.08 * (progress.heroes[heroId]!.level - 1)) * (1 + 0.12 * (item.level - 1));
+  return hero.damageScale * (1 + 0.08 * (progress.heroes[heroId]!.level - 1)) * weaponLevelMultiplier(item.level);
 }
 export function createState(content: Content, progress: ProgressView): GameState {
   validateContent(content); validateProgress(content, progress);
@@ -155,10 +159,12 @@ export function referenceAbility(hero: HeroDef, which: AimSkill): SkillDef {
 }
 export function canAimSecond(s: GameState): boolean { return tacticalEnabled(s) && ['ivan','yaga','dobrynya','vasilisa'].includes(s.activeHeroId); }
 export function getSkillRange(s: GameState, which: AimSkill): number {
-  const weapon = getWeapon(s), skill = getAbility(s,which);
-  if (tacticalEnabled(s)) {
-    if (s.activeHeroId === 'vanguard' || s.activeHeroId === 'yaga' && which === 'ability2') return skill.range;
-    if (s.activeHeroId === 'ivan' && which === 'ability2') return Math.max(skill.range,weapon.range);
+  return skillReach(s.activeHeroId, getWeapon(s), which, getAbility(s,which), tacticalEnabled(s));
+}
+export function skillReach(heroId: string, weapon: WeaponDef, which: AimSkill, skill: SkillDef, tactical: boolean): number {
+  if (tactical) {
+    if (heroId === 'vanguard' || heroId === 'yaga' && which === 'ability2') return skill.range;
+    if (heroId === 'ivan' && which === 'ability2') return Math.max(skill.range,weapon.range);
   }
   const range = skill.range + (weapon.kind === 'staff' && which === 'ability1' ? 70 : 0);
   return range * (which !== 'ability2' && weapon.kind !== 'blade' ? weapon.skillRangeMultiplier ?? 1 : 1);
@@ -340,7 +346,7 @@ export function command(s: GameState, action: Command): boolean {
     resetCombat(s); s.player.x = arena.spawn.x; s.player.y = arena.spawn.y; s.player.facing = { x: 1, y: 0 }; pose(s.player, 'idle', 0);
     if (encounter.waveSpawnIds) s.waveIndex = 0; else delete s.waveIndex;
     s.enemies = spawnWave(s, encounter, 0);
-    s.phase = 'arena'; s.result = null; s.effects = [];
+    s.phase = 'arena'; delete s.note; s.result = null; s.effects = [];
     if (encounter.tacticalRules === 'reference-v1') s.tactics = {zones:[]};
     if(encounter.arenaId===LAIR)s.tactics!.dragon={cursor:0,remaining:0,ready:s.tick+90};
     if(getMap(encounter.arenaId))s.visitedPlaces=[];else delete s.visitedPlaces;
@@ -673,14 +679,40 @@ function gesture(s:GameState, hit:PendingHit, clip:'sword'|'cast', count:number,
   s.player.action={clip,windup:hit.remaining,cycle,duration,direction:{...hit.direction}};
 }
 
+function signal(s:GameState, text:string, priority=1, duration=60):void {
+  if(s.note && s.note.until>s.tick && s.note.priority>priority)return;
+  s.note={text,until:s.tick+duration,priority};
+}
+
+export function approachHint(s:GameState, range:number):string {
+  const alive=s.enemies.filter(e=>e.hp>0);
+  const target=alive.find(e=>e.id===s.targetId) ?? alive.sort((a,b)=>distance(s.player,a)-distance(s.player,b))[0];
+  if(!target)return 'Дождитесь цели';
+  if(!clearLine(s.player,target,getZone(s).walls))return 'Обойдите преграду';
+  const gap=Math.ceil(distance(s.player,target)-target.radius-range);
+  return gap>0?'Подойдите ещё на '+gap:'';
+}
+
 function beginAbility(s: GameState, which: AimSkill, explicitAim?: Vec2, fraction?: number): void {
   const combat = s.heroCombat[s.activeHeroId]!, hero = getActiveHero(s), skill = getAbility(s,which), weapon = getWeapon(s);
   if (s.dodgeRemaining > 0 || (which === 'ultimate' ? combat.ultimate < s.content.combat.ultimateMax : combat.cooldowns[which] > 0)) { if(s.aim?.skill===which)s.aim=null; return; }
+  if(!s.tactics && which==='ability1' && (hero.id==='dobrynya'||hero.id==='vasilisa')){
+    signal(s,'Этот приём — в Лесоречье',3);
+    s.aim=null;
+    return;
+  }
   if (which === 'ultimate') combat.ultimate = 0;
   else combat.cooldowns[which] = skill.cooldown;
   const range = getSkillRange(s, which);
   const target = targetFor(s, range,true);
   const supplied = explicitAim && finite(explicitAim.x) && finite(explicitAim.y) && Math.hypot(explicitAim.x, explicitAim.y) > 0.001 ? unit(explicitAim) : null;
+  // Free aim and pre-firing at a moving target are legal, including a miss.
+  // Never refund a released skill, a dodge cancel, or an interrupted wind-up.
+  const support=skill.heal>0 || !skill.damage || (s.tactics && (
+    hero.id==='vasilisa' && which!=='ability2' || hero.id==='dobrynya' && which==='ability1' ||
+    hero.id==='yaga' && which==='ability2'));
+  if(!target && !support && !supplied && s.aim?.skill!==which)
+    signal(s,(approachHint(s,range)||'Нет цели')+' · навык потрачен',3,90);
   const direction = supplied ?? (s.aim?.skill === which ? s.aim.direction : null) ?? (target ? unit({ x: target.x - s.player.x, y: target.y - s.player.y }) : { ...s.player.facing });
   s.player.facing = { ...direction };
   const kind = which === 'ultimate' ? 'ultimate' : which === 'ability1' ? 'wave' : 'ward';
@@ -893,6 +925,8 @@ export function step(s: GameState, input: Input, dt: number = FIXED_DT, movement
       const inCone=hit.coneCos<=-1||direction.x*hit.direction.x+direction.y*hit.direction.y>=hit.coneCos;
       return enemy.hp>0&&inCone&&distance(s.player,enemy)<=hit.range+enemy.radius&&clearLine(s.player,enemy,zone.walls);
     });
+    if(!targets.length && hit.damage && hit.kind!=='blade' && hit.kind!=='bolt' && (hit.kind!=='ward'||hit.heroId==='dobrynya') && !hit.support)
+      signal(s,'Промах · навык потрачен',2);
     const sword=hit.heroId==='dobrynya';
     if(sword && hit.kind!=='ultimate'){
       targets.sort((a,b)=>a.id===s.targetId?-1:b.id===s.targetId?1:distance(a,s.player)-distance(b,s.player));
