@@ -1,6 +1,6 @@
-import {getDefinition,type Content,type Rect,type Vec2} from './content.js';
+import {canStand,getDefinition,type Content,type Rect,type Vec2} from './content.js';
 import {project,ISO_X,ISO_Y} from './projection.js';
-import {pathGate,type PlayableMap} from './graybox-layout.js';
+import {CELL,pathGate,type PlayableMap} from './graybox-layout.js';
 import {navigationPath} from './map-navigation.js';
 import {segmentRect} from './projectiles.js';
 
@@ -49,11 +49,24 @@ export function itinerary(map:PlayableMap,walls:readonly Rect[],from:Vec2,to:Vec
  if(clearPassage(from,to,walls))return [end];
  const {x,y,width,height}=map.bounds,k=map.id==='borderland'?4:1;
  const local=(p:Vec2)=>({x:(p.x-x)*k,y:(p.y-y)*k});
+ const path=trace(from);
+ if(path.length)return path;
+ // The hero may stand at a rounded corner with a blocked cell centre.
+ // Join an adjacent floor cell only when the entire approach is clear.
+ const cell=CELL/k,cx=x+(Math.floor((from.x-x)/cell)+.5)*cell,cy=y+(Math.floor((from.y-y)/cell)+.5)*cell;
+ for(const dx of [0,-cell,cell])for(const dy of [0,-cell,cell]){
+  const p={x:cx+dx,y:cy+dy};
+  if(!canStand(p,18,walls,map.bounds)||!clearPassage(from,p,walls))continue;
+  const path=trace(p);
+  if(path.length)return [p,...path];
+ }
+ return [];
+ function trace(start:Vec2){
  const points=navigationPath({...map,bounds:{x:0,y:0,width:width*k,height:height*k}},
-  k===1?walls:walls.map(w=>({...local(w),width:w.width*k,height:w.height*k})),local(from),local(to),18*k)
+  k===1?walls:walls.map(w=>({...local(w),width:w.width*k,height:w.height*k})),local(start),local(to),18*k)
   .map(p=>({x:p.x/k+x,y:p.y/k+y}));
  const path:Vec2[]=[];
- let start=from;
+ if(!points.length)return [];
  points.push(end);
  while(points.length){
   let i=points.length-1;
@@ -62,4 +75,5 @@ export function itinerary(map:PlayableMap,walls:readonly Rect[],from:Vec2,to:Vec
   start=points[i]!;path.push(start);points.splice(0,i+1);
  }
  return path;
+ }
 }

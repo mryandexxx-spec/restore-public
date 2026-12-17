@@ -92,6 +92,7 @@ export class MapUI {
   const item=this.list.querySelector<HTMLElement>('[aria-pressed=true]');
   if(item){
    const container=this.list.parentElement!;
+   if(item.getBoundingClientRect().bottom<=container.getBoundingClientRect().bottom&&item.getBoundingClientRect().top>=container.getBoundingClientRect().top)return;
    container.scrollTop+=item.getBoundingClientRect().top-container.getBoundingClientRect().top-2;
   }
  }
@@ -128,7 +129,7 @@ export class MapUI {
    const line=[hero,...this.route.map(at)];
    stroke(c,line,mini?4:5,'#692816');c.setLineDash([4,5]);stroke(c,line,mini?2:3,'#ffec6e');c.setLineDash([]);
   }
-  const labels=[{...hero,width:24,height:22}];
+  const labels=[{...hero,width:24,height:22},...map.places.map(p=>({...at(p),width:10,height:8}))];
   for(const g of this.gates){
    const p=at(g);lock(c,p,g.locked,mini);labels.push({...p,width:14,height:14});
   }
@@ -151,10 +152,12 @@ export class MapUI {
    const x=Math.max(width/2+2,Math.min(w-width/2-2,p.x));
    if(p.x<0||p.y<0||p.x>w||p.y>h)continue;
    oval(c,p.x,p.y,chosen?6:3,chosen?6:3,'#ffedaa');oval(c,p.x,p.y,chosen?4:2,chosen?4:2,color);
+   if(w<420&&this.zoom===1&&!chosen&&['hill','ford','junction','threshold','wolf'].includes(id))continue;
    for(const dy of [14,-27,33,-47]){
     const y=p.y+dy;
     if(y<10||y>h-10||x>w-96-width/2&&y>h-60||
      labels.some(a=>Math.abs(a.x-x)<(a.width+width)/2&&Math.abs(a.y-y)<(a.height+19)/2))continue;
+    if(Math.abs(dy)>18)stroke(c,[p,{x,y}],1.4,'#fff2c0');
     labels.push({x,y,width,height:19});this.pins.push({x,y,id});
     c.beginPath();c.roundRect(x-width/2,y-9,width,18,4);
     c.fillStyle=color;c.fill();c.lineWidth=1;c.strokeStyle='#ffdc8c';c.stroke();
@@ -163,6 +166,10 @@ export class MapUI {
   }
   marker(c,hero,this.heading);
   this.metrics.draws++;this.metrics.paintMs+=performance.now()-start;
+ }
+ moved(state:GameState){
+  const {x,y,facing}=state.player;
+  return !el('mini-dock').hidden&&(this.player.x!==x||this.player.y!==y||this.heading!==angle(project(facing.x,facing.y)));
  }
  update(state:GameState,visible:boolean,textures:Phaser.Textures.TextureManager|undefined,legacy=false){
   const world=state.phase==='world',home=world&&state.regionId==='borderland';
@@ -173,7 +180,7 @@ export class MapUI {
   this.compass.hidden=!active;
   if(!active||!textures){
    if(visible){
-    el('map-title').textContent='Бой на арене';
+    el('map-title').textContent='Бой на арене';el('map-choice').textContent='';
     el('map-canvas').hidden=true;this.list.replaceChildren();this.hint.textContent='Завершите бой или отступите, чтобы путешествовать.';
    }
    this.lastDraw='';return;
@@ -201,7 +208,8 @@ export class MapUI {
   const {x,y,facing}=state.player;
   this.player={x,y};this.heading=angle(project(facing.x,facing.y));
   const routeKey=[place?.id,Math.floor(x/40),Math.floor(y/40)].join('|');
-  if(routeKey!==this.lastRoute||this.route[0]&&!clearPassage(this.player,this.route[0],this.walls)){
+  if(routeKey!==this.lastRoute||this.route[0]&&(!clearPassage(this.player,this.route[0],this.walls)||
+    this.route.length>1&&Math.hypot(this.route[0].x-x,this.route[0].y-y)<18)){
    this.route=place?itinerary(map,this.walls,this.player,place):[];
    this.lastRoute=routeKey;
   }

@@ -264,7 +264,7 @@ function finishEncounter(): void {
   const proof=save.session.attempt?{runId,proof:captureBattle(state)}:{};
   const found=proof.proof?.arenaId===THICKET&&proof.proof.visitedPlaces.includes('secret')&&!save.rewardedIds.includes(CACHE);
   perform({ type: 'finish-encounter', sessionId: save.session.id, outcome: result.kind,...proof }, committed => {
-    if (committed.save.session) throw new ProgressionError('conflict', 'Another encounter began before this result was acknowledged');
+    if (committed.save.session || committed.receipt.revision !== committed.save.revision) throw new ProgressionError('conflict', 'Progress changed before this result was acknowledged');
     applyCommitted(committed);
     receipts.set(result,receiptText(gameContent,before,committed.save));
     element('result-text').closest('.bookbody')!.scrollTop=0;
@@ -436,7 +436,7 @@ function energyDisplay(save:SaveSnapshot,now:number) {
   element('energy').setAttribute('aria-label','Энергия '+label);
   const wait=available<cost?' · До боя '+battleWait(readyAt,now):'';
   text('map-energy','Энергия '+label+wait+' · Бои долины бесплатны');
-  quoteUntil=Math.min(now+1000,available<capacity?nextAt:Infinity);
+  quoteUntil=Math.min(now+(available<cost?1000:60000),available<capacity?nextAt:Infinity);
   return quote;
 }
 function updateUI(): void {
@@ -523,7 +523,8 @@ function updateUI(): void {
       image.src=lair?import.meta.env.BASE_URL+creatureData.assets.find(a=>a.key==='creature-heads-a')!.file:sheet?artURL('bestiary-scout'):artURL('sentinel');
       image.style.setProperty('--frame',String(foe?Object.keys(bestiaryData).indexOf(foe):0));
     }
-    image.alt=encounter.enemySpawns.map(e=>getDefinition(gameContent.enemies,e.enemyId).name).join(', ');
+    const enemies=encounter.enemySpawns.map(e=>getDefinition(gameContent.enemies,e.enemyId).name).join(', ');
+    if(image.alt!==enemies)image.alt=enemies;
     const quote=encounter.tacticalRules==='reference-v1'?energy:null;
     const cost=quote?quote.cost+' энергии':'бесплатно';
     const extra=encounter.activity?encounter:outingAt(save,encounter.id);
@@ -533,7 +534,7 @@ function updateUI(): void {
     if(extra){
       for(const [id,active] of [['activity',!!encounter.activity],['ordinary-repeat',!encounter.activity]] as const){
         button(id).disabled=!canAct();
-        button(id).setAttribute('aria-pressed',String(active));
+        if(button(id).getAttribute('aria-pressed')!==String(active))button(id).setAttribute('aria-pressed',String(active));
       }
       text('activity',outingName(extra)+' · '+cost+' · +'+extra.activity!.supplies+' прип.');
       text('ordinary-repeat','Повтор · '+cost+' · без награды');
@@ -549,9 +550,11 @@ function updateUI(): void {
     text('scout-consequence',repeat?'Место останется свободным при любом исходе.':page?.effect??getDefinition(gameContent.restorations,encounter.restorationId).description);
     text('scout-status',preparingEncounter?'Готовим встречу…':repeat?'Место восстановлено':'После победы');
     const partyKey=save.checkpoint.squadIds.join('|');
-    if(element('scout-party').dataset.signature!==partyKey){element('scout-party').dataset.signature=partyKey;element('scout-party').innerHTML=save.checkpoint.squadIds.map(id=>'<div>'+portrait(id,getDefinition(gameContent.heroes,id).name)+'<span>'+getDefinition(gameContent.heroes,id).name+'</span></div>').join('');} text('scout-enemies', encounter.id==='q11-s6'?'Змей Горыныч':'Противники: ' + encounter.enemySpawns.map(e => getDefinition(gameContent.enemies, e.enemyId).name).join(', '));
+    if(element('scout-party').dataset.signature!==partyKey){element('scout-party').dataset.signature=partyKey;element('scout-party').innerHTML=save.checkpoint.squadIds.map(id=>'<div>'+portrait(id,getDefinition(gameContent.heroes,id).name)+'<span>'+getDefinition(gameContent.heroes,id).name+'</span></div>').join('');}
+    text('scout-enemies', encounter.id==='q11-s6'?'Змей Горыныч':'Противники: '+enemies);
     text('scout-threat',scoutTactic(encounter,save.checkpoint.squadIds));
-    text('scout-objective', encounter.objective);
+    text('scout-objective',repeat&&encounter.id==='q11-s5'?'Победите Лихо Одноглазое. Злыдня можно обойти.':
+      repeat&&encounter.regionId==='borderland'?'Победите стража.':encounter.objective);
     text('scout-reward',scoutReward(gameContent,save,encounter));
     show('scout-cost',!!quote);
     const wait=quote&&quote.available<quote.cost?'До боя '+battleWait(quote.readyAt,now):'';
@@ -575,7 +578,8 @@ function updateUI(): void {
     const encounter=getDefinition(gameContent.encounters,result.encounterId);
     const won=result.kind==='victory';
     const nextOuting=result.committed?outingAt(save,encounter.activity?.site??encounter.id):null;
-    const onward=nextOuting?.name??(state.regionId===WORLD_MAP.id&&won&&!save.restoredIds.includes('q11-r6')?chapterGuide(save.restoredIds).next:'');
+    const onward=nextOuting?.name??(won&&state.regionId===WORLD_MAP.id?
+      (save.restoredIds.includes('q11-r6')?'Дозор на Околице, Охота у засеки и Книга существ.':chapterGuide(save.restoredIds).next):'');
     show('result-next',result.committed&&!!onward);
     text('result-next',onward?'Доступно дальше · '+onward:'');
     if(encounter.activity&&won&&result.committed)text('result-title',encounter.id==='watch'?'Дозор завершён':'Охота завершена');
@@ -592,7 +596,6 @@ function updateUI(): void {
       if(picture.dataset.site!==restored.id){
         renderer?.illustrate(picture.querySelector('canvas')!,restored.id);
         picture.dataset.site=restored.id;
-
       }
       text('result-title',page.title);
       text('resident',page.voice);
@@ -600,7 +603,7 @@ function updateUI(): void {
       if(restored.id==='old-forge')text('result-text','Улучшайте оружие за припасы. Дальше — Карта → Отправиться в Лесоречье.');
       if(restored.id==='q11-r6'){
         text('result-kicker','ЛЕСОРЕЧЬЕ · ГЛАВА ЗАВЕРШЕНА');
-        text('result-text','Пленники свободны. Следующий регион пока недоступен. Остались Дозор на Околице, Охота у засеки и Книга существ.');
+        text('result-text','Пленники свободны. Следующий регион пока недоступен.');
       }
     }
     text('return', result.committed ? 'Вернуться в мир' : 'Сохраняем…'); button('return').disabled = !view.canReturn || !canAct();
@@ -609,7 +612,7 @@ function updateUI(): void {
   button('map-open').disabled=!canReadMap()||state.phase==='result'||state.phase==='scout';
   const inNew=state.regionId===WORLD_MAP.id,atVillage=Math.hypot(state.player.x-WORLD_MAP.spawn.x,state.player.y-WORLD_MAP.spawn.y)<230;
   show('map-travel',state.phase==='world'&&(!inNew||atVillage));
-  text('map-travel',inNew?'Вернуться в Забытую долину':'Отправиться в Лесоречье');button('map-travel').disabled=!canAct();
+  text('map-travel',inNew?'В долину':'В Лесоречье');button('map-travel').disabled=!canAct();
   show('collection-panel', modal === 'collection' && !currentError); show('workshop-panel', modal === 'workshop' && !currentError); show('settings-panel', modal === 'settings' && !currentError);
   show('pause-panel', userPaused && !modal && !currentError && ready); button('resume').disabled = saving || !!renderer?.diagnostics().contextLost;
   for (const name of ['collection-close','workshop-close','settings-close','map-close']) button(name).disabled = saving&&!canQueueModalClose();
@@ -796,6 +799,7 @@ async function boot(): Promise<void> {
       if (committedCue && !save?.settings.sound) committedCue = null;
       if (committedCue && !saving && !paused() && sound.diagnostics().status === 'running') { sound.play(committedCue); committedCue = null; }
       if (time - lastUI >= 80) { lastUI = time; updateUI(); }
+      else if(!paused()&&save&&mapUI.moved(state))mapUI.update(state,false,renderer?.mapTextures(),save.session?.attempt?.rewardTable!==2);
     }
   });
 }

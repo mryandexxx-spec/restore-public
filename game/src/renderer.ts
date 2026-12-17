@@ -361,7 +361,9 @@ export function createRenderer(host: HTMLElement, options: RendererOptions): Ren
         const g=v.body.clear().setDepth(p.y+.5),b=SOURCE_BODY;
         if(enemy.hp>0){
           const hero=options.getState().player,h=project(hero.x,hero.y);
-          g.setAlpha(this.sections&&p.y>=h.y&&p.y-h.y<100&&Math.abs(h.x-p.x)<48?.48:1);
+          const overlap=p.y>=h.y&&p.y-h.y<100&&Math.abs(h.x-p.x)<48;
+          if(overlap)this.occluders.push(enemy.id);
+          g.setAlpha(overlap?.4:1);
           if(this.arenaArt?.arenaId==='bath-springs'||enemy.definitionId==='thicket-heart'||enemy.definitionId==='ruins-seal'){
             drawSeal(g,p.x,p.y,reducedMotion.matches?0:options.getState().time,accent.warmth>.3);
             if(enemy.definitionId==='thicket-heart'){

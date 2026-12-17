@@ -24,7 +24,7 @@ export function scoutReward(content:Content,save:SaveSnapshot,encounter:Encounte
     ?' Найдите тайник и победите · +'+supplies(getDefinition(content.rewards,CACHE).resources.supplies!)+' один раз.':'';
   const gift=reward.recruit?.hero==='vasilisa'?'Василиса с чудесным зеркальцем':
     reward.recruit?.hero==='dobrynya'?'Добрыня с клинком':
-    reward.resources.supplies?'+'+supplies(reward.resources.supplies):'свободный перевал';
+    reward.resources.supplies?'+'+supplies(reward.resources.supplies):encounter.id==='q11-s6'?'свободный перевал':'восстановление места';
   return (repeat?'Повтор без награды за бой.':'За первую победу · '+gift+'.')+cache;
 }
 

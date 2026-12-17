@@ -6,7 +6,7 @@ import {unifiedContent} from '../test-build/factory-content.js';
 import {chapterArenas} from '../test-build/chapter-arenas.js';
 import {initialSave,toProgressView,Q2_LEDGER,applyAction,migrateSave} from '../test-build/progression.js';
 import {captureBattle,restoreBattle} from '../test-build/battle-resume.js';
-import {step,command,getZone} from '../test-build/core.js';
+import {step,command,getZone,combatNote} from '../test-build/core.js';
 import {chapterAdventure,THICKET,SEAL,SOURCE,CACHE} from '../test-build/thicket.js';
 import {ADVENTURE_MAP,pathPoints} from '../test-build/graybox-layout.js';
 const old=chapterArenas(grayboxContent(unifiedContent(DEFAULT_CONTENT))),chapter=chapterAdventure(old);
@@ -69,6 +69,7 @@ test('seal persists across reload, removes the echo and never ends the fight or 
  const save=begin(4);let s=load(save);
  travel(s,'entry-fork','lower-a','lower-b','ruins-path');
  strike(s,SEAL);assert.equal(s.phase,'arena');
+ assert.equal(combatNote(s).text,'Печать разбита · эхо стихло');
  const hp=s.player.hp;
  s=resume(s,save);
  travel(s,'ruins-path-back','lower-c','last-a');

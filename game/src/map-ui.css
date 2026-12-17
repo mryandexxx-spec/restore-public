@@ -8,15 +8,15 @@
 #minimap{display:block;width:112px;height:84px;border-radius:10px;background:#a58451}
 #mini-toggle,.map-zoom button{font:700 24px/1 Georgia,serif;width:44px;height:44px;padding:0;border-radius:50%}
 #route-compass{position:absolute;left:50%;top:var(--nav-top);transform:translateX(-50%);z-index:7;max-width:180px;width:max-content;min-height:44px;padding:4px 10px;font:700 13px/1.2 Georgia,serif;border-radius:12px}
-.route-compass:not(.travel-link)::before{content:"";display:inline-block;border:6px solid transparent;border-left:13px solid #ffda7c;border-right:none;margin-right:8px;transform:rotate(var(--bearing,0rad))}
+.route-compass:not(.travel-link)::before{content:"";display:inline-block;width:17px;height:13px;background:#ffda7c;clip-path:polygon(0 35%,52% 35%,52% 0,100% 50%,52% 100%,52% 65%,0 65%);vertical-align:middle;margin-right:8px;transform:rotate(var(--bearing,0rad))}
 #app[data-phase=arena] #mini-dock{top:calc(var(--nav-top) + 49px)}
 #app[data-phase=arena] #route-compass{top:calc(var(--nav-top) + 49px);left:max(16px,env(safe-area-inset-left));transform:none}
 #app[data-phase=arena] #minimap{width:96px;height:72px}
 #app[data-phase=world] #lesson{right:auto;left:max(16px,env(safe-area-inset-left));top:calc(var(--nav-top) + 52px);width:min(270px,calc(100vw - 158px))}
 @media(orientation:portrait){
- #journey{max-width:calc(100vw - 188px)}
+ #journey{max-width:calc(100vw - 200px)}
  #app[data-phase=world] #route-compass{left:auto;transform:none;right:var(--edge);top:calc(var(--nav-top) + 95px);max-width:154px}
- #app[data-phase=world] #lesson{width:calc(100vw - 187px);font-size:12px}
+ #app[data-phase=world] #lesson{width:calc(100vw - 200px);font-size:12px}
  #app[data-phase=arena] #route-compass{max-width:calc(100vw - 185px);top:calc(var(--nav-top) + 87px)}
 }
 @media(orientation:landscape){

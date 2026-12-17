@@ -30,7 +30,9 @@ export function landmarks(map:PlayableMap):Landmark[] {
   const sites:Landmark[]=[];
   function at(place:string,dx:number,dy:number,width:number,frame:Landmark['frame'],
     restorationId?:string,after?:Landmark['after'],returning=false) {
-    const center=map.places.find(p=>p.id===place)!;
+    const center=map.places.find(p=>p.id===place);
+    if(!center&&place==='secret')return; // Concealed on the field atlas until discovery.
+    if(!center)throw new Error('Missing landmark '+place);
     sites.push({place,x:center.x+dx,y:center.y+dy,width,frame,restorationId,after,returning});
   }
   if(map.id==='q11-adventure'){
@@ -114,7 +116,7 @@ export function secretTracks(map:PlayableMap):Vec2[]{
 export function clipCaption(map:PlayableMap,view:{left:number;top:number;width:number;height:number},
   label:Vec2&{width:number;height:number}){
   const portrait=view.height>view.width,arena=map.id==='q11-adventure';
-  const top=arena?.29:portrait?.22:0,bottom=arena||portrait?.26:0;
+  const top=arena ? .29 : portrait ? .22 : 0, bottom=arena||portrait ? .26 : 0;
   return label.x-label.width/2<view.left||label.x+label.width/2>view.left+view.width||
     label.y-label.height/2<view.top+view.height*top||label.y+label.height/2>view.top+view.height*(1-bottom);
 }

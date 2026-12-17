@@ -774,7 +774,7 @@ export function skillPreview(s:GameState,which:AimSkill|'auto'):SkillPreview {
   const aim=s.aim?.skill===which?s.aim:null;
   const direction=aim?.direction??(lock?unit({x:lock.x-s.player.x,y:lock.y-s.player.y}):s.player.facing);
   const result=(status:Reach,short:string,text:string):SkillPreview=>({
-    status,targetId:enemy.id,short:boon&&status!=='ready'?boon:short,
+    status,targetId:enemy.id,short:(boon==='Лечение'?'♥ ':boon?'✦ ':'')+short,
     detail:(boon?boon+' · ':'')+Math.ceil(d)+' · '+text
   });
   if(parry)return result('support',open&&gap<=0?'Ответ':'Блок',open&&gap<=0?'Ответ вблизи':'Вне досягаемости ответа');
@@ -786,7 +786,11 @@ export function skillPreview(s:GameState,which:AimSkill|'auto'):SkillPreview {
     const center=charmPlacement(s,direction,aim?aim.fraction:lock?clamp(distance(s.player,lock)/range,0,1):.45);
     if(distance(center,enemy)<=CHARM_RADIUS+enemy.radius&&clearLine(center,enemy,walls))return ready();
     if(!open||!clearLine(center,enemy,walls))return blocked();
-    return gap>(aim?CHARM_RADIUS:0)?away():miss();
+    if(aim&&gap>CHARM_RADIUS){
+      const step=gap-CHARM_RADIUS;
+      return result('away','+'+step,'Подойдите ещё на '+step);
+    }
+    return !aim&&gap>0?away():miss();
   }
   if(!open)return blocked();
   if(!aim&&gap>0)return away();
@@ -820,10 +824,12 @@ export function combatNote(s:GameState) {
   if(!cue||cue.until<=s.tick)return;
   const miss=cue.failure;
   if(!miss)return cue;
-  if(miss.hero!==s.activeHeroId||miss.target!==nearestLive(s)?.id)return;
-  if(miss.range===undefined)return cue;
-  const hint=approachHint(s,miss.range);
-  return hint&&!targetFor(s,miss.range,true)?{...cue,text:hint+' · навык потрачен'}:undefined;
+  if(miss.hero===s.activeHeroId&&miss.target===nearestLive(s)?.id){
+    if(miss.range===undefined)return cue;
+    const hint=approachHint(s,miss.range);
+    if(hint&&!targetFor(s,miss.range,true))return {...cue,text:hint+' · навык потрачен'};
+  }
+  notes.delete(s);
 }
 function signal(s:GameState, text:string, priority=1, duration=60,failure?:Failure):void {
   const current=combatNote(s);

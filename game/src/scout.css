@@ -1,3 +1,4 @@
+#scout-panel .scout-pages>section,#scout-place-icon{min-width:0}
 #scout-modes{
   display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;flex:none;
 }
@@ -18,6 +19,7 @@
 #scout-panel .bookfoot button{padding-inline:6px;min-height:44px}
 #scout-panel #decline{flex:.55}
 #scout-panel #enter{flex:1.3}
+#scout-panel #enter:disabled{opacity:.82;font-variant-numeric:tabular-nums}
 #scout-panel .story-warning,#scout-panel #scout-objective{margin:0;line-height:1.35}
 #scout-party>div span{overflow-wrap:anywhere}
 #scout-panel #scout-enemies{font-size:17px}
