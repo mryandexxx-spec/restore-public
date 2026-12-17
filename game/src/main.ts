@@ -782,7 +782,16 @@ async function boot(): Promise<void> {
         void resumeExisting().catch(fail).finally(()=>{saving=false;show('loading',false);syncAudio();updateUI();});return;
       }
       show('loading', false); resetInputs(); sound.resume(); updateUI();
-      if (startupNotice) { notice(startupNotice); startupNotice = ''; }
+      // Scene creation can precede the first presented frame by seconds.
+      // Keep recovery information readable until the player actually interacts.
+      if (startupNotice) {
+        const message = startupNotice;
+        startupNotice = '';
+        text('notice', message);
+        window.addEventListener('pointerdown', () => {
+          if (element('notice').textContent === message) text('notice', '');
+        }, { once: true, capture: true });
+      }
       if(!factoryMode && gameContent.starter.heroIds.some(id=>!save!.heroes[id]))perform({type:'receive-starter-heroes'});
       // Explicit review-link selection becomes the ordinary saved visual preference.
       if (new URLSearchParams(location.search).get('combat') === 'direct' && !save!.settings.directClips) perform({ type: 'settings', settings: { ...save!.settings, directClips: true } });
