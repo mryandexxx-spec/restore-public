@@ -23,6 +23,7 @@ export class MapUI {
  private mini=el('minimap') as HTMLCanvasElement;
  private sheet=document.createElement('canvas');
  private reliefScale=1;
+ private reliefKey='';
  private map?:PlayableMap;
  private home?:PlayableMap;
  private walls:Rect[]=[];
@@ -107,7 +108,7 @@ export class MapUI {
   const ratio=mini?2:Math.min(2,1280/w,800/h);
   if(surface.width!==Math.round(w*ratio))surface.width=Math.round(w*ratio);
   if(surface.height!==Math.round(h*ratio))surface.height=Math.round(h*ratio);
-  const c=surface.getContext('2d')!;
+  const c=surface.getContext('2d',{willReadFrequently:mini})!;
   c.setTransform(ratio,0,0,ratio,0,0);c.clearRect(0,0,w,h);
   c.lineCap=c.lineJoin='round';
   const e=extent(map.bounds),center={x:e.x+e.width/2,y:e.y+e.height/2};
@@ -186,7 +187,8 @@ export class MapUI {
    this.lastDraw='';return;
   }
   const done=state.progress.restoredIds,visited=state.visitedPlaces??[],opened=!world&&state.enemies.some(e=>e.definitionId===SEAL&&!e.hp);
-  const key=[base.id,done.join(),visited.includes('secret'),visited.includes('hut'),visited.includes('glade'),textures.exists('world-pine')].join('|');
+  const reliefKey=[base.id,done.join(),visited.includes('secret'),textures.exists('world-pine')].join('|');
+  const key=[reliefKey,visited.includes('hut'),visited.includes('glade')].join('|');
   if(this.key!==key){
    if(this.map!==undefined&&this.map.id!==base.id)this.manual='';
    this.key=key;this.map=revealed(base,visited);this.walls=getZone(state).walls;
@@ -196,9 +198,13 @@ export class MapUI {
     const enc=state.content.encounters.find(e=>e.id===p.encounterId);
     return enc?.requiredRestoredIds?.some(id=>!done.includes(id));
    }).map(p=>p.id));
-   const start=performance.now();
-   this.reliefScale=paintLand(this.sheet,this.map,state.content,done,textures);
-   this.metrics.bakeMs+=performance.now()-start;this.metrics.builds++;
+   // The two session latches change only the gate symbols and route.
+   if(this.reliefKey!==reliefKey){
+    const start=performance.now();
+    this.reliefScale=paintLand(this.sheet,this.map,state.content,done,textures);
+    this.reliefKey=reliefKey;
+    this.metrics.bakeMs+=performance.now()-start;this.metrics.builds++;
+   }
    this.lastRoute=this.lastDraw='';
   }
   const map=this.map!,guide=this.guide;

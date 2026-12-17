@@ -22,7 +22,9 @@ export function oval(c:Pen,x:number,y:number,w:number,h:number,ink:string){
 export function paintLand(sheet:HTMLCanvasElement,map:PlayableMap,content:Content,restored:readonly string[],textures:Phaser.Textures.TextureManager){
  const b=map.bounds,e=extent(b),k=1080/e.width;
  sheet.width=1240;sheet.height=700;
- const c=sheet.getContext('2d')!,{at}=camera({x:e.x+e.width/2,y:e.y+e.height/2},sheet.width,sheet.height,k);
+ // This surface is a source for thousands of small readbacks. Keep its
+ // raster local to the 2D compositor instead of stalling the WebGL scene.
+ const c=sheet.getContext('2d',{willReadFrequently:true})!,{at}=camera({x:e.x+e.width/2,y:e.y+e.height/2},sheet.width,sheet.height,k);
  const valley=map.id==='borderland',adventure=map.id==='q11-adventure';
  const meadow=valley?worldMeadowPlan(content,map.id):null;
  let seed=34177;
