@@ -7,7 +7,7 @@ import {chapterArenas} from '../test-build/chapter-arenas.js';
 import {chapterAdventure} from '../test-build/thicket.js';
 import {initialSave,toProgressView,Q2_LEDGER,applyAction} from '../test-build/progression.js';
 import {captureBattle,restoreBattle} from '../test-build/battle-resume.js';
-import {step,command,getView,combatNote} from '../test-build/core.js';
+import {step,command,getView,combatNote,skillPreview} from '../test-build/core.js';
 import {roles,headPose} from '../test-build/gorynych.js';
 import {project} from '../test-build/projection.js';
 const c=chapterAdventure(chapterArenas(grayboxContent(unifiedContent(DEFAULT_CONTENT))));
@@ -167,5 +167,35 @@ test('last head beyond reach explains the spent skill, deliberate aim still cost
      assert.match(combatNote(s).text,aim?/Промах/:/Подойдите/);
      assert.ok(!('note' in captureBattle(s)));
    }
+ }
+});
+test('a pinned head keeps its own distance when another is in reach, and only foreground paint fades',async()=>{
+ const {obscuresHero}=await import('../test-build/encounter-art-model.js');
+ const s=load(begin()),target=s.enemies[0];
+ Object.assign(s.player,{x:s.enemies[2].x,y:s.enemies[2].y});
+ assert.ok(command(s,{type:'target',id:target.id}));
+ const before=structuredClone(s);
+ const preview=skillPreview(s,'ability1');
+ assert.equal(preview.targetId,target.id);
+ assert.equal(preview.status,'away');
+ assert.match(preview.short,/^\+\d+$/);
+ for(const e of s.enemies){
+   assert.ok(obscuresHero(e,{x:e.x-5,y:e.y-5}));
+   assert.ok(!obscuresHero(e,{x:e.x+5,y:e.y+5}));
+ }
+ const likho={...target,art:'bestiary',definitionId:'likho'};
+ assert.ok(obscuresHero(likho,{x:likho.x-20,y:likho.y-20}));
+ assert.ok(!obscuresHero(likho,{x:likho.x+20,y:likho.y+20}));
+ assert.deepEqual(s,before);
+});
+
+import {dragonHeroDepth} from '../test-build/encounter-art-model.js';
+test('The hero crosses each neck at its own ground contact within the authored composite',()=>{
+ const s=load(begin()),ordered=[...s.enemies].reverse();
+ for(const [i,e] of ordered.entries()){
+  assert.equal(dragonHeroDepth(s.enemies,{x:e.x,y:e.y-1}),3.5+i);
+  assert.equal(dragonHeroDepth(s.enemies,{x:e.x,y:e.y+1}),4.5+i);
+  e.hp=0;
+  assert.equal(dragonHeroDepth(s.enemies,{x:e.x,y:e.y-1}),4.5+i);
  }
 });

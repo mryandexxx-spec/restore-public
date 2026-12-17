@@ -34,7 +34,7 @@ export function chapterAdventure(base:Content):Content{
   }),
   restorations:base.restorations.map(r=>r.id!=='q11-r4'?r:{...r,description:'Чары рассеялись. Когда лесная засека и чаща свободны, от холма можно пройти к логову.'}),
   rewards:[...base.rewards.map(r=>campaign&&r.id==='q11-first-s4'?{...r,recruit:{hero:'vasilisa',weapon:'mirror'}}:r),
-   {id:CACHE,bonusFor:'q11-first-s4',resources:{supplies:1}}]
+   {id:CACHE,bonusFor:'q11-first-s4',resources:{supplies:2}}]
  };
 }
 

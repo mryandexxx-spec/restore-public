@@ -402,7 +402,7 @@ export const resolveMovement: MovementPort = (requests, walls, bounds, dt) => {
   }
   return out;
 };
-function clearLine(a: Vec2, b: Vec2, walls: readonly Rect[]): boolean {
+export function clearLine(a: Vec2, b: Vec2, walls: readonly Rect[]): boolean {
   for (const wall of walls) {
     let lo = 0, hi = 1;
     const dx = b.x - a.x, dy = b.y - a.y;
@@ -454,10 +454,11 @@ function applyContactTag(s: GameState, enemy: Enemy, tag?: ContactTag): void {
   const st=statusFor(enemy);
   if (tag==='mark' && st.markUntil<=s.tick) {
     st.markUntil=s.tick+300;
-    signal(s,'Метка · выпад или выстрел Ивана',2,80);
+    const options=[s.heroHp.dobrynya!>0?'выпад':'',s.heroHp.ivan!>0?'выстрел Ивана':''].filter(Boolean);
+    signal(s,options.length?'Метка · '+options.join(' или '):'Метка наложена',2,80);
   }
   if (tag==='snare' && st.slowUntil<=s.tick && st.slowLockUntil<=s.tick) {
-    signal(s,'Замедление · тяжёлый удар откроет цель',2,70);
+    signal(s,s.heroHp.vanguard!>0?'Замедление · удар Стража I':s.heroHp.dobrynya!>0?'Замедление · натиск Добрыни':'Цель замедлена',2,70);
     st.slowUntil=s.tick+(enemy.kind==='boss'?90:180);
     st.slowLockUntil=s.tick+(enemy.kind==='boss'?360:300);
   }
@@ -491,12 +492,13 @@ function hurtEnemy(s: GameState, enemy: Enemy, damage: number, grantsCharge = tr
       delete source.boostUntil;delete source.feastUntil;
     }
   }
+  if(notes.get(s)?.failure)notes.delete(s);
   damage=tacticalDamage(s,enemy,damage,owner,tag);
   if(tier!=='auto')signal(s,'Попадание · '+Math.min(enemy.hp,damage),1,28);
   enemy.hp = Math.max(0, enemy.hp - damage); pose(enemy, enemy.hp > 0 ? 'hit' : 'dead', enemy.hp > 0 ? (enemy.art==='wolf'?4/12:.15) : 999);
   if(enemy.definitionId===SEAL&&!enemy.hp){
     const heart=s.enemies.find(e=>e.definitionId===SOURCE);
-    signal(s,'Печать разбита · эхо стихло',5,120);
+    signal(s,'Печать разбита · эхо стихло',6,120);
     if(heart?.echoPending){heart.echoPending=false;heart.telegraph=null;heart.attackCooldown=1.75;}
   }
   if(enemy.hp<=0&&s.tactics?.dragon){
@@ -530,17 +532,23 @@ function parry(s:GameState):void {
   flash.heroId=id;flash.parried=true;
 }
 
-function counter(s:GameState, target:Enemy):void {
+function counter(s:GameState, target:Enemy):number {
   const id=s.activeHeroId, weapon=getWeapon(s);
   if(target.hp>0 && distance(s.player,target)<=weapon.range+target.radius && clearLine(s.player,target,getZone(s).walls)){
     const direction=unit({x:target.x-s.player.x,y:target.y-s.player.y});
     s.player.facing=direction;
     const slash=effect(s,'slash',s.player,weapon.range,.28,weapon.color,Math.atan2(direction.y,direction.x));
     slash.melee=true;slash.tier='skill';slash.heroId=id;
-    signal(s,'Парирование · контрудар',5,68);
+    const before=target.hp;
     hurtEnemy(s,target,Math.round(24*damageScale(s)),false,id,0,undefined,'skill','mark');
+    return before-target.hp;
   }
+  return 0;
 }
+
+// Transient paint only. Absorption is distinct from casting a shield.
+const wards=new WeakSet<Effect>();
+export function isWardAbsorption(effect:Effect){return wards.has(effect)}
 
 function hurtPlayer(s: GameState, damage: number, sourceId: string, move?:Move): void {
   if (damage<=0 || s.invulnerableFor > 0 || s.phase !== 'arena') return;
@@ -554,15 +562,14 @@ function hurtPlayer(s: GameState, damage: number, sourceId: string, move?:Move):
   }
   const passive = getActiveHero(s).passive;
   let amount = Math.max(1, Math.round(damage * (passive.kind === 'guard' && (!s.tactics || s.activeHeroId !== 'yaga') ? 1 - passive.amount : 1)));
-  let retaliation:Enemy|undefined;
+  let retaliation:Enemy|undefined,absorbed=0;
   if((!move||patterns[move].kind==='melee') && s.tactics && source && source.kind!=='object' && (combat.parryUntil??0)>s.tick){
     parry(s);
-    signal(s,'Парирование · без ответа',5,68);
     amount=Math.round(amount*.35);
     retaliation=source;
   }
   if(s.tactics&&shield&&shield.until>s.tick&&shield.hp>0){
-    const absorbed=Math.min(shield.hp,amount);shield.hp-=absorbed;amount-=absorbed;
+    absorbed=Math.min(shield.hp,amount);shield.hp-=absorbed;amount-=absorbed;
     if(shield.source){
       const owner=s.heroCombat[shield.source]!;
       if(s.heroHp[shield.source]!>0){
@@ -574,13 +581,17 @@ function hurtPlayer(s: GameState, damage: number, sourceId: string, move?:Move):
     }else{
       const charge=Math.min(shield.chargeLeft,absorbed*.4);shield.chargeLeft-=charge;gainUltimate(s,charge);
     }
-    if(!retaliation)signal(s,'Щит поглотил '+absorbed,3,44);
-    effect(s,'pulse',s.player,34,.24,0x88dcb7);
+    if(!retaliation)signal(s,(shield.source?'Оберег · поглощено ':'Щит поглотил ')+absorbed,shield.source?4:3,54);
+    const flash=effect(s,'pulse',s.player,34,.24,0x88dcb7);
+    if(shield.source)wards.add(flash);
   }
   // Resolve the reduced hit and any ward first. A wiped squad cannot
   // counter, even when the last objective is also one hit from death.
-  if(retaliation && (amount<s.player.hp || s.progress.squad.some(id=>id!==s.activeHeroId && s.heroHp[id]!>0))){
-    counter(s,retaliation);
+  if(retaliation){
+    const survives=amount<s.player.hp || s.progress.squad.some(id=>id!==s.activeHeroId && s.heroHp[id]!>0);
+    const dealt=survives?counter(s,retaliation):0;
+    const saved=absorbed?(shield?.source?' · оберег ':' · щит ')+absorbed:'';
+    signal(s,'Парирование · '+(dealt?'контрудар '+dealt:'без ответа')+saved,5,68);
   }
   if(amount<=0)return;
   if(!retaliation)signal(s,'Урон −'+Math.min(s.player.hp,amount),2,28);
@@ -624,21 +635,30 @@ function prepareShot(s: GameState, hit: PendingHit, count: number, pattern: Shot
   pose(s.player, hit.kind === 'bolt' ? 'attack' : 'skill', totalDuration);
   s.player.action = { clip: weapon.kind === 'bow' ? 'bow' : 'cast', windup: weapon.windup, cycle, duration: totalDuration, direction: { ...hit.direction } };
 }
+function shotPath(s:GameState, range:number, direction:Vec2, lane:ReturnType<typeof shotPattern>[number],
+    shot:Pick<NonNullable<PendingHit['shot']>,'spec'|'emitter'>) {
+  const face = (direction.x - direction.y) < 0 ? -1 : 1;
+  const origin = { x: s.player.x + lane.offset.x, y: s.player.y + lane.offset.y };
+  if (getZone(s).walls.some(wall => segmentRect(s.player, origin, wall, shot.spec.radius) !== null)) return null;
+  // Predict only the decorative endpoint at release. Collision, speed, range,
+  // damage and the frozen ray below keep their existing authority.
+  const maximum = range + 32, end = { x: origin.x + lane.direction.x * maximum, y: origin.y + lane.direction.y * maximum };
+  let visualAt = 1;
+  for (const wall of getZone(s).walls) { const at = segmentRect(origin, end, wall, shot.spec.radius); if (at !== null) visualAt = Math.min(visualAt, at); }
+  for (const enemy of s.enemies) if (enemy.hp > 0) { const at = segmentCircle(origin, end, enemy, enemy.radius + shot.spec.radius); if (at !== null) visualAt = Math.min(visualAt, at); }
+  return { origin, maximum, visualSpan:Math.max(1,visualAt*maximum),
+      emitter: { x: face * (shot.emitter?.x ?? (shot.spec.visual === 'arrow' ? 43 : 36)),
+        y: shot.emitter?.y ?? (shot.spec.visual === 'arrow' ? -80 : -89) } };
+}
+
 function releaseShot(s: GameState, hit: PendingHit): void {
   const shot = hit.shot!;
-  const face = (hit.direction.x - hit.direction.y) < 0 ? -1 : 1;
   for (const [i, lane] of shotPattern(hit.direction, shot.count, shot.pattern).entries()) {
     const part = shot.index + i;
     // Integer partition keeps the original skill's aggregate damage budget.
     let damage = Math.floor(hit.damage / shot.total) + (part < hit.damage % shot.total ? 1 : 0);
-    const origin = { x: s.player.x + lane.offset.x, y: s.player.y + lane.offset.y };
-    if (getZone(s).walls.some(wall => segmentRect(s.player, origin, wall, shot.spec.radius) !== null)) continue;
-    // Predict only the decorative endpoint at release. Collision, speed, range,
-    // damage and the frozen ray below keep their existing authority.
-    const maximum = hit.range + 32, end = { x: origin.x + lane.direction.x * maximum, y: origin.y + lane.direction.y * maximum };
-    let visualAt = 1;
-    for (const wall of getZone(s).walls) { const at = segmentRect(origin, end, wall, shot.spec.radius); if (at !== null) visualAt = Math.min(visualAt, at); }
-    for (const enemy of s.enemies) if (enemy.hp > 0) { const at = segmentCircle(origin, end, enemy, enemy.radius + shot.spec.radius); if (at !== null) visualAt = Math.min(visualAt, at); }
+    const path=shotPath(s,hit.range,hit.direction,lane,shot);
+    if(!path)continue;
     const owner=s.heroCombat[hit.heroId]!;
     if(s.tactics&&hit.heroId==='ivan'&&hit.kind==='bolt'&&(owner.focusUntil??0)>s.tick){
       damage=Math.round(damage*1.25);delete owner.focusUntil;
@@ -647,26 +667,33 @@ function releaseShot(s: GameState, hit: PendingHit): void {
     s.projectiles.push({ id: ++s.projectileSerial, attackId: shot.attackId, heroId: hit.heroId, x: s.player.x + lane.offset.x, y: s.player.y + lane.offset.y,
       ...(s.tactics?{tacticalTier,...(hit.contactTag?{contactTag:hit.contactTag}:{})}:{}),
       direction: lane.direction, spec: { ...shot.spec }, damage, charge: hit.kind === 'ultimate' ? 0 : s.content.combat.ultimateGainPerHit / shot.total,
-      travelled: 0, maximum, visualSpan: Math.max(1, visualAt * maximum), color: shot.color,
-      emitter: { x: face * (shot.emitter?.x ?? (shot.spec.visual === 'arrow' ? 43 : 36)),
-        y: shot.emitter?.y ?? (shot.spec.visual === 'arrow' ? -80 : -89) } });
+      travelled: 0, maximum:path.maximum, visualSpan:path.visualSpan, color: shot.color,
+      emitter: path.emitter });
   }
   event(s, 'release', hit.heroId, String(shot.attackId));
 }
+function traceProjectile(s:GameState, shot:Projectile, travel:number, walls:readonly Rect[]) {
+  const end = { x: shot.x + shot.direction.x * travel, y: shot.y + shot.direction.y * travel };
+  let t = 1, contact = false, target: Enemy | null = null;
+  // Walls win exact ties; actors behind a wall never receive the hit.
+  for (const wall of walls) { const at = segmentRect(shot, end, wall, shot.spec.radius); if (at !== null && at <= t) { t = at; contact = true; target = null; } }
+  for (const enemy of s.enemies) if (enemy.hp > 0) {
+    const profile=getDefinition(s.content.enemies,enemy.definitionId).projectileHurtProfile;
+    if((profile||enemy.art)&&!clearLine(shot,enemy,walls))continue;
+    const at=enemy.art?encounterArtContact(shot,travel,enemy):profile?projectileBodyContact(shot,travel,enemy,profile):segmentCircle(shot,end,enemy,enemy.radius+shot.spec.radius);
+    if(at!==null&&(at<t||at===t&&!contact)){t=at;contact=true;target=enemy;}
+  }
+  return {end,t,contact,target};
+}
+
+// A spent fan may hit with its centre and expire at the edges. Only report
+// failure on the last lane of a wholly missed volley.
+const connectedLanes=new WeakSet<Projectile>();
 function flyProjectiles(s: GameState, dt: number): void {
   const walls = getZone(s).walls;
   for (const shot of [...s.projectiles]) {
     const travel = Math.min(shot.spec.speed * dt, shot.maximum - shot.travelled);
-    const end = { x: shot.x + shot.direction.x * travel, y: shot.y + shot.direction.y * travel };
-    let t = 1, contact = false, target: Enemy | null = null;
-    // Walls win exact ties; actors behind a wall never receive the hit.
-    for (const wall of walls) { const at = segmentRect(shot, end, wall, shot.spec.radius); if (at !== null && at <= t) { t = at; contact = true; target = null; } }
-    for (const enemy of s.enemies) if (enemy.hp > 0) {
-      const profile=getDefinition(s.content.enemies,enemy.definitionId).projectileHurtProfile;
-      if((profile||enemy.art)&&!clearLine(shot,enemy,walls))continue;
-      const at=enemy.art?encounterArtContact(shot,travel,enemy):profile?projectileBodyContact(shot,travel,enemy,profile):segmentCircle(shot,end,enemy,enemy.radius+shot.spec.radius);
-      if(at!==null&&(at<t||at===t&&!contact)){t=at;contact=true;target=enemy;}
-    }
+    const {end,t,contact,target}=traceProjectile(s,shot,travel,walls);
     shot.x += (end.x - shot.x) * t; shot.y += (end.y - shot.y) * t; shot.travelled += travel * t;
     if (contact || shot.travelled >= shot.maximum - 1e-9) {
       const outcome = target ? 'enemy' : contact ? 'wall' : 'expire';
@@ -675,8 +702,12 @@ function flyProjectiles(s: GameState, dt: number): void {
         shot.tacticalTier ?? (shot.charge === 0 ? 'ultimate' : shot.charge < s.content.combat.ultimateGainPerHit ? 'skill' : 'auto'), shot.contactTag); }
       else if (contact) effect(s, 'hit', shot, 14, .14, shot.color).projectile = cue;
       else effect(s, 'projectile-expire', shot, 6, .12, shot.color).projectile = cue;
-      if(!target && shot.tacticalTier!=='auto' && (shot.tacticalTier || shot.charge<s.content.combat.ultimateGainPerHit))
-        signal(s,contact?'Преграда · снаряд разбился':'Снаряд прошёл мимо',1,30);
+      if(shot.tacticalTier!=='auto' && (shot.tacticalTier || shot.charge<s.content.combat.ultimateGainPerHit)){
+        const siblings=s.projectiles.filter(other=>other!==shot&&other.attackId===shot.attackId);
+        if(target)siblings.forEach(other=>connectedLanes.add(other));
+        else if(!siblings.length&&!connectedLanes.has(shot))
+          missNote(s,contact?'Преграда · снаряд разбился':'Снаряд прошёл мимо',1,30);
+      }
       s.projectiles.splice(s.projectiles.indexOf(shot), 1);
     }
   }
@@ -690,20 +721,127 @@ function gesture(s:GameState, hit:PendingHit, clip:'sword'|'cast', count:number,
   s.player.action={clip,windup:hit.remaining,cycle,duration,direction:{...hit.direction}};
 }
 
-const notes=new WeakMap<GameState,CombatNote>();
+/** Shared tap/drag geometry. Cooldowns, release and contact remain owned by step. */
+function castGeometry(s:GameState, which:AimSkill|'auto', weapon:WeaponDef) {
+  const hero=s.tactics?s.activeHeroId:null;
+  let coneCos=which==='ability1'?(weapon.kind==='blade'?.2:.82):which==='ultimate'?.1:-1;
+  let ranged=which!=='ability2' && projectileSpec(weapon)!==null;
+  let count=which==='ultimate'?3:which==='auto'?1:2;
+  let pattern:ShotPattern=which==='ultimate'?'fan':which==='auto'?'single':'parallel';
+  if(which!=='auto'){
+    if(hero==='dobrynya'){
+      ranged=false;
+      coneCos=which==='ability2'?.65:.2;
+    }else if(hero==='vanguard'||hero==='yaga'&&which==='ultimate'){
+      ranged=false;
+      if(which==='ultimate')coneCos=-1;
+    }else if(hero==='vasilisa'||hero==='ivan'&&which==='ability2'){
+      ranged=which==='ability2';
+      count=1;pattern='single';
+    }
+  }
+  return {coneCos,ranged,count,pattern,burst:which==='ultimate'&&weapon.appearance==='composite'};
+}
+function inSector(origin:Vec2,enemy:Enemy,direction:Vec2,coneCos:number){
+  const to=unit({x:enemy.x-origin.x,y:enemy.y-origin.y});
+  return coneCos<=-1||to.x*direction.x+to.y*direction.y>=coneCos;
+}
+function nearestLive(s:GameState){
+  const alive=s.enemies.filter(e=>e.hp>0);
+  return alive.find(e=>e.id===s.targetId) ?? alive.sort((a,b)=>distance(s.player,a)-distance(s.player,b))[0];
+}
+export type Reach='ready'|'away'|'blocked'|'miss'|'support'|'locked'|'empty';
+export type SkillPreview={status:Reach;targetId?:string;short:string;detail:string};
+
+/** Current pose only. No prediction of movement during windup or flight. */
+export function skillPreview(s:GameState,which:AimSkill|'auto'):SkillPreview {
+  const id=s.activeHeroId,weapon=getWeapon(s),auto=which==='auto';
+  const parry=id==='dobrynya'&&which==='ability1';
+  if(parry||id==='vasilisa'&&which==='ability1'){
+    if(!s.tactics)return {status:'locked',short:'Закрыто',detail:'Приём доступен в Лесоречье'};
+    if(!parry)return {status:'support',short:'Отряд',detail:'Оберег для отряда · цель не нужна'};
+  }
+  if(s.tactics&&id==='vanguard'&&which==='ability2')return {status:'support',short:'Щит',detail:'Щит на себя · цель не нужна'};
+  const skill=auto?null:getAbility(s,which);
+  const boon=skill?.heal?'Лечение':s.tactics&&id==='vasilisa'&&which==='ultimate'?'Пир':'';
+  const range=auto||parry?weapon.range:getSkillRange(s,which);
+  const lock=targetFor(s,range,!auto);
+  const enemy=s.enemies.find(e=>e.id===s.targetId&&e.hp>0)??lock??nearestLive(s);
+  if(!enemy)return parry||boon?{status:'support',short:boon||'Блок',detail:'Цель не нужна'}:
+    {status:'empty',short:'Нет цели',detail:'Нет цели'};
+  const d=distance(s.player,enemy),gap=Math.ceil(d-enemy.radius-range);
+  const walls=getZone(s).walls,open=clearLine(s.player,enemy,walls);
+  const aim=s.aim?.skill===which?s.aim:null;
+  const direction=aim?.direction??(lock?unit({x:lock.x-s.player.x,y:lock.y-s.player.y}):s.player.facing);
+  const result=(status:Reach,short:string,text:string):SkillPreview=>({
+    status,targetId:enemy.id,short:(boon==='Лечение'?'♥ ':boon?'✦ ':'')+short,
+    detail:(boon?boon+' · ':'')+Math.ceil(d)+' · '+text
+  });
+  if(parry)return result('support',open&&gap<=0?'Ответ':'Блок',open&&gap<=0?'Ответ вблизи':'Вне досягаемости ответа');
+  const blocked=()=>result('blocked','Стена','Обойдите преграду');
+  const away=()=>result('away','+'+gap,'Подойдите ещё на '+gap);
+  const ready=()=>result('ready','✓ '+Math.ceil(d),'Путь открыт');
+  const miss=()=>result('miss','Мимо','Вне прицела');
+  if(s.tactics&&id==='yaga'&&which==='ability2'){
+    const center=charmPlacement(s,direction,aim?aim.fraction:lock?clamp(distance(s.player,lock)/range,0,1):.45);
+    if(distance(center,enemy)<=CHARM_RADIUS+enemy.radius&&clearLine(center,enemy,walls))return ready();
+    if(!open||!clearLine(center,enemy,walls))return blocked();
+    if(aim&&gap>CHARM_RADIUS){
+      const step=gap-CHARM_RADIUS;
+      return result('away','+'+step,'Подойдите ещё на '+step);
+    }
+    return !aim&&gap>0?away():miss();
+  }
+  if(!open)return blocked();
+  if(!aim&&gap>0)return away();
+  if(auto&&!lock)return result('empty','Выберите','Коснитесь цели');
+  const {ranged,count,pattern,burst,coneCos}=castGeometry(s,which,weapon);
+  if(!ranged){
+    if(gap>0)return away();
+    return inSector(s.player,enemy,direction,coneCos)?ready():miss();
+  }
+  if(!direction.x&&!direction.y)return miss();
+  const spec=projectileSpec(weapon)!;
+  let wall=false,other=false;
+  for(const lane of shotPattern(direction,burst?1:count,pattern)){
+    const path=shotPath(s,range,direction,lane,{spec,emitter:weapon.emitter});
+    if(!path){wall=true;continue;}
+    const ray:Projectile={...path.origin,travelled:0,maximum:path.maximum,visualSpan:path.visualSpan,
+      emitter:path.emitter,direction:lane.direction,spec,heroId:id,id:0,attackId:0,damage:0,charge:0,color:0};
+    const hit=traceProjectile(s,ray,ray.maximum,walls);
+    if(hit.target===enemy)return ready();
+    if(hit.target)other=true;
+    else if(hit.contact)wall=true;
+  }
+  if(other)return result('miss','Другой','Другой враг на пути');
+  return wall?blocked():gap>0?away():miss();
+}
+
+type Failure={range?:number;target?:string;hero:string};
+const notes=new WeakMap<GameState,CombatNote & {failure?:Failure}>();
 export function combatNote(s:GameState) {
   const cue=notes.get(s);
-  return cue && cue.until>s.tick ? cue : undefined;
+  if(!cue||cue.until<=s.tick)return;
+  const miss=cue.failure;
+  if(!miss)return cue;
+  if(miss.hero===s.activeHeroId&&miss.target===nearestLive(s)?.id){
+    if(miss.range===undefined)return cue;
+    const hint=approachHint(s,miss.range);
+    if(hint&&!targetFor(s,miss.range,true))return {...cue,text:hint+' · навык потрачен'};
+  }
+  notes.delete(s);
 }
-function signal(s:GameState, text:string, priority=1, duration=60):void {
+function signal(s:GameState, text:string, priority=1, duration=60,failure?:Failure):void {
   const current=combatNote(s);
   if(current && (current.priority>priority || (priority===1 && current.priority===1)))return;
-  notes.set(s,{text,until:s.tick+duration,priority});
+  notes.set(s,{text,until:s.tick+duration,priority,failure});
+}
+function missNote(s:GameState,text:string,priority:number,duration:number,range?:number){
+  signal(s,text,priority,duration,{range,hero:s.activeHeroId,target:nearestLive(s)?.id});
 }
 
 export function approachHint(s:GameState, range:number):string {
-  const alive=s.enemies.filter(e=>e.hp>0);
-  const target=alive.find(e=>e.id===s.targetId) ?? alive.sort((a,b)=>distance(s.player,a)-distance(s.player,b))[0];
+  const target=nearestLive(s);
   if(!target)return 'Дождитесь цели';
   if(!clearLine(s.player,target,getZone(s).walls))return 'Обойдите преграду';
   const gap=Math.ceil(distance(s.player,target)-target.radius-range);
@@ -729,11 +867,11 @@ function beginAbility(s: GameState, which: AimSkill, explicitAim?: Vec2, fractio
     hero.id==='vasilisa' && which!=='ability2' || hero.id==='dobrynya' && which==='ability1' ||
     hero.id==='yaga' && which==='ability2'));
   if(!target && !support && !supplied && s.aim?.skill!==which)
-    signal(s,(approachHint(s,range)||'Нет цели')+' · навык потрачен',3,90);
+    missNote(s,'Нет цели · навык потрачен',3,90,range);
   const direction = supplied ?? (s.aim?.skill === which ? s.aim.direction : null) ?? (target ? unit({ x: target.x - s.player.x, y: target.y - s.player.y }) : { ...s.player.facing });
   s.player.facing = { ...direction };
   const kind = which === 'ultimate' ? 'ultimate' : which === 'ability1' ? 'wave' : 'ward';
-  const coneCos = which === 'ability1' ? (weapon.kind === 'blade' ? 0.2 : 0.82) : which === 'ultimate' ? 0.1 : -1;
+  const {coneCos,ranged,count,pattern,burst}=castGeometry(s,which,weapon);
   const hit: PendingHit = { remaining: 0.12, targetId: null, damage: Math.round(skill.damage * damageScale(s)), range, kind, heroId: s.activeHeroId, direction: { ...direction }, coneCos };
   if(s.tactics && hero.id==='dobrynya'){
     delete combat.parryUntil;
@@ -744,7 +882,6 @@ function beginAbility(s: GameState, which: AimSkill, explicitAim?: Vec2, fractio
       effect(s,'pulse',s.player,33,.6,0xffce70).heroId=hero.id;
     }else{
       hit.remaining=.2;
-      hit.coneCos=which==='ability2' ? .65 : .2;
       hit.contactTag=which==='ability2'?'precision':'heavy';
       gesture(s,hit,'sword',which==='ultimate'?3:1,.55);
     }
@@ -753,7 +890,7 @@ function beginAbility(s: GameState, which: AimSkill, explicitAim?: Vec2, fractio
   if(s.tactics && hero.id==='vasilisa'){
     if(which==='ability2'){
       hit.contactTag='mark';
-      prepareShot(s,hit,1,'single');
+      prepareShot(s,hit,count,pattern);
     }else{
       hit.support=which==='ultimate'?'feast':'thread';
       hit.remaining=weapon.windup;
@@ -761,27 +898,24 @@ function beginAbility(s: GameState, which: AimSkill, explicitAim?: Vec2, fractio
     }
     s.aim=null;event(s,'skill','player',which);return;
   }
-  let ranged = which !== 'ability2' && projectileSpec(weapon) !== null;
-  let count=which==='ultimate'?3:2, pattern:ShotPattern=which==='ultimate'?'fan':'parallel';
   if(s.tactics){
     if(hero.id==='vanguard'){
-      ranged=false;
       if(which==='ability1')hit.contactTag='heavy';
       else if(which==='ability2')hit.shield=true;
-      else {hit.contactTag='knockback';hit.coneCos=-1;}
+      else hit.contactTag='knockback';
     } else if(hero.id==='ivan'){
       if(which==='ability1')hit.contactTag='mark';
-      if(which==='ability2'){hit.contactTag='precision';ranged=true;count=1;pattern='single';}
+      if(which==='ability2')hit.contactTag='precision';
     } else if(hero.id==='yaga'){
       if(which==='ability1')hit.contactTag='snare';
       else if(which==='ability2'){
         const aimed=supplied!==null||s.aim?.skill===which;
         const f=aimed?(fraction??s.aim?.fraction??1):target?clamp(distance(s.player,target)/range,0,1):.45;
-        hit.zoneAt=charmPlacement(s,direction,f);ranged=false;
-      } else {ranged=false;hit.contactTag='vortex';hit.coneCos=-1;}
+        hit.zoneAt=charmPlacement(s,direction,f);
+      } else hit.contactTag='vortex';
     }
   }
-  if (ranged) prepareShot(s, hit, count, pattern, which === 'ultimate' && weapon.appearance === 'composite');
+  if (ranged) prepareShot(s, hit, count, pattern, burst);
   else { s.pendingHits = [hit]; pose(s.player, 'skill', .35); }
   if (skill.heal > 0) {
     const before = s.player.hp; s.player.hp = Math.min(s.player.maxHp, s.player.hp + skill.heal); s.heroHp[s.activeHeroId] = s.player.hp;
@@ -941,12 +1075,10 @@ export function step(s: GameState, input: Input, dt: number = FIXED_DT, movement
     }
     const candidates = hit.targetId ? s.enemies.filter(e => e.id === hit.targetId) : s.enemies;
     const targets=candidates.filter(enemy=>{
-      const direction=unit({x:enemy.x-s.player.x,y:enemy.y-s.player.y});
-      const inCone=hit.coneCos<=-1||direction.x*hit.direction.x+direction.y*hit.direction.y>=hit.coneCos;
-      return enemy.hp>0&&inCone&&distance(s.player,enemy)<=hit.range+enemy.radius&&clearLine(s.player,enemy,zone.walls);
+      return enemy.hp>0&&inSector(s.player,enemy,hit.direction,hit.coneCos)&&distance(s.player,enemy)<=hit.range+enemy.radius&&clearLine(s.player,enemy,zone.walls);
     });
     if(!targets.length && hit.damage && hit.kind!=='blade' && hit.kind!=='bolt' && (hit.kind!=='ward'||hit.heroId==='dobrynya') && !hit.support)
-      signal(s,'Промах · навык потрачен',2);
+      missNote(s,'Промах · навык потрачен',2,42);
     const sword=hit.heroId==='dobrynya';
     if(sword && hit.kind!=='ultimate'){
       targets.sort((a,b)=>a.id===s.targetId?-1:b.id===s.targetId?1:distance(a,s.player)-distance(b,s.player));

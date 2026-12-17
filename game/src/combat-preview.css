@@ -1,0 +1,9 @@
+/* Range describes a shot at the current pose. A legal miss remains tappable. */
+#combat-actions .ability[data-reach] small{white-space:nowrap;font-variant-numeric:tabular-nums;font-weight:700}
+#combat-actions .ability[data-reach=ready]:enabled small{color:#baffd4}
+#combat-actions .ability:is([data-reach=miss],[data-reach=away],[data-reach=blocked]):enabled small{color:#ffda99}
+#combat-actions .ability[data-reach=blocked]:enabled small{color:#ffb6a2}
+#combat-actions .ability{position:relative}
+#ability1::before,#ability2::before{position:absolute;left:15%;top:16%;font:bold 11px Georgia,serif;color:#ffedc8;text-shadow:0 1px 2px #12211b}
+#ability1::before{content:'I'}
+#ability2::before{content:'II'}

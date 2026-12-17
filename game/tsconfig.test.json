@@ -16,6 +16,9 @@
   "include": [
     "src/content.ts",
     "src/party.ts",
+    "src/scout.ts",
+    "src/homecoming.ts",
+    "src/field-tips.ts",
     "src/ui-assets.ts",
     "src/world-assets.ts",
     "src/grass-assets.ts",
@@ -46,6 +49,7 @@
     "src/chapter-arenas.ts",
     "src/thicket.ts",
     "src/map-navigation.ts",
+    "src/cartography.ts",
     "src/creature-reference-model.ts",
     "src/regional-ground.ts"
   ]

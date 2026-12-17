@@ -1,17 +1,18 @@
 import {paintPage,celebration,lightSweep} from './homecoming.js';
 import {SectionLandscape,stateMap} from './graybox-art.js';
 import {CreaturePacks} from './creature-packs.js';
+import {dragonHeroDepth} from './encounter-art-model.js';
 import {dragonArt} from './dragon-art.js';
 import {headPose,mount} from './gorynych.js';
 import {creatureData} from './creature-data.js';
 import { bestiaryAssets,bestiaryFrame,BEAST_SCALE } from './bestiary.js';
-import {wolfFrame,wolfMirror,WOLF_SCALE,WOLF_ORIGIN_Y,WOLF_HEALTH_Y,SOURCE_BODY} from './encounter-art-model.js';
+import {obscuresHero,wolfFrame,wolfMirror,WOLF_SCALE,WOLF_ORIGIN_Y,WOLF_HEALTH_Y,SOURCE_BODY} from './encounter-art-model.js';
 import { CameraImpulse } from './combat-cues.js';
 import { isFactoryHero } from './factory-content.js';
 import { FOREST_FLOOR_COLOR } from './landscape-edge.js';
 import {drawSeal} from './arena-scenery.js';
 import Phaser from 'phaser';
-import { getZone, getWeapon, getView, getSkillRange, charmPlacement, CHARM_RADIUS, type Actor, type Enemy, type GameState, type MovementPort, type Rect, type Vec2 } from './core.js';
+import { getZone, getWeapon, getView, isWardAbsorption, skillPreview, getSkillRange, charmPlacement, CHARM_RADIUS, type Actor, type Enemy, type GameState, type MovementPort, type Rect, type Vec2 } from './core.js';
 import { getDefinition } from './content.js';
 import { BODY_ATLAS, BODY_SCALE, BODY_HANDS, BODY_FOOT_Y, BODY_FRAME_HEIGHT, ISO_X, ISO_Y, preloadActors, project, screenToWorldInput, bodyFrame } from './assets.js';
 import { WORLD_ASSETS, preloadWorldAssets, worldAssetsReady } from './world-assets.js';
@@ -38,6 +39,7 @@ export interface RendererOptions {
   onContextLost(): void; onContextRestored(): void; onTarget(id?: string): void; fps: 30 | 60; directClips?: boolean; factoryMode?: boolean; unified?: boolean;
 }
 export interface RendererHandle {
+  mapTextures(): Phaser.Textures.TextureManager;
   illustrate(canvas:HTMLCanvasElement,id:string):void;
   welcome(id:string):void;
   prepareAssets(progress: ProgressView): Promise<void>; releasePreparedAssets(): void;
@@ -54,7 +56,7 @@ export interface ArtDiagnostics {
   bridge: 'ruined' | 'restored' | null; workshop: 'ruined' | 'restored' | null;
   camera: { scrollX: number; scrollY: number; zoom: number; impulse?: ReturnType<CameraImpulse['diagnostics']> };
   projectiles: ReturnType<ProjectileFeel['diagnostics']> | null;
-  feedback: ReturnType<FeedbackTimeline['diagnostics']> | null;
+  feedback: (ReturnType<FeedbackTimeline['diagnostics']> & {heroFoot:Vec2|null;occluders:string[]}) | null;
   arena: string | null;
   meadow: MeadowDiagnostics | null;
   terrain: import('./terrain-art.js').TerrainDiagnostics | null;
@@ -124,6 +126,8 @@ export function createRenderer(host: HTMLElement, options: RendererOptions): Ren
     private scenery: Phaser.GameObjects.GameObject[] = [];
     private ground!: Phaser.GameObjects.Graphics;
     private effects!: Phaser.GameObjects.Graphics;
+    private occluders:string[]=[];
+    private heroFoot:Vec2|null=null;
     private feedbackInk!: Phaser.GameObjects.Graphics;
     private warningInk!: Phaser.GameObjects.Graphics;
     private projectileFeel!: ProjectileFeel;
@@ -347,9 +351,9 @@ export function createRenderer(host: HTMLElement, options: RendererOptions): Ren
         v.deathAge=deathAge;
         // A foreground elite can mask an entire melee hero in projection.
         // Fade only the overlapping paint, never the health bar or warning.
-        const hero=options.getState().player,h=project(hero.x,hero.y);
-        const overlap=Math.min(1,((wolf&&this.sections?102:60)-Math.abs(h.x-p.x))/29,(102-(p.y-h.y))/45);
-        v.body.setAlpha((this.arenaArt||this.sections)&&options.getState().encounterId?.startsWith("q11-")&&p.y>=h.y&&overlap>0?1-.52*overlap:1);
+        const overlap=obscuresHero(sample,options.getState().player);
+        if(overlap)this.occluders.push(enemy.id);
+        v.body.setAlpha(overlap?.36:1);
         v.body.setTexture(f.key,String(id)).setPosition(p.x+accent.x,p.y+accent.y).setScale(wolfMirror(enemy)*scale,scale).setDepth(p.y+.5).setTint(accent.warmth>.3?0xff8a8a:0xffffff);
         health(v.health);
       }else{
@@ -358,7 +362,9 @@ export function createRenderer(host: HTMLElement, options: RendererOptions): Ren
         const g=v.body.clear().setDepth(p.y+.5),b=SOURCE_BODY;
         if(enemy.hp>0){
           const hero=options.getState().player,h=project(hero.x,hero.y);
-          g.setAlpha(this.sections&&p.y>=h.y&&p.y-h.y<100&&Math.abs(h.x-p.x)<48?.48:1);
+          const overlap=p.y>=h.y&&p.y-h.y<100&&Math.abs(h.x-p.x)<48;
+          if(overlap)this.occluders.push(enemy.id);
+          g.setAlpha(overlap?.4:1);
           if(this.arenaArt?.arenaId==='bath-springs'||enemy.definitionId==='thicket-heart'||enemy.definitionId==='ruins-seal'){
             drawSeal(g,p.x,p.y,reducedMotion.matches?0:options.getState().time,accent.warmth>.3);
             if(enemy.definitionId==='thicket-heart'){
@@ -392,6 +398,7 @@ export function createRenderer(host: HTMLElement, options: RendererOptions): Ren
         if (painted && !(painted instanceof View)) { painted.destroy(); this.paintedViews.delete(actor.id); painted = undefined; }
         if (!painted) { painted = new View(this); this.paintedViews.set(actor.id, painted); }
         painted.update(actor, s, player);
+        if(player&&s.tactics?.dragon)painted.root.setDepth(dragonHeroDepth(s.enemies,actor));
         painted.feedback(this.feedback.accent(actor, reducedMotion.matches));
         const sample = painted.diagnostics();
         const key = [sample.actorId, sample.bodyId, sample.pose, sample.weaponId, sample.mirrored, sample.weaponFront, 'direct' in sample ? sample.direct.clip + '-' + sample.direct.frame : ''].join(':');
@@ -428,7 +435,8 @@ export function createRenderer(host: HTMLElement, options: RendererOptions): Ren
       this.worldArt?.update(s);
       this.arenaArt?.update(s);
       const actors:Actor[]=[s.player,...(this.location==='arena'?s.enemies:[])],ids=new Set(actors.map(a=>a.id));
-      if(this.location==='arena'&&s.tactics?.dragon)(this.dragon??=dragonArt(this))(s);
+      this.occluders.length=0;
+      if(this.location==='arena'&&s.tactics?.dragon)(this.dragon??=dragonArt(this))(s,this.occluders);
       actors.forEach(a=>this.actor(a,s,a===s.player,delta));
       for(const [id,view]of this.views)if(!ids.has(id)){view.container.destroy(true);view.health.destroy();this.views.delete(id);}
       for(const [id,view]of this.paintedViews)if(!ids.has(id)){view.destroy();this.paintedViews.delete(id);}
@@ -447,6 +455,13 @@ export function createRenderer(host: HTMLElement, options: RendererOptions): Ren
             const t=u*4+n*2.094;
             this.effects.fillStyle(0x9dffc1,1-u*.65).fillCircle(p.x+Math.cos(t)*28,p.y-42-u*61+Math.sin(t)*9,4-u);
           }
+        }
+        for(const cue of s.effects)if(cue.parried||isWardAbsorption(cue)){
+          const {x,y}=project(cue.x,cue.y),alpha=.3+.7*cue.ttl/cue.maxTtl;
+          const g=this.effects.lineStyle(5,cue.parried?0xffdc88:0x9bfff2,alpha);
+          if(cue.parried)g.lineBetween(x-15,y-80,x+15,y-50).lineBetween(x-15,y-50,x+15,y-80);
+          else g.beginPath().moveTo(x,y-48).lineTo(x-15,y-60).lineTo(x-15,y-78)
+            .lineTo(x,y-83).lineTo(x+15,y-78).lineTo(x+15,y-60).closePath().strokePath();
         }
         for(const z of s.tactics.zones)ring(z.x,z.y,z.radius,0xc0a1f2,.8);
         const combat=s.heroCombat[s.activeHeroId]!;
@@ -486,10 +501,24 @@ export function createRenderer(host: HTMLElement, options: RendererOptions): Ren
         else ink.strokeEllipse(p.x,p.y+12,14,7).lineBetween(p.x-20,p.y+10,p.x-10,p.y+12).lineBetween(p.x+10,p.y+12,p.x+20,p.y+10);
       }
       if(s.aim){
+        const preview=skillPreview(s,s.aim.skill);
         const range=getSkillRange(s,s.aim.skill),charm=s.aim.skill==='ability2'&&s.activeHeroId==='yaga'&&!!s.tactics;
         const point=charm?charmPlacement(s,s.aim.direction,s.aim.fraction):{x:s.player.x+s.aim.direction.x*range,y:s.player.y+s.aim.direction.y*range};
-        const end=project(point.x,point.y);this.effects.lineStyle(7,0xd1f8d7,.6).lineBetween(p.x,p.y,end.x,end.y).fillStyle(0xd1f8d7,.7).fillCircle(end.x,end.y,7);
-        if(charm)this.effects.lineStyle(3,0xc0a1f2,.9).strokeEllipse(end.x,end.y,CHARM_RADIUS*2*ISO_X*Math.SQRT2,CHARM_RADIUS*2*ISO_Y*Math.SQRT2);
+        const end=project(point.x,point.y),color=preview.status==='ready'?0xb4ffda:preview.status==='blocked'?0xff896b:0xffca71;
+        if(preview.status!=='support'&&preview.status!=='locked'){
+          this.effects.lineStyle(5,color,.75).lineBetween(p.x,p.y,end.x,end.y).fillStyle(color,.9).fillCircle(end.x,end.y,6);
+          if(charm)this.effects.lineStyle(3,color,.9).strokeEllipse(end.x,end.y,CHARM_RADIUS*2*ISO_X*Math.SQRT2,CHARM_RADIUS*2*ISO_Y*Math.SQRT2);
+        }
+      }
+      this.heroFoot=s.phase==='arena'?p:null;
+      if(this.heroFoot){
+        // A small high-contrast contact point remains above spells and scenery.
+        // Leave the telegraph and the hero's boots visible through the gaps.
+        const g=this.feedbackInk;
+        for(const [color,width,r] of [[0x102630,6,6],[0xccfff5,3,3]] as const){
+          g.lineStyle(width,color,.96).lineBetween(p.x-21,p.y,p.x-11,p.y).lineBetween(p.x+11,p.y,p.x+21,p.y)
+            .fillStyle(color,.96).fillCircle(p.x,p.y,r);
+        }
       }
       let focus=this.cameraTarget(s);
       if(welcome&&this.location==='world'){
@@ -518,9 +547,9 @@ export function createRenderer(host: HTMLElement, options: RendererOptions): Ren
       }
       return options.getState().enemies.filter(e=>e.hp>0).sort((a,b)=>{const pa=project(a.x,a.y),pb=project(b.x,b.y);return Math.hypot(pa.x-at.x,pa.y-50-at.y)-Math.hypot(pb.x-at.x,pb.y-50-at.y);}).find(e=>{const p=project(e.x,e.y);return Math.hypot(p.x-at.x,p.y-50-at.y)<85;})?.id;
     }
-    clearFeedback(): void { this.impulse.reset(options.getState()); if(this.focus)this.cameras.main.centerOn(this.focus.x,this.focus.y); this.feedback.reset(options.getState()); this.effects.clear(); this.feedbackInk.clear(); this.warningInk.clear(); }
+    clearFeedback(): void { this.occluders.length=0; this.heroFoot=null; this.impulse.reset(options.getState()); if(this.focus)this.cameras.main.centerOn(this.focus.x,this.focus.y); this.feedback.reset(options.getState()); this.effects.clear(); this.feedbackInk.clear(); this.warningInk.clear(); }
     counts(){return{actorViews:this.views.size+this.paintedViews.size+this.wolfViews.size+this.sourceViews.size,dynamicBodies:this.physics.world.bodies.size,staticBodies:this.physics.world.staticBodies.size,displayObjects:this.children.length,cameraZoom:this.cameras.main.zoom};}
-    artState(){return{sections:this.sections?.diagnostics()??null,feedback:{...this.feedback.diagnostics(),warningDepth:this.warningInk.depth,warningCommands:this.warningInk.commandBuffer.length,commands:this.feedbackInk.commandBuffer.length,reducedMotion:reducedMotion.matches},projectiles:this.projectileFeel.diagnostics(options.getState()),terrain:this.worldArt?.terrainDiagnostics()??this.arenaArt?.terrainDiagnostics()??null,atmosphere:this.worldArt?.atmosphereDiagnostics()??this.arenaArt?.atmosphereDiagnostics()??null,bridge:this.worldArt?.bridge??null,workshop:this.worldArt?.workshop??null,arena:this.arenaArt?.arenaId??null,meadow:this.worldArt?.meadowDiagnostics()??this.arenaArt?.meadowDiagnostics()??null,actors:[...this.paintedViews.values()].map(view=>view.diagnostics()),camera:{scrollX:this.cameras.main.scrollX,scrollY:this.cameras.main.scrollY,zoom:this.cameras.main.zoom,impulse:this.impulse.diagnostics()}};}
+    artState(){return{sections:this.sections?.diagnostics()??null,feedback:{...this.feedback.diagnostics(),heroFoot:this.heroFoot,occluders:[...this.occluders],warningDepth:this.warningInk.depth,warningCommands:this.warningInk.commandBuffer.length,commands:this.feedbackInk.commandBuffer.length,reducedMotion:reducedMotion.matches},projectiles:this.projectileFeel.diagnostics(options.getState()),terrain:this.worldArt?.terrainDiagnostics()??this.arenaArt?.terrainDiagnostics()??null,atmosphere:this.worldArt?.atmosphereDiagnostics()??this.arenaArt?.atmosphereDiagnostics()??null,bridge:this.worldArt?.bridge??null,workshop:this.worldArt?.workshop??null,arena:this.arenaArt?.arenaId??null,meadow:this.worldArt?.meadowDiagnostics()??this.arenaArt?.meadowDiagnostics()??null,actors:[...this.paintedViews.values()].map(view=>view.diagnostics()),camera:{scrollX:this.cameras.main.scrollX,scrollY:this.cameras.main.scrollY,zoom:this.cameras.main.zoom,impulse:this.impulse.diagnostics()}};}
   }
   const pointer=(event:PointerEvent)=>{if(options.getState().phase==='arena'&&active){event.preventDefault();options.onTarget(active.targetAt(event.clientX,event.clientY));}};
   const lost=(event:Event)=>{event.preventDefault();contextLost=true;game.pause();options.onContextLost();};
@@ -528,6 +557,7 @@ export function createRenderer(host: HTMLElement, options: RendererOptions): Ren
   const rendered=()=>{renderFrames++;};
   game=new Phaser.Game({type:Phaser.WEBGL,parent:host,width:Math.max(1,host.clientWidth),height:Math.max(1,host.clientHeight),backgroundColor:'#1a3832',scale:{mode:Phaser.Scale.RESIZE,autoCenter:Phaser.Scale.CENTER_BOTH},render:{antialias:true,roundPixels:false},fps:{target:60,limit:fpsLimit,smoothStep:false},input:{keyboard:false,mouse:false,touch:false},audio:{noAudio:true},physics:{default:'arcade',arcade:{gravity:{x:0,y:0},debug:false,customUpdate:true}},scene:[new BootScene(),new PlayScene('world'),new PlayScene('arena')],callbacks:{postBoot:(booted:Phaser.Game)=>{canvas=booted.canvas;canvas.setAttribute('aria-label','Карта мира и арена');canvas.addEventListener('pointerdown',pointer);canvas.addEventListener('webglcontextlost',lost);canvas.addEventListener('webglcontextrestored',restored);booted.events.on(Phaser.Core.Events.POST_RENDER,rendered);}}});
   return {
+    mapTextures:()=>game.textures,
     illustrate:(canvas,id)=>paintPage(game.textures,canvas,id),
     welcome:id=>{if(!reducedMotion.matches)welcome=celebration(options.getState(),id);},
     prepareAssets: async progress => { if (factoryResidency) await factoryResidency.prepare(progress); },

@@ -1,5 +1,5 @@
 import type {Vec2} from './content.js';
-import {pathGate, type PlayableMap} from './graybox-layout.js';
+import {pathGate,pathPoints,type PlayableMap} from './graybox-layout.js';
 
 // Pixels measured in the delivery atlas. Preserve the two different rooflines
 // and register the foot of the wall, not the centre of the foundation flowers.
@@ -30,7 +30,9 @@ export function landmarks(map:PlayableMap):Landmark[] {
   const sites:Landmark[]=[];
   function at(place:string,dx:number,dy:number,width:number,frame:Landmark['frame'],
     restorationId?:string,after?:Landmark['after'],returning=false) {
-    const center=map.places.find(p=>p.id===place)!;
+    const center=map.places.find(p=>p.id===place);
+    if(!center&&place==='secret')return; // Concealed on the field atlas until discovery.
+    if(!center)throw new Error('Missing landmark '+place);
     sites.push({place,x:center.x+dx,y:center.y+dy,width,frame,restorationId,after,returning});
   }
   if(map.id==='q11-adventure'){
@@ -98,4 +100,23 @@ export function barriers(map:PlayableMap,restored:readonly string[]) {
     return {id:path.id,x:r.x+r.width/2,y:r.y+r.height/2,flip:r.height>r.width,
       curse:path.requires==='q11-r4', label:path.requires==='q11-r4'?'Чаща':path.requires==='q11-r2'?'Баня':'Засека'};
   });
+}
+
+// A few staggered tracks at the start of the actual spur. Leave the far
+// end unmarked and keep discovery tied to the player's position.
+export function secretTracks(map:PlayableMap):Vec2[]{
+  const path=map.paths.find(p=>p.id==='secret-path'&&p.to==='secret');
+  if(!path)return [];
+  const [a,b]=pathPoints(map,path);
+  return [0.19,0.27,0.35,0.43,0.51].map((t,i)=>({
+    x:a!.x+(b!.x-a!.x)*t+(i%2?10:-10),y:a!.y+(b!.y-a!.y)*t
+  }));
+}
+
+export function clipCaption(map:PlayableMap,view:{left:number;top:number;width:number;height:number},
+  label:Vec2&{width:number;height:number}){
+  const portrait=view.height>view.width,arena=map.id==='q11-adventure';
+  const top=arena ? .29 : portrait ? .22 : 0, bottom=arena||portrait ? .26 : 0;
+  return label.x-label.width/2<view.left||label.x+label.width/2>view.left+view.width||
+    label.y-label.height/2<view.top+view.height*top||label.y+label.height/2>view.top+view.height*(1-bottom);
 }

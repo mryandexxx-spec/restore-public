@@ -1,11 +1,13 @@
 import {chapterGuide,worldDestination} from './map-navigation.js';
-import './map-ui.css';
 import {grayboxContent} from './graybox-content.js';
 import {MapUI} from './map-ui.js';
 import {WORLD_MAP} from './graybox-layout.js';
 import './style.css';
 import './ui-r5.css';
 import './polish.css';
+import './map-ui.css';
+import './scout.css';
+import {outingName,scoutReward,scoutTactic,battleWait,receiptText} from './scout.js';
 import {pages} from './homecoming.js';
 import {FieldTips} from './field-tips.js';
 const tips=new FieldTips();
@@ -14,7 +16,8 @@ import { CollectionUI, installUIFactory, icon, portrait, skillIcons, skillLabels
 installUIFactory();
 import { factoryContent, unifiedContent } from './factory-content.js';
 import { DEFAULT_CONTENT, getDefinition } from './content.js';
-import { createState, applyProgress, command, getCheckpoint, getView, step, combatNote, approachHint, getWeapon, getAbility, canAimSecond, type GameState } from './core.js';
+import './combat-preview.css';
+import { createState, applyProgress, command, getCheckpoint, getView, step, combatNote, skillPreview, getAbility, canAimSecond, type GameState } from './core.js';
 import { Q2_LEDGER, ProgressionError, applyAction, canonical, getUpgradeQuote, toProgressView, attemptQuote, type CommitResult, type Operation, type SaveAction, type SaveSnapshot } from './progression.js';
 import { openPersistence, type GameStore } from './persistence.js';
 import {captureBattle,restoreBattle} from './battle-resume.js';
@@ -68,7 +71,7 @@ let state: GameState | null = null, save: SaveSnapshot | null = null, store: Gam
 let renderer: RendererHandle | null = null, platform: PlatformHandle | null = null, commerce: CommercePort | null = null;
 let ready = false, disposed = false, saving = false, userPaused = false, modal: Modal = null;
 let preparingEncounter=false;
-let activeAttemptId:string|null=null;
+const receipts=new WeakMap<import('./core.js').Result,string>();
 let pending: Pending | null = null, error: { code: string; message: string } | null = null;
 let queuedHeroId: string | null = null;
 let queuedScoutAction: 'scout' | 'decline' | null = null;
@@ -81,6 +84,7 @@ const collectionUI = new CollectionUI(element('collection-body'), element('colle
   act(action) { if (state && getView(state).canEquip && canAct()) perform(action); },
   active: swap, close: () => openModal(null), changed: updateUI
 });
+let startupNotice = '';
 let noticeTimer: ReturnType<typeof setTimeout> | null = null;
 let committedCue: string | null = null;
 let resultRevealAt = 0, updateHold = false;
@@ -97,6 +101,8 @@ const controls = new Controls(element('joystick'), element('thumb'), inputEnable
 controls.bindAction(button('ability1'), 'ability1'); controls.bindAction(button('ability2'), 'ability2'); controls.bindAction(button('ultimate'), 'ultimate'); controls.bindAction(button('dodge'), 'dodge');
 
 function notice(message: string): void {
+  // A slow world restore must not consume the notice behind the loading screen.
+  if (!ready) { startupNotice = message; return; }
   if (noticeTimer) clearTimeout(noticeTimer); text('notice', message); noticeTimer = setTimeout(() => text('notice', ''), 6500);
 }
 function resetInputs(): void { controls.clear(); clock.reset(); if(state)combatCues.reset(state); }
@@ -245,7 +251,6 @@ function startEncounter(): void {
   if(attempt&&attemptQuote(save!,Q2_LEDGER,Date.now())!.available<Q2_LEDGER.attempts!.cost){notice('Недостаточно энергии. Восстановление бесплатное.');return;}
   perform({ type: 'begin-encounter', sessionId, encounterId, checkpoint: getCheckpoint(state),...(attempt?{runId}:{}) }, result => {
     if (!state || result.save.session?.id !== sessionId || result.save.session.encounterId !== encounterId) throw new ProgressionError('session', 'Encounter changed before entry acknowledgement');
-    activeAttemptId=result.save.session.attempt?sessionId:null;
     if(result.save.session.attempt)state=restoreBattle(gameContent,toProgressView(result.save),result.save.session.attempt.resume);
     else{applyProgress(state,toProgressView(result.save));if(!command(state,{type:'enter'}))throw new ProgressionError('session','Committed encounter could not be entered');}
     mapUI.reset();
@@ -258,11 +263,14 @@ function finishEncounter(): void {
   if (!canAct() || !state?.result || state.result.committed || !save) return;
   const result = state.result;
   if (!save.session || save.session.encounterId !== result.encounterId) { fail(new ProgressionError('session', 'No matching saved encounter for this result')); return; }
+  const before=save;
   const proof=save.session.attempt?{runId,proof:captureBattle(state)}:{};
   const found=proof.proof?.arenaId===THICKET&&proof.proof.visitedPlaces.includes('secret')&&!save.rewardedIds.includes(CACHE);
   perform({ type: 'finish-encounter', sessionId: save.session.id, outcome: result.kind,...proof }, committed => {
-    if (committed.save.session) throw new ProgressionError('conflict', 'Another encounter began before this result was acknowledged');
+    if (committed.save.session || committed.receipt.revision !== committed.save.revision) throw new ProgressionError('conflict', 'Progress changed before this result was acknowledged');
     applyCommitted(committed);
+    receipts.set(result,receiptText(gameContent,before,committed.save));
+    element('result-text').closest('.bookbody')!.scrollTop=0;
     if(found&&committed.save.rewardedIds.includes(CACHE))result.cacheAwarded=true;
     if (result.kind === 'victory') committedCue = 'victory';
   });
@@ -284,7 +292,10 @@ function navigateScout(action:'scout'|'decline'):void {
   // non-durable navigation intent until its ACK; never enter a battle or grant
   // anything here. Other pending operation types keep the existing guard.
   if(canQueueScout()){queuedScoutAction=action;return;}
-  if(canAct()&&command(state,{type:action})){resetInputs();updateUI();}
+  if(!canAct()||!save)return;
+  const site=action==='scout'?getView(state).encounter:null;
+  const id=site?outingAt(save,site.id)?.id:undefined;
+  if(command(state,{type:action,id})){resetInputs();updateUI();}
 }
 function scout(): void { navigateScout('scout'); }
 function swap(heroId: string): void {
@@ -335,7 +346,6 @@ async function resumeExisting():Promise<void>{
     const result=await store.execute({id:id(),expectedRevision:save.revision,action:{type:'resume-encounter',sessionId:session.id,runId}});
     if(result.save.session?.attempt?.runId!==runId)throw new ProgressionError('session','Attempt resume lost ownership');
     save=result.save;lastCommit={id:result.receipt.id,outcome:result.receipt.outcome,duplicate:result.duplicate};
-    activeAttemptId=session.id;
     state=restoreBattle(gameContent,toProgressView(save),save.session!.attempt!.resume);mapUI.reset();combatCues.reset(state);clock.reset();
     text('pause-text','Та же попытка восстановлена из последней подтверждённой точки. Продолжите бой.');
   }finally{renderer.releaseEncounterPreparation();}
@@ -403,35 +413,46 @@ function renderUpgrades(): void {
     }); row.append(description, improve); element('upgrade-items').append(row);
   }
 }
-const mapUI=new MapUI(element('map-canvas'),element('map-places'),element('map-hint'),element('route-compass'));
-// Quoting copies the ledger. Refresh on a new ACK or the next minute, not
-// on every HUD repaint. Attempt reservations still quote at confirmation.
-let quoteSave:SaveSnapshot|null=null, quoteUntil=0;
+const mapUI=new MapUI(element('map-places'),element('map-hint'),element('route-compass'));
+// A new ACK replaces the snapshot. Count successful outings once against
+// that snapshot and keep the preview, default entry and result in sync.
+let rotationSave:SaveSnapshot|null=null,rotationSite='',rotation:ReturnType<typeof activityAt>;
+function outingAt(save:SaveSnapshot,site:string){
+  if(save!==rotationSave||site!==rotationSite){
+    rotationSave=save;rotationSite=site;
+    rotation=activityAt(gameContent,save,site);
+  }
+  return rotation;
+}
+// Refresh at recovery boundaries or on clock rollback. Entry still
+// validates against a fresh quote at confirmation.
+let quoteSave:SaveSnapshot|null=null, quotedAt=0,quoteUntil=0,quote:ReturnType<typeof attemptQuote>=null;
 function energyDisplay(save:SaveSnapshot,now:number) {
-  if(save===quoteSave && now<quoteUntil)return;
-  quoteSave=save;
-  const quote=attemptQuote(save,Q2_LEDGER,now);
+  if(save===quoteSave && now>=quotedAt && now<quoteUntil)return quote;
+  quoteSave=save;quotedAt=now;
+  quote=attemptQuote(save,Q2_LEDGER,now);
   show('energy',!!quote);
-  if(!quote)return;
-  const {available,capacity,nextAt}=quote;
+  if(!quote)return null;
+  const {available,capacity,nextAt,readyAt,cost}=quote;
   const label=available+'/'+capacity;
   text('energy','ϟ '+label);
   element('energy').setAttribute('aria-label','Энергия '+label);
-  const wait=available<capacity?' · +1 через '+Math.max(1,Math.ceil((nextAt-now)/60000))+' мин':'';
+  const wait=available<cost?' · До боя '+battleWait(readyAt,now):'';
   text('map-energy','Энергия '+label+wait+' · Бои долины бесплатны');
-  quoteUntil=Math.min(now+60000,available<capacity?nextAt:Infinity);
+  quoteUntil=Math.min(now+(available<cost?1000:60000),available<capacity?nextAt:Infinity);
+  return quote;
 }
 function updateUI(): void {
   if (!state || !save) return;
-  energyDisplay(save,Date.now());
-  mapUI.update(state,modal==='map');
+  const now=Date.now(),energy=energyDisplay(save,now);
+  mapUI.update(state,modal==='map',renderer?.mapTextures(),save.session?.attempt?.rewardTable!==2);
   const view = getView(state), combat = state.phase === 'arena', currentError = !!error;
   element('app').dataset.phase=state.phase;
   text('region-name', getDefinition(gameContent.regions, state.regionId).name); text('supplies', String(save.balances.supplies ?? 0));
   const destination=state.regionId===WORLD_MAP.id?worldDestination(gameContent,state.progress.restoredIds):null;
   const next=destination?gameContent.encounters.find(e=>e.id===destination.encounterId)??null:view.nextEncounter;
   const travel=!destination && state.regionId==='borderland' && state.progress.restoredIds.includes('old-forge');
-  const tip=tips.read(state,view);
+  const tip=mapUI.manual&&!combat?'':tips.read(state,view);
   text('tip',tip);
   element('lesson').classList.toggle('pointing',tips.bearing!==null);
   if(tips.bearing!==null)element('lesson').style.setProperty('--tip-angle',tips.bearing+'rad');
@@ -449,14 +470,16 @@ function updateUI(): void {
     bar.max=view.maxBossHp;bar.value=view.bossHp;
   }
   text('battle-name', dragon?(namedMove??'Горыныч')+' · '+state.enemies.filter(e=>e.hp>0).length+'/3':heart?(heart.echoPending?'Эхо печати':'Удар чар'):state.waveArrival?'Волна '+((state.waveIndex??0)+2)+' · '+Math.ceil((state.waveArrival.tick-state.tick)/60)+' с':(namedMove?(warning?.second?'Второй свист':namedMove):(view.encounter?.name ?? '')) + (view.wave ? ' · '+view.wave.current+'/'+view.wave.total : ''));
-  const note=combat ? combatNote(state) : null;
-  const hint=combat&&!view.targetId&&!state.waveArrival?approachHint(state,getWeapon(state).range):'';
-  text('combat-note',note?.text??(hint?'Авто · '+hint:''));
-  show('combat-note',!!(note||hint));
+  const note=combat?combatNote(state):null;
+  const aim=combat&&view.aim?skillPreview(state,view.aim.skill):null;
+  const hint=combat&&!note&&!aim&&!state.waveArrival?'Авто · '+skillPreview(state,'auto').detail:'';
+  text('combat-note',aim?.detail??note?.text??hint);
+  show('combat-note',!!(aim||note||hint));
   show('combat-actions', combat); show('world-help', !combat); show('explore', state.phase === 'world' && (view.canScout || !view.service));
   button('explore').disabled = !view.canScout || !(canAct()||canQueueScout()) || userPaused || !!modal;
   const repeat=state.progress.restoredIds.includes(view.encounter?.restorationId??'');
-  const label=view.encounter?.id==='q11-s1'?'Дозор':view.encounter?.id==='q11-s3'?'Охота':'повтор';
+  const extra=view.canScout&&repeat&&view.encounter?outingAt(save,view.encounter.id):null;
+  const label=extra?outingName(extra):'Повтор';
   text('explore', view.canScout ? 'Разведать' + (repeat ? ' · '+label : '') : 'Подойдите к цели');
   show('workshop-open', state.phase === 'world' && !!view.service); button('workshop-open').disabled = !canAct() || userPaused || !!modal;
   show('cancel-aim', !!view.aim); button('retreat').disabled = !canAct() || !!modal || userPaused;
@@ -475,20 +498,27 @@ function updateUI(): void {
     const ability=getAbility(state,key);
     const label=view.hero.id==='ivan'?ability.name:skillLabels[view.hero.id]?.[j]??ability.name;
     if(control.querySelector('span')!.textContent!==label)control.querySelector('span')!.textContent=label;
-    control.setAttribute('aria-label',ability.name+(key==='ultimate'?' · заряд '+Math.floor(progress*100)+'%':view.cooldowns[key]>0?' · готовность через '+view.cooldowns[key].toFixed(1)+' с':' · готово'));
+    const preview=combat?(view.aim?.skill===key?aim:skillPreview(state,key)):null;
+    const reach=preview?.status??'';
+    if(control.dataset.reach!==reach)control.dataset.reach=reach;
+    const timer=key==='ultimate'?(progress<1?Math.floor(progress*100)+'%':''):view.cooldowns[key]>0?view.cooldowns[key].toFixed(1):'';
+    const badge=timer||preview?.short||'';
+    const small=control.querySelector('small')!;
+    if(small.textContent!==badge)small.textContent=badge;
+    const ready=timer?(key==='ultimate'?'заряд '+timer:'готовность через '+timer+' с'):reach==='locked'?'закрыто':'готово';
+    const description=ability.name+' · '+ready+(preview?' · '+preview.detail:'');
+    if(control.getAttribute('aria-label')!==description)control.setAttribute('aria-label',description);
   }
-  button('ability1').querySelector('small')!.textContent = view.cooldowns.ability1 > 0 ? view.cooldowns.ability1.toFixed(1) : 'I';
-  button('ability2').querySelector('small')!.textContent = view.cooldowns.ability2 > 0 ? view.cooldowns.ability2.toFixed(1) : 'II';
-  button('ultimate').querySelector('small')!.textContent = Math.floor(view.ultimate / view.ultimateMax * 100) + '%';
   text('dodge-count', String(view.dodgeCharges)); text('hp-label', Math.ceil(view.hp) + ' / ' + view.maxHp + (view.tactical?.shield?' · Щит '+Math.ceil(view.tactical.shield):view.tactical?.focus?' · Прицел':''));
   updateSquad();
   show('scout-panel', state.phase === 'scout' && !modal && !currentError && !userPaused);
   if (state.phase === 'scout' && view.encounter) {
-    const encounter = view.encounter, reward = getDefinition(gameContent.rewards, encounter.rewardId);
+    const encounter = view.encounter;
     const image=element<HTMLImageElement>('scout-portrait');
     const foe=encounter.enemySpawns.find(p=>p.enemyId in bestiaryData)?.enemyId;
     if(image.dataset.encounter!==encounter.id){
       image.dataset.encounter=encounter.id;
+      image.closest('.bookbody')!.scrollTop=0;
       const sheet=!!foe;
       image.classList.toggle('foe-strip',sheet);
       const lair=encounter.id==='q11-s6';
@@ -496,56 +526,70 @@ function updateUI(): void {
       image.src=lair?import.meta.env.BASE_URL+creatureData.assets.find(a=>a.key==='creature-heads-a')!.file:sheet?artURL('bestiary-scout'):artURL('sentinel');
       image.style.setProperty('--frame',String(foe?Object.keys(bestiaryData).indexOf(foe):0));
     }
-    image.alt=encounter.enemySpawns.map(e=>getDefinition(gameContent.enemies,e.enemyId).name).join(', ');
-    const extra=encounter.activity?undefined:activityAt(gameContent,save,encounter.id);
-    show('activity',!!encounter.activity||!!extra);
-    button('activity').disabled=!canAct();
-    text('activity',extra?'Выбрать · '+extra.name+' · +'+extra.activity!.supplies+' прип.':'К обычному бою');
+    const enemies=encounter.enemySpawns.map(e=>getDefinition(gameContent.enemies,e.enemyId).name).join(', ');
+    if(image.alt!==enemies)image.alt=enemies;
+    const quote=encounter.tacticalRules==='reference-v1'?energy:null;
+    const cost=quote?quote.cost+' энергии':'бесплатно';
+    const extra=encounter.activity?encounter:outingAt(save,encounter.id);
+    show('scout-modes',!!extra);
+    show('activity',!!extra);
+    show('ordinary-repeat',!!extra);
+    if(extra){
+      for(const [id,active] of [['activity',!!encounter.activity],['ordinary-repeat',!encounter.activity]] as const){
+        button(id).disabled=!canAct();
+        if(button(id).getAttribute('aria-pressed')!==String(active))button(id).setAttribute('aria-pressed',String(active));
+      }
+      text('activity',outingName(extra)+' · '+cost+' · +'+extra.activity!.supplies+' прип.');
+      text('ordinary-repeat','Повтор · '+cost+' · без награды');
+    }
     text('scout-title', encounter.name);
-    text('scout-consequence', encounter.activity?'Место останется свободным при любом исходе.':getDefinition(gameContent.restorations,encounter.restorationId).description);
-    element('scout-place-icon').innerHTML=icon(getDefinition(gameContent.restorations,encounter.restorationId).kind==='workshop'?'crush':'miniBridge');
-    text('scout-status',preparingEncounter?'Подготавливаем противников…':save.restoredIds.includes(encounter.restorationId)?'Место восстановлено':'После победы · место оживёт');
+    const picture=element('scout-place-icon'),page=pages[encounter.restorationId];
+    show('scout-place-icon',!!page);
+    if(page&&picture.dataset.site!==encounter.restorationId){
+      renderer?.illustrate(picture.querySelector('canvas')!,encounter.restorationId);
+      picture.dataset.site=encounter.restorationId;
+    }
+    picture.classList.toggle('restored',repeat);
+    text('scout-consequence',repeat?'Место останется свободным при любом исходе.':page?.effect??getDefinition(gameContent.restorations,encounter.restorationId).description);
+    text('scout-status',preparingEncounter?'Готовим встречу…':repeat?'Место восстановлено':'После победы');
     const partyKey=save.checkpoint.squadIds.join('|');
-    if(element('scout-party').dataset.signature!==partyKey){element('scout-party').dataset.signature=partyKey;element('scout-party').innerHTML=save.checkpoint.squadIds.map(id=>'<div>'+portrait(id,getDefinition(gameContent.heroes,id).name)+'<span>'+getDefinition(gameContent.heroes,id).name+'</span></div>').join('');} text('scout-enemies', encounter.id==='q11-s6'?'Змей Горыныч':'Противники: ' + encounter.enemySpawns.map(e => getDefinition(gameContent.enemies, e.enemyId).name).join(', '));
-    const tactic=encounter.id==='q11-s6'?' Вблизи зацепите две головы одним взмахом. Издали шагните поперёк огненного шара, затем стреляйте.':
-      encounter.id==='watch'?' Берегите лечение до третьей волны.':
-      encounter.id==='q11-s1'?' Замедлите врага Ягой и ударьте волной Стража, чтобы открыть его для отряда.':'';
-    text('scout-threat', encounter.threat+tactic); text('scout-objective', encounter.objective);
-    text('scout-reward', encounter.activity?'За каждую победу · припасы +'+encounter.activity.supplies:save.rewardedIds.includes(encounter.rewardId) ? encounter.id==='q11-s4'&&!save.rewardedIds.includes(CACHE)?'Тайник ещё не получен. Найдите его и победите для +1 припаса.':'Обычный повтор без награды.' : encounter.id==='q11-s6'?'Освободите пленников и откройте перевал.':reward.recruit?.hero==='vasilisa'?'За победу — Василиса с чудесным зеркальцем.':reward.recruit?'За первую победу — Добрыня с клинком и проход к холму.': (reward.resources.supplies??0)>0?'Первое освобождение · припасы +' + reward.resources.supplies:'Первое освобождение: восстановление места и открытие пути.');
-    const quote=encounter.tacticalRules==='reference-v1'?attemptQuote(save,Q2_LEDGER,Date.now()):null;
+    if(element('scout-party').dataset.signature!==partyKey){element('scout-party').dataset.signature=partyKey;element('scout-party').innerHTML=save.checkpoint.squadIds.map(id=>'<div>'+portrait(id,getDefinition(gameContent.heroes,id).name)+'<span>'+getDefinition(gameContent.heroes,id).name+'</span></div>').join('');}
+    text('scout-enemies', encounter.id==='q11-s6'?'Змей Горыныч':'Противники: '+enemies);
+    text('scout-threat',scoutTactic(encounter,save.checkpoint.squadIds));
+    text('scout-objective',repeat&&encounter.id==='q11-s5'?'Победите Лихо Одноглазое. Злыдня можно обойти.':
+      repeat&&encounter.regionId==='borderland'?'Победите стража.':encounter.objective);
+    text('scout-reward',scoutReward(gameContent,save,encounter));
     show('scout-cost',!!quote);
-    if(quote)text('scout-cost','Энергия: '+quote.available+'/'+quote.capacity+' · вход и отступление '+quote.cost+' · поражение '+quote.defeatCost+(quote.available<quote.cost?' · +1 через '+Math.max(1,Math.ceil((quote.nextAt-Date.now())/60000))+' мин':'')+'. После закрытия продолжается та же попытка.');
-    text('enter',quote?'Войти · '+quote.cost+' энергии':'Войти на арену');
+    const wait=quote&&quote.available<quote.cost?'До боя '+battleWait(quote.readyAt,now):'';
+    if(quote)text('scout-cost','Энергия '+quote.available+'/'+quote.capacity+' · вход и отступление '+quote.cost+' · поражение '+quote.defeatCost+'. После закрытия продолжается та же попытка.');
+    text('enter',wait||(repeat?outingName(encounter):'Войти')+' · '+cost);
     button('enter').disabled = !(canAct()||canQueueScout())||!!quote&&quote.available<quote.cost; button('decline').disabled = !(canAct()||canQueueScout()||preparingEncounter); button('scout-prepare').disabled = !canAct();
   }
   show('result-panel', state.phase === 'result' && performance.now() >= resultRevealAt && !currentError && !modal && !userPaused);
   if (state.result) {
     const result = state.result, restored = getDefinition(gameContent.restorations, result.restorationId);
-    const reward=getDefinition(gameContent.rewards,result.rewardId),supplies=reward.resources.supplies??0;
+    const reward=getDefinition(gameContent.rewards,result.rewardId);
     const seal=element('result-seal');
     const badge=result.kind!=='victory'?'flag':result.firstClear&&result.committed&&reward.recruit?reward.recruit.hero:
-      restored.kind==='workshop'?'crush':'miniBridge';
+      restored.kind==='workshop'?'crush':restored.id==='old-bridge'?'miniBridge':'flag';
     if(seal.dataset.badge!==badge){
       seal.dataset.badge=badge;
       seal.innerHTML=badge===reward.recruit?.hero?portrait(badge,getDefinition(gameContent.heroes,badge).name):icon(badge);
     }
     text('result-kicker',result.committed?'ЛЕТОПИСЬ · ПОДТВЕРЖДЕНО':'ЛЕТОПИСЬ · СОХРАНЕНИЕ');
     text('result-title', result.kind === 'victory' ? result.committed ? result.firstClear?'Место снова живёт':'Повторная победа' : 'Победа — сохраняем результат' : result.kind === 'retreat' ? 'Отряд отступил' : 'Поражение');
-    const road=state.regionId===WORLD_MAP.id?chapterGuide(save.restoredIds):null;
-    const site=WORLD_MAP.places.find(p=>p.encounterId===result.encounterId);
-    const story=road&&site&&site.id!=='lair'?
-      (result.firstClear?restored.description+' ': '')+(site.id==='outskirts'||site.id==='barricade'?road.hints[site.id]:road.next)
-      :restored.description;
-    text('result-text', result.kind === 'victory' ? result.committed ? story : 'Подтверждаем награду и восстановление на устройстве.' : (result.kind==='defeat'?'Все герои пали.':'Вы покинули бой.')+' Награды нет. Прежние достижения сохранены.');
-    const attempt=activeAttemptId?save.attemptLedger?.[activeAttemptId]:null;
-    const energy=attempt?.status==='settled'?' Энергия списана: '+attempt.spent+'.'+(attempt.spent!<attempt.cost?' Остаток резерва возвращён.':''):'';
-    text('result-reward', (result.committed ? result.kind === 'victory' ? result.firstClear ? (reward.recruit?getDefinition(gameContent.heroes,reward.recruit.hero).name+' в коллекции. Можно добавить в отряд. ':supplies>=5?'Получено '+supplies+' припасов. ':supplies>0?'Припасы +'+supplies+'. ':'')+'Восстановление сохранено.' : 'Первая награда уже получена. Сохранённое восстановление осталось с вами.' : 'Результат сохранён. Следующий обычный бой начнётся с полным здоровьем.' : 'Записываем результат на устройство…')+(result.cacheAwarded?' Тайник +1 припас.':'')+energy);
-    const activity=getDefinition(gameContent.encounters,result.encounterId).activity;
-    if(activity&&result.kind==='victory'&&result.committed){
-      text('result-title',activity.site==='q11-s1'?'Дозор завершён':'Охота завершена');
-      text('result-text',activity.site==='q11-s1'?'Околица в безопасности. Дозор можно повторить.':'У засеки замечены свежие следы. Следующая охота уже доступна.');
-      text('result-reward','Припасы +'+activity.supplies+' · Книга обновлена.'+energy);
-    }
+    const encounter=getDefinition(gameContent.encounters,result.encounterId);
+    const won=result.kind==='victory';
+    const nextOuting=result.committed?outingAt(save,encounter.activity?.site??encounter.id):null;
+    const onward=nextOuting?.name??(won&&state.regionId===WORLD_MAP.id?
+      (save.restoredIds.includes('q11-r6')?'Дозор на Околице, Охота у засеки и Книга существ.':chapterGuide(save.restoredIds).next):'');
+    show('result-next',result.committed&&!!onward);
+    text('result-next',onward?'Доступно дальше · '+onward:'');
+    if(encounter.activity&&won&&result.committed)text('result-title',encounter.id==='watch'?'Дозор завершён':'Охота завершена');
+    const story=result.firstClear?restored.description:encounter.activity?encounter.name+' · Все волны отбиты.':'Место по-прежнему свободно.';
+    text('result-text',won?result.committed?story:'Подтверждаем результат на устройстве.':
+      (result.kind==='defeat'?'Все герои пали.':'Вы покинули бой.')+' Награды нет. Прежние достижения сохранены.');
+    text('result-reward',receipts.get(result)??'Записываем результат на устройство…');
     const page=result.committed&&result.kind==='victory'&&result.firstClear&&pages[restored.id];
     const picture=element('homecoming');
     show('homecoming',!!page);
@@ -555,7 +599,6 @@ function updateUI(): void {
       if(picture.dataset.site!==restored.id){
         renderer?.illustrate(picture.querySelector('canvas')!,restored.id);
         picture.dataset.site=restored.id;
-        element('result-text').closest('.bookbody')!.scrollTop=0;
       }
       text('result-title',page.title);
       text('resident',page.voice);
@@ -563,7 +606,7 @@ function updateUI(): void {
       if(restored.id==='old-forge')text('result-text','Улучшайте оружие за припасы. Дальше — Карта → Отправиться в Лесоречье.');
       if(restored.id==='q11-r6'){
         text('result-kicker','ЛЕСОРЕЧЬЕ · ГЛАВА ЗАВЕРШЕНА');
-        text('result-text','Пленники свободны. Следующий регион пока недоступен. Остались Дозор на Околице, Охота у засеки и Книга существ.');
+        text('result-text','Пленники свободны. Следующий регион пока недоступен.');
       }
     }
     text('return', result.committed ? 'Вернуться в мир' : 'Сохраняем…'); button('return').disabled = !view.canReturn || !canAct();
@@ -572,7 +615,7 @@ function updateUI(): void {
   button('map-open').disabled=!canReadMap()||state.phase==='result'||state.phase==='scout';
   const inNew=state.regionId===WORLD_MAP.id,atVillage=Math.hypot(state.player.x-WORLD_MAP.spawn.x,state.player.y-WORLD_MAP.spawn.y)<230;
   show('map-travel',state.phase==='world'&&(!inNew||atVillage));
-  text('map-travel',inNew?'Вернуться в Забытую долину':'Отправиться в Лесоречье');button('map-travel').disabled=!canAct();
+  text('map-travel',inNew?'В долину':'В Лесоречье');button('map-travel').disabled=!canAct();
   show('collection-panel', modal === 'collection' && !currentError); show('workshop-panel', modal === 'workshop' && !currentError); show('settings-panel', modal === 'settings' && !currentError);
   show('pause-panel', userPaused && !modal && !currentError && ready); button('resume').disabled = saving || !!renderer?.diagnostics().contextLost;
   for (const name of ['collection-close','workshop-close','settings-close','map-close']) button(name).disabled = saving&&!canQueueModalClose();
@@ -592,7 +635,7 @@ function updateUI(): void {
 
 button('skip-tip').addEventListener('click',()=>{tips.skip();show('lesson',false);});
 button('map-open').addEventListener('click',()=>{if(state&&canReadMap()&&['world','arena'].includes(state.phase))openModal('map');});
-button('route-compass').addEventListener('click',()=>openModal('map'));
+for(const id of ['mini-map','route-compass'])button(id).addEventListener('click',()=>button('map-open').click());
 button('map-close').addEventListener('click',()=>openModal(null));
 button('map-travel').addEventListener('click',()=>{
  if(!canAct()||!state||state.phase!=='world')return;
@@ -619,13 +662,17 @@ button('guide-open').addEventListener('click',()=>{
  openModal('guide');
 });
 button('guide-close').addEventListener('click',()=>openModal(null));
-button('activity').addEventListener('click',()=>{
- if(!state||!save||!canAct()||state.phase!=='scout')return;
- const current=getView(state).encounter!;
- const target=current.activity?.site??activityAt(gameContent,save,current.id)?.id;
- if(target&&command(state,{type:'decline'}))command(state,{type:'scout',id:target});
- updateUI();
-});
+function selectOuting(ordinary:boolean){
+  if(!state||!save||!canAct()||state.phase!=='scout'||modal||userPaused||document.hidden)return;
+  const current=getView(state).encounter!;
+  const site=current.activity?.site??current.id;
+  const target=ordinary?site:outingAt(save,site)?.id;
+  if(!target||target===current.id)return;
+  if(command(state,{type:'decline'}))command(state,{type:'scout',id:target});
+  resetInputs();updateUI();
+}
+button('activity').addEventListener('click',()=>selectOuting(false));
+button('ordinary-repeat').addEventListener('click',()=>selectOuting(true));
 button('settings-open').addEventListener('click', () => openModal('settings'));
 button('settings-close').addEventListener('click', () => openModal(null));
 for (const fps of [30, 60] as const) button('fps' + fps).addEventListener('click', () => {
@@ -682,6 +729,7 @@ window.addEventListener('pagehide', event => { if (!event.persisted) clearInterv
 
 // Read-only diagnostics support real-browser verification; no state mutation or synthetic wins.
 Object.defineProperty(window, 'restoreGame', { configurable: false, value: Object.freeze({ snapshot: () => structuredClone({
+  navigation:mapUI.diagnostics(),
   ready, buildId: __PWA_BUILD_ID__, buildInfo: __BUILD_INFO__, phase: state?.phase ?? 'loading', paused: paused(), saving, error,
   player: state?.player ?? null, enemies: state?.enemies ?? [], progress: save, view: state ? getView(state) : null,
   tick:state?.tick??0, visitedPlaces:state?.visitedPlaces??[], regionId:state?.regionId, tactics:state?.tactics??null,
@@ -734,6 +782,16 @@ async function boot(): Promise<void> {
         void resumeExisting().catch(fail).finally(()=>{saving=false;show('loading',false);syncAudio();updateUI();});return;
       }
       show('loading', false); resetInputs(); sound.resume(); updateUI();
+      // Scene creation can precede the first presented frame by seconds.
+      // Keep recovery information readable until the player actually interacts.
+      if (startupNotice) {
+        const message = startupNotice;
+        startupNotice = '';
+        text('notice', message);
+        window.addEventListener('pointerdown', () => {
+          if (element('notice').textContent === message) text('notice', '');
+        }, { once: true, capture: true });
+      }
       if(!factoryMode && gameContent.starter.heroIds.some(id=>!save!.heroes[id]))perform({type:'receive-starter-heroes'});
       // Explicit review-link selection becomes the ordinary saved visual preference.
       if (new URLSearchParams(location.search).get('combat') === 'direct' && !save!.settings.directClips) perform({ type: 'settings', settings: { ...save!.settings, directClips: true } });
@@ -754,6 +812,7 @@ async function boot(): Promise<void> {
       if (committedCue && !save?.settings.sound) committedCue = null;
       if (committedCue && !saving && !paused() && sound.diagnostics().status === 'running') { sound.play(committedCue); committedCue = null; }
       if (time - lastUI >= 80) { lastUI = time; updateUI(); }
+      else if(!paused()&&save&&mapUI.moved(state))mapUI.update(state,false,renderer?.mapTextures(),save.session?.attempt?.rewardTable!==2);
     }
   });
 }

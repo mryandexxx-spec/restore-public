@@ -1,6 +1,7 @@
 import type Phaser from 'phaser';
 import type {GameState} from './core.js';
 import {project} from './projection.js';
+import {obscuresHero} from './encounter-art-model.js';
 import {heads,HEAD_SCALE} from './creature-reference-model.js';
 import {origin,roles,roleOf,headPose} from './gorynych.js';
 
@@ -11,14 +12,20 @@ export function dragonArt(scene:Phaser.Scene){
  const necks=heads.map(h=>scene.add.image(origin.x+h.x,origin.y+h.y,'creature-heads-a','40')
    .setOrigin(168/256,238/256).setRotation(h.rotation).setScale(HEAD_SCALE));
  const marks=scene.add.graphics().setDepth(1500);
- return (s:GameState)=>{
+ return (s:GameState,occluders:string[])=>{
    marks.clear();
    const hero=project(s.player.x,s.player.y);
-   body.setAlpha(hero.x>body.x-104&&hero.y>body.y-105&&hero.y<body.y+100?.55:1);
+   // Keep the composite on its authored layers, clear of interleaved
+   // scenery. Only the hero moves between the ordered necks.
+   const covered=hero.y<Math.min(...s.enemies.map(e=>project(e.x,e.y).y))&&hero.y>body.y-126&&hero.x>body.x-138&&hero.x<body.x+254;
+   body.setAlpha(covered?.36:1);
+   if(covered)occluders.push('dragon-body');
    for(const e of s.enemies){
      const i=2-roles.indexOf(roleOf(e)),n=necks[i]!,{frame,point:p}=headPose(e);
      const selected=s.targetId===e.id,alive=e.hp>0;
-     n.setFrame(String(frame)).setDepth(alive?4+i:2).setTint(!alive?0x677669:e.pose==='hit'?0xff9285:0xffffff);
+     const overlap=obscuresHero(e,s.player);
+     if(overlap)occluders.push(e.id);
+     n.setFrame(String(frame)).setDepth(alive?4+i:2).setAlpha(overlap?.36:1).setTint(!alive?0x677669:e.pose==='hit'?0xff9285:0xffffff);
      if(!alive)continue;
      const color=e.telegraph?0xff8551:0xadd679;
      marks.fillStyle(0x18251e,.96).fillRoundedRect(p.x-37,p.y-55,74,11,4);

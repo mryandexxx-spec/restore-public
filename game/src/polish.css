@@ -41,7 +41,6 @@
  padding:0;border:none;box-shadow:none}
 #app[data-phase=arena] #lesson{top:calc(env(safe-area-inset-top) + 180px)}
 .travel-link:before{display:none}
-#app[data-phase=world]:has(.journey:not(.is-collapsed)) #route-compass{visibility:hidden}
 @media (orientation:landscape){
  #lesson:not([hidden]){top:calc(env(safe-area-inset-top) + 78px)}
  #app[data-phase=arena] #lesson{top:calc(env(safe-area-inset-top) + 55px);
