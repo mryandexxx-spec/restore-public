@@ -44,3 +44,9 @@
   #scout-panel .story-hero figcaption{padding:16px 6px 4px}
   #scout-panel #scout-enemies{font-size:15px}
 }
+/* Keep long labels off the decorative ends of the buttons on narrow screens. */
+@media(orientation:portrait) and (max-width:500px){
+  #scout-panel .bookfoot{display:grid;grid-template-columns:1.55fr 1fr;gap:3px}
+  #scout-panel .bookfoot button{font-size:13px;padding:5px 16px}
+  #scout-panel #enter{grid-column:1/-1}
+}

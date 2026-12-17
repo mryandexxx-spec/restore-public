@@ -84,6 +84,7 @@ const collectionUI = new CollectionUI(element('collection-body'), element('colle
   act(action) { if (state && getView(state).canEquip && canAct()) perform(action); },
   active: swap, close: () => openModal(null), changed: updateUI
 });
+let startupNotice = '';
 let noticeTimer: ReturnType<typeof setTimeout> | null = null;
 let committedCue: string | null = null;
 let resultRevealAt = 0, updateHold = false;
@@ -100,6 +101,8 @@ const controls = new Controls(element('joystick'), element('thumb'), inputEnable
 controls.bindAction(button('ability1'), 'ability1'); controls.bindAction(button('ability2'), 'ability2'); controls.bindAction(button('ultimate'), 'ultimate'); controls.bindAction(button('dodge'), 'dodge');
 
 function notice(message: string): void {
+  // A slow world restore must not consume the notice behind the loading screen.
+  if (!ready) { startupNotice = message; return; }
   if (noticeTimer) clearTimeout(noticeTimer); text('notice', message); noticeTimer = setTimeout(() => text('notice', ''), 6500);
 }
 function resetInputs(): void { controls.clear(); clock.reset(); if(state)combatCues.reset(state); }
@@ -779,6 +782,7 @@ async function boot(): Promise<void> {
         void resumeExisting().catch(fail).finally(()=>{saving=false;show('loading',false);syncAudio();updateUI();});return;
       }
       show('loading', false); resetInputs(); sound.resume(); updateUI();
+      if (startupNotice) { notice(startupNotice); startupNotice = ''; }
       if(!factoryMode && gameContent.starter.heroIds.some(id=>!save!.heroes[id]))perform({type:'receive-starter-heroes'});
       // Explicit review-link selection becomes the ordinary saved visual preference.
       if (new URLSearchParams(location.search).get('combat') === 'direct' && !save!.settings.directClips) perform({ type: 'settings', settings: { ...save!.settings, directClips: true } });
