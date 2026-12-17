@@ -1,6 +1,7 @@
 import {paintPage,celebration,lightSweep} from './homecoming.js';
 import {SectionLandscape,stateMap} from './graybox-art.js';
 import {CreaturePacks} from './creature-packs.js';
+import {dragonHeroDepth} from './encounter-art-model.js';
 import {dragonArt} from './dragon-art.js';
 import {headPose,mount} from './gorynych.js';
 import {creatureData} from './creature-data.js';
@@ -397,6 +398,7 @@ export function createRenderer(host: HTMLElement, options: RendererOptions): Ren
         if (painted && !(painted instanceof View)) { painted.destroy(); this.paintedViews.delete(actor.id); painted = undefined; }
         if (!painted) { painted = new View(this); this.paintedViews.set(actor.id, painted); }
         painted.update(actor, s, player);
+        if(player&&s.tactics?.dragon)painted.root.setDepth(dragonHeroDepth(s.enemies,actor));
         painted.feedback(this.feedback.accent(actor, reducedMotion.matches));
         const sample = painted.diagnostics();
         const key = [sample.actorId, sample.bodyId, sample.pose, sample.weaponId, sample.mirrored, sample.weaponFront, 'direct' in sample ? sample.direct.clip + '-' + sample.direct.frame : ''].join(':');

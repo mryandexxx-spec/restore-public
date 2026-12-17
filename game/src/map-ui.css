@@ -54,3 +54,9 @@
  #map-panel .map-body{grid-template-columns:1fr;grid-template-rows:minmax(145px,min(69vw,40dvh)) minmax(0,1fr)}
  #map-panel .map-book{padding:12px}
 }
+
+#app[data-phase=world] #lesson.pointing::before{width:17px;height:13px;border:0;background:#ffda7c;clip-path:polygon(0 35%,52% 35%,52% 0,100% 50%,52% 100%,52% 65%,0 65%)}
+@media (orientation:landscape) and (max-width:740px){
+ #app[data-phase=world] #lesson{padding-left:5px;width:calc(47vw - 130px - env(safe-area-inset-left));min-width:125px}
+ #app[data-phase=world] #lesson #tip{min-width:0;overflow-wrap:anywhere}
+}

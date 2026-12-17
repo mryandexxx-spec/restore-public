@@ -188,3 +188,14 @@ test('a pinned head keeps its own distance when another is in reach, and only fo
  assert.ok(!obscuresHero(likho,{x:likho.x+20,y:likho.y+20}));
  assert.deepEqual(s,before);
 });
+
+import {dragonHeroDepth} from '../test-build/encounter-art-model.js';
+test('The hero crosses each neck at its own ground contact within the authored composite',()=>{
+ const s=load(begin()),ordered=[...s.enemies].reverse();
+ for(const [i,e] of ordered.entries()){
+  assert.equal(dragonHeroDepth(s.enemies,{x:e.x,y:e.y-1}),3.5+i);
+  assert.equal(dragonHeroDepth(s.enemies,{x:e.x,y:e.y+1}),4.5+i);
+  e.hp=0;
+  assert.equal(dragonHeroDepth(s.enemies,{x:e.x,y:e.y-1}),4.5+i);
+ }
+});

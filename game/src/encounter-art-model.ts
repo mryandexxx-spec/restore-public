@@ -91,3 +91,14 @@ export function obscuresHero(enemy:Enemy, hero:Vec2):boolean {
  return shape.bands.some(r=>
    r.x<=x+19 && r.x+r.width>=x-19 && r.y<=y-6 && r.y+r.height>=y-136);
 }
+
+/** The three fixed contacts project back-to-front in reverse role order.
+ * Insert the hero just behind the nearest foreground neck. Downed heads
+ * sit at depth 2 with the trunk and never hide the player. */
+export function dragonHeroDepth(enemies:readonly Enemy[],hero:Vec2){
+ const foot=project(hero.x,hero.y);
+ let depth=6.5;
+ for(const e of enemies)if(e.hp>0&&project(e.x,e.y).y>=foot.y)
+  depth=Math.min(depth,3.5+2-roles.indexOf(roleOf(e)));
+ return depth;
+}
