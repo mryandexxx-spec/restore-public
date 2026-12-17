@@ -18,7 +18,9 @@ export interface OwnedHero { level: number }
 export interface OwnedItem { definitionId: string; level: number }
 export interface Reservation { resourceId: string; amount: number; status: 'reserved' | 'committed' | 'refunded' }
 export interface AttemptRecord { encounterId:string; cost:number; defeatCost:number; status:'reserved'|'settled'|'released'; spent?:number; outcome?:'victory'|'defeat'|'retreat'; fault?:'invalid-battle-checkpoint' }
-export interface AttemptState { runId:string; resume:BattleResume }
+// Set only at reservation. Before 0.1.14, attempts had no reward table tag.
+// Neither a new checkpoint nor a change of window can reprice a reserved battle.
+export interface AttemptState { runId:string; resume:BattleResume; rewardTable?:2 }
 export interface EncounterSession { id: string; encounterId: string; checkpoint: Checkpoint; attempt?:AttemptState }
 export interface AttemptPolicy { resourceId:string; capacity:number; startingGrant:number; recoveryMs:number; cost:number; defeatCost:number }
 /** Reserved contracts for later systems: no summon or expedition settlement action in this build. */
@@ -185,6 +187,8 @@ export function validateSave(value: unknown, content: Content = DEFAULT_CONTENT,
     readySquad(save);
     if(session.attempt!==undefined){
       if(!config.attempts||!record(session.attempt)||!validId(session.attempt.runId)||encounter.tacticalRules!=='reference-v1')fail('corrupt','Invalid attempt session');
+      if(own(session.attempt,'rewardTable')&&session.attempt.rewardTable!==2)fail('corrupt','Unknown reward table');
+      if(encounter.activity&&activityAt(content,save,encounter.activity.site)?.id!==encounter.id)fail('corrupt','Reserved activity is out of rotation');
       try{const battle=restoreBattle(content,toProgressView(save),session.attempt.resume);if(battle.encounterId!==session.encounterId)fail('corrupt','Attempt encounter mismatch');}catch(cause){fail('corrupt',cause instanceof Error?cause.message:'Invalid battle checkpoint');}
     }
   }
@@ -247,7 +251,9 @@ function refreshEnergy(save:SaveSnapshot,policy:AttemptPolicy,now:number):void{
 export function attemptQuote(save:SaveSnapshot,config:LedgerConfig=Q2_LEDGER,now=save.savedAt){
  const p=config.attempts;if(!p)return null;
  const copy=structuredClone(save);initializeAttempts(copy,config);refreshEnergy(copy,p,now);
- return {available:copy.balances[p.resourceId]!,capacity:p.capacity,cost:p.cost,defeatCost:p.defeatCost,nextAt:copy.energyAt!+p.recoveryMs};
+ const available=copy.balances[p.resourceId]!,missing=p.cost-available;
+ return {available,capacity:p.capacity,cost:p.cost,defeatCost:p.defeatCost,nextAt:copy.energyAt!+p.recoveryMs,
+  readyAt:missing>0?copy.energyAt!+missing*p.recoveryMs:now};
 }
 /** The schema-1 predecessor is a synthetic migration fixture, never a deployed game or qualify save. */
 function migratePreviousSave(value: unknown, content: Content = DEFAULT_CONTENT, config: LedgerConfig = DEMO_LEDGER): { save: SaveSnapshot; migrated: boolean } {
@@ -400,7 +406,7 @@ export function applyAction(current: SaveSnapshot, action: SaveAction, content: 
         const resume=initialBattle(content,toProgressView(save),encounter.id);
         save.balances[p.resourceId]!-=p.cost;
         save.attemptLedger![action.sessionId]={encounterId:encounter.id,cost:p.cost,defeatCost:p.defeatCost,status:'reserved'};
-        save.session.attempt={runId:action.runId,resume};
+        save.session.attempt={runId:action.runId,resume,rewardTable:2};
         observeBattle(save,resume);
       }
       outcome='encounter-entered';break;
@@ -449,7 +455,8 @@ export function applyAction(current: SaveSnapshot, action: SaveAction, content: 
       if (action.outcome === 'victory') {
         if(encounter.activity){
           if(!save.session.attempt||!save.rewardedIds.includes(encounter.rewardId))fail('session','Activity requires a cleared site and proof');
-          credit(save,'supplies',encounter.activity.supplies);
+          const legacySupplies=encounter.id==='watch'?1:2;
+          credit(save,'supplies',save.session.attempt.rewardTable===2?encounter.activity.supplies:legacySupplies);
           outcome='activity-clear';
         }else if (save.rewardedIds.includes(encounter.rewardId)) outcome = 'already-claimed';
         else {
@@ -462,7 +469,7 @@ export function applyAction(current: SaveSnapshot, action: SaveAction, content: 
         if(action.proof?.arenaId===THICKET&&action.proof.visitedPlaces.includes('secret')&&!save.rewardedIds.includes(CACHE)){
           const bonus=getDefinition(content.rewards,CACHE);
           if(bonus.bonusFor!==encounter.rewardId)fail('invalid','Wrong secret entitlement');
-          credit(save,'supplies',bonus.resources.supplies!);
+          credit(save,'supplies',save.session.attempt?.rewardTable===2?bonus.resources.supplies!:1);
           save.rewardedIds.push(CACHE);
         }
       } else outcome = 'encounter-' + action.outcome;

@@ -7,7 +7,8 @@ import {getWorldAsset} from './world-assets.js';
 import {LANDSCAPE_TEXTURE, landscapeFrame, registerLandscapeFrames} from './landscape-assets.js';
 import {createSceneryShadow} from './scenery-light.js';
 import {regionalProps, type RegionalGroundPlan} from './regional-ground.js';
-import {barriers, siteFrames, visibleLandmarks, type SiteFrame} from './regional-sites.js';
+import {CACHE} from './thicket.js';
+import {barriers, secretTracks, clipCaption, siteFrames, visibleLandmarks, type SiteFrame} from './regional-sites.js';
 
 type Image = Phaser.GameObjects.Image;
 type Root = {image:Image; cast:Phaser.GameObjects.Container; contact:Phaser.GameObjects.Graphics};
@@ -20,6 +21,7 @@ const near=(x:number,y:number,view:Phaser.Geom.Rectangle,margin:number)=>
 export class RegionalScenery {
   private trees=new Map<string,Root>();
   private fixed:Root[]=[];
+  private tracks:{x:number;y:number}[];
   private labels:Phaser.GameObjects.Text[]=[];
   private light:Phaser.GameObjects.Graphics;
   private embers:{x:number;y:number;curse:boolean}[]=[];
@@ -31,6 +33,7 @@ export class RegionalScenery {
   private readonly reduce=window.matchMedia('(prefers-reduced-motion: reduce)');
   constructor(private scene:Phaser.Scene,private plan:RegionalGroundPlan,restored:readonly string[]) {
     registerLandscapeFrames(scene);
+    this.tracks=secretTracks(plan.map).map(at=>project(at.x,at.y));
     const texture=scene.textures.get(atlas);
     for(const [name,[x,y,w,h]] of Object.entries(siteFrames)){
       if(!texture.has(name)&&!texture.add(name,0,x,y,w,h))throw Error('Missing landscape frame '+name);
@@ -43,6 +46,16 @@ export class RegionalScenery {
       if(site.frame==='bath'&&!site.ready){
         // The upper 53px are chimney smoke. No lit hearth while cursed.
         image.setCrop(0,53,image.width,image.height-53).setTint(0x85829e);
+        // Cold steam rising from the bank, well below the unlit chimney.
+        for(let i=0;i<5;i++){
+          const mist=softLight(scene,p.x,p.y,p.y+2,98,63,0xc3e6ee,0);
+          this.lighting.push(mist);
+          this.lights.push(time=>{
+            const f=(time*.24+i*.2)%1;
+            mist.setPosition(p.x-116+24*Math.sin(i*2+f*3),p.y+13-f*128)
+              .setAlpha(.43*Math.sin(Math.PI*f));
+          });
+        }
       }
       const resident=site.frame==='weaver'||site.frame==='farmer';
       if(site.restorationId&&!resident&&!(site.frame==='oak'&&site.returning)){
@@ -158,14 +171,20 @@ export class RegionalScenery {
     for(const label of this.labels){
       const overlap=bodies.some(a=>Math.abs(a.x-label.x)<label.width/2+29&&a.y>label.y-20&&a.y<label.y+137);
       const hidden=state.enemies.some(e=>e.telegraph)||this.secrets.has(label)&&!state.visitedPlaces?.includes('secret');
-      const clipped=label.x-label.width/2<view.left||label.x+label.width/2>view.right||
-        (this.plan.map.id==='q11-adventure'&&(label.y<view.top+view.height*.29||label.y>view.bottom-view.height*.26));
-      label.setVisible(!hidden&&!overlap&&!clipped);
+      label.setVisible(!hidden&&!overlap&&!clipCaption(this.plan.map,view,label));
     }
     const t=this.reduce.matches?0:state.time;
     for(const light of this.lights)light(t);
     const g=this.light.clear();
-    if(state.visitedPlaces?.includes('secret')){
+    const stashed=state.progress.rewardedIds.includes(CACHE);
+    if(!stashed&&!state.visitedPlaces?.includes('secret')){
+      for(const {x,y} of this.tracks){
+        if(!near(x,y,view,24))continue;
+        g.fillStyle(0x503822,.72).fillEllipse(x,y,13,9).fillEllipse(x+8,y-4,9,7)
+          .fillStyle(0xe4b570,.8).fillEllipse(x,y-2,10,6).fillEllipse(x+8,y-6,7,5);
+      }
+    }
+    if(!stashed&&state.visitedPlaces?.includes('secret')){
       // A stashed bundle in the roots. Reveal only after reaching the cul-de-sac.
       const place=this.plan.map.places.find(a=>a.id==='secret')!;
       const {x,y}=project(place.x-74,place.y-74);

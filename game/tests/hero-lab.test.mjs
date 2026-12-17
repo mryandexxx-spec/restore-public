@@ -6,7 +6,7 @@ import {factoryAssetPlan} from '../test-build/factory-plan.js';
 import {grayboxContent} from '../test-build/graybox-content.js';
 import {WORLD_MAP} from '../test-build/graybox-layout.js';
 import {initialSave,toProgressView,applyAction,validateSave} from '../test-build/progression.js';
-import {createState,command,combatNote,step,getZone,getWeapon} from '../test-build/core.js';
+import {createState,command,combatNote,step,getZone,getWeapon,skillPreview,isWardAbsorption} from '../test-build/core.js';
 import {captureBattle,restoreBattle} from '../test-build/battle-resume.js';
 
 const ordinary=grayboxContent(unifiedContent(DEFAULT_CONTENT));
@@ -147,4 +147,43 @@ test('foreground wolf occlusion uses live mask, leaves simulation and contacts u
  const before=structuredClone(wolf);assert.equal(obscuresHero(wolf,s.player),true);
  assert.equal(obscuresHero(wolf,{x:wolf.x+70,y:wolf.y+70}),false);
  assert.equal(obscuresHero(wolf,{x:wolf.x-500,y:wolf.y}),false);assert.deepEqual(wolf,before);
+});
+test('tap and drag read actual cones, projectile paths and support, without mutating state',()=>{
+ for(const id of [D,V,G]){
+   const s=fixture(id),key=id===G?'ability1':'ability2';
+   const e=s.enemies[0];
+   e.x=s.player.x+100;e.y=s.player.y;
+   const before=structuredClone(s);
+   assert.equal(skillPreview(s,key).status,'ready');
+   assert.equal(skillPreview(s,id===G?'ability2':'ability1').status,'support');
+   assert.deepEqual(s,before);
+   assert.ok(command(s,{type:'aim',skill:key,direction:{x:-1,y:0}}));
+   assert.equal(skillPreview(s,key).status,'miss');
+   assert.ok(command(s,{type:'aim',skill:key,direction:{x:1,y:0}}));
+   assert.equal(skillPreview(s,key).status,'ready');
+   const walls=getZone(s).walls;
+   walls.push({x:645,y:250,width:10,height:260});
+   assert.equal(skillPreview(s,key).status,'blocked');
+   assert.ok(command(s,{type:'cancel-aim'}));
+   use(s,key);
+   assert.ok(s.heroCombat[id].cooldowns[key]>0);
+   assert.match(combatNote(s).text,/преграду/);
+   walls.pop();
+   assert.equal(combatNote(s),undefined);
+   ticks(s,60);
+   assert.ok(e.hp<5000);
+   assert.doesNotMatch(combatNote(s)?.text??'',/преград|Промах|потрачен/i);
+ }
+});
+test('ward source, absorbed value and actual counter survive concurrent reduction in one note',()=>{
+ for(const parry of [false,true]){
+   const s=fixture(V);
+   use(s,'ability1');ticks(s,20);swap(s,D);
+   if(parry)use(s,'ability1');
+   strike(s);
+   const absorbed=24-s.heroCombat[D].shield.hp;
+   assert.equal(absorbed,parry?7:21);
+   assert.ok(s.effects.some(isWardAbsorption));
+   assert.equal(combatNote(s).text,parry?'Парирование · контрудар 24 · оберег 7':'Оберег · поглощено 21');
+ }
 });

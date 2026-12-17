@@ -6,16 +6,16 @@ import {project} from './projection.js';
 import type {GameState} from './core.js';
 
 type Picture=SiteFrame|'forge-ready'|'forge-ruined'|'bridge-ready'|'bridge-ruined';
-type Page={title:string; before:Picture; after:Picture; voice:string};
+type Page={effect:string;title:string; before:Picture; after:Picture; voice:string};
 export const pages:Record<string,Page>={
-  'old-bridge':{title:'Два берега снова вместе',before:'bridge-ruined',after:'bridge-ready',voice:'«Слышишь колёса? Первый воз уже на том берегу!» — ткачиха'},
-  'old-forge':{title:'Горн разгорелся',before:'forge-ruined',after:'forge-ready',voice:'«Заходи с припасами, поправим снаряжение». — Кузнец'},
-  'q11-r1':{title:'На Околице снова торгуют',before:'logs',after:'market',voice:'«Завтра привезу полотна. Впервые за всю весну!» — ткачиха'},
-  'q11-r2':{title:'Над баней поднялся пар',before:'bath',after:'bath',voice:'«Теперь домой можно по южной тропе!» — путник'},
-  'q11-r3':{title:'Засека разобрана',before:'logs',after:'oak',voice:'«Видишь холм? Больше в обход идти не придётся». — Путник'},
-  'q11-r4':{title:'Чаща отпустила путников',before:'briar',after:'arch',voice:'«Столько дней ходили кругами. А за аркой — наша тропа!» — путница'},
-  'q11-r5':{title:'Двор наполнился звоном',before:'forge-ruined',after:'forge-ready',voice:'«Больше не надо идти в долину за починкой!» — кузнец'},
-  'q11-r6':{title:'Горыныч повержен',before:'briar',after:'arch',voice:'«Смотри, огни у перевала! Нас дома ждут». — Спасённая путница'}
+  'old-bridge':{effect:'Мост соединит берега ущелья.',title:'Два берега снова вместе',before:'bridge-ruined',after:'bridge-ready',voice:'«Слышишь колёса? Первый воз уже на том берегу!» — ткачиха'},
+  'old-forge':{effect:'Кузнец сможет улучшать оружие.',title:'Горн разгорелся',before:'forge-ruined',after:'forge-ready',voice:'«Заходи с припасами, поправим снаряжение». — Кузнец'},
+  'q11-r1':{effect:'Жители вернутся на торг.',title:'На Околице снова торгуют',before:'logs',after:'market',voice:'«Завтра привезу полотна. Впервые за всю весну!» — ткачиха'},
+  'q11-r2':{effect:'Откроется короткий путь домой.',title:'Над баней поднялся пар',before:'bath',after:'bath',voice:'«Теперь домой можно по южной тропе!» — путник'},
+  'q11-r3':{effect:'Путь к холму станет короче.',title:'Засека разобрана',before:'logs',after:'oak',voice:'«Видишь холм? Больше в обход идти не придётся». — Путник'},
+  'q11-r4':{effect:'Чары спадут. Для пути к логову нужна и свободная засека.',title:'Чаща отпустила путников',before:'briar',after:'arch',voice:'«Столько дней ходили кругами. А за аркой — наша тропа!» — путница'},
+  'q11-r5':{effect:'Откроется местная мастерская.',title:'Двор наполнился звоном',before:'forge-ruined',after:'forge-ready',voice:'«Больше не надо идти в долину за починкой!» — кузнец'},
+  'q11-r6':{effect:'Пленники вернутся домой.',title:'Горыныч повержен',before:'briar',after:'arch',voice:'«Смотри, огни у перевала! Нас дома ждут». — Спасённая путница'}
 };
 
 // Compose from already resident textures. Both states remain visible on
@@ -52,7 +52,16 @@ export function paintPage(textures:Phaser.Textures.TextureManager,canvas:HTMLCan
       ctx.lineTo(x-180,127);ctx.fill();
     }
     if(!i)ctx.filter='saturate(.58) brightness(.77)';
-    stamp(frame,x,221,320,214);
+    // Distinguish shared scenery by the same landmarks as on the ground.
+    // Keep the bath chimney cold in the before panel.
+    if(id==='q11-r1')stamp(i?'home':'abandoned',x-78,188,183,181);
+    if(id==='q11-r4')stamp('oak',x+69,161,182,155);
+    if(id==='q11-r5')stamp(i?'home':'abandoned',x+108,180,144,141);
+    if(id==='q11-r6'&&!i)stamp('briar',x-95,201,170,155);
+    if(frame==='bath'&&!i){
+      ctx.beginPath();ctx.rect(x-180,58,360,174);ctx.clip();
+    }
+    stamp(frame,x+(id==='q11-r1'?44:id==='q11-r5'?-40:0),221,320,214);
     if(i){
       stamp('weaver',x-115,218,58,101);
       if(id==='q11-r6'||frame==='market'||frame==='forge-ready')stamp('farmer',x+105,228,54,104);

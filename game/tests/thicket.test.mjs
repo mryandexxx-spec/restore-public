@@ -91,11 +91,35 @@ test('cache is pending until victory, retreat loses it, a later visit never pays
     assert.ok(!save.heroes.vasilisa&&!save.rewardedIds.includes(CACHE));assert.equal(save.balances.supplies,0);
    }else{
     travel(s,'secret-path-back','middle-b','last-a');walk(s,4090,1520);strike(s,SOURCE);
-    save=finish(save,s);assert.equal(save.balances.supplies,1);
+    save=finish(save,s);assert.equal(save.balances.supplies,2);
     assert.equal(save.rewardedIds.filter(x=>x===CACHE).length,1);
     assert.equal(Object.values(save.items).filter(i=>i.definitionId==='mirror').length,1);
    }
  }
+});
+test('a pre-update thicket reserve grants one cache supply and can never receive a top-up',()=>{
+ let save=begin(4);
+ delete save.session.attempt.rewardTable;
+ let s=load(save);
+ travel(s,'entry-fork','middle-a','secret-path');
+ save=applyAction(save,{type:'checkpoint-battle',sessionId:'session',runId:'owner',resume:captureBattle(s)},chapter,Q2_LEDGER).save;
+ const reopened=migrateSave(save,chapter,Q2_LEDGER);
+ assert.deepEqual(reopened,{save,migrated:false});
+ s=load(reopened.save);
+ travel(s,'secret-path-back','middle-b','last-a');walk(s,4090,1520);strike(s,SOURCE);
+ const done=finish(save,s);
+ assert.equal(done.balances.supplies,1);
+ assert.ok(done.rewardedIds.includes(CACHE));
+ const later=migrateSave(done,chapter,Q2_LEDGER);
+ assert.deepEqual(later,{save:done,migrated:false});
+ const replay=begin(4,chapter,later.save,'repeat');
+ assert.equal(replay.session.attempt.rewardTable,2);
+ s=load(replay);
+ travel(s,'entry-fork','middle-a','secret-path','secret-path-back','middle-b','last-a');
+ walk(s,4090,1520);strike(s,SOURCE);
+ const repeat=finish(replay,s);
+ assert.equal(repeat.balances.supplies,1);
+ assert.deepEqual(repeat.rewardedIds,done.rewardedIds);
 });
 test('switch at both latches, retain discovery and HP through a checkpoint, gates reset on new entry',()=>{
  const save=begin(4);let s=load(save);
@@ -179,6 +203,6 @@ test('a ranged party can win after taking the other key and collect a missed cac
  walk(s,3880,1520);strike(s,SOURCE);
  assert.ok(Math.hypot(s.player.x-4160,s.player.y-1520)>250);
  const won=finish(save,s);
- assert.equal(won.balances.supplies,1);assert.deepEqual(won.items,prior.items);
+ assert.equal(won.balances.supplies,2);assert.deepEqual(won.items,prior.items);
  assert.deepEqual(won.restoredIds,prior.restoredIds);
 });

@@ -17,13 +17,13 @@ export function withActivities(base:Content):Content{
     {...r,resources:{supplies:r.id==='q11-first-s2'?2:3}}:r),
   encounters:[...base.encounters,
    waves('q11-s1','watch','Дозор на Околице',['zlyden','kikimora','bannik'],
-    'Уходите от нитей Кикиморы и выходите из пара Банника.',1),
+    'Уходите от нитей Кикиморы и выходите из пара Банника.',2),
    waves('q11-s3','hunt-woods','Охота · Одноглазое',['upyr','likho'],
     'Разорвите захват упыря. Обойдите Лихо со спины, пока оно замахивается.',2),
    waves('q11-s3','hunt-river','Охота · Пересвист',['rusalka','solovey'],
     'Уклонитесь от песни Русалки. Уходите поперёк свиста, ждите второй волны.',2),
    waves('q11-s3','hunt-trail','Охота · Звериная тропа',['volkolak','likho'],
-    'Уходите вбок от броска волколака. Парируйте замах Лиха.',2)
+    'Уходите вбок от броска волколака. Парируйте замах Лиха.',3)
   ]};
 }
 export function activityAt(content:Content,save:SaveSnapshot,site:string){

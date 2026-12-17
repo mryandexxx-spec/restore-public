@@ -118,20 +118,46 @@ async function returnWorld(){await until('result committed',s=>s.result?.committ
 async function repeat(place,id,gain){
  await goWorld(place);
  const before=await until('ready for another outing',s=>s.phase==='world'&&s.view.canScout);
+ const site=before.view.encounter.id,mode=id==='watch'?'Дозор':'Охота';
+ assert.equal(await page.locator('#explore').textContent(),'Разведать · '+mode);
  await page.locator('#explore').click();
- await page.locator('#activity').click();
+ await until('default activity preview',s=>s.phase==='scout'&&s.view.encounter.id===id);
+ assert.equal(await page.locator('#activity').getAttribute('aria-pressed'),'true');
+ assert.equal(await page.locator('#activity').textContent(),mode+' · 2 энергии · +'+gain+' прип.');
+ await page.locator('#ordinary-repeat').click();
+ await until('ordinary preview',s=>s.phase==='scout'&&s.view.encounter.id===site);
+ assert.equal(await page.locator('#ordinary-repeat').getAttribute('aria-pressed'),'true');
+ assert.equal(await page.locator('#enter').textContent(),'Повтор · 2 энергии');
+ assert.match(await page.locator('#scout-reward').textContent(),/без награды/);
+ if(id==='hunt-woods'){
+   await context.setOffline(true);
+   await page.locator('#decline').click();
+   const left=await until('cancel offline',s=>s.phase==='world');
+   assert.deepEqual(left.progress.balances,before.progress.balances);
+   assert.deepEqual(left.progress.attemptLedger,before.progress.attemptLedger);
+   await page.locator('#explore').click();
+   await until('reopened offline',s=>s.phase==='scout'&&s.view.encounter.id===id);
+   await context.setOffline(false);
+ }else await page.locator('#activity').click();
  await until('repeat preview',s=>s.phase==='scout'&&s.view.encounter.id===id);
+ assert.equal(await page.locator('#enter').textContent(),mode+' · 2 энергии');
+ assert.equal(await page.locator('#scout-reward').textContent(),'За победу · +'+gain+' припаса');
  await capture(id);
  await page.locator('#enter').click();
  await until('new outing',s=>s.phase==='arena'&&s.progress.session?.encounterId===id);
  await fight();
+ await until('committed outing',s=>s.result?.committed);
+ const receipt=await page.locator('#result-reward').textContent();
+ const next=await page.locator('#result-next').textContent();
+ assert.equal(receipt,'Получено сейчас · '+gain+' припаса · Потрачено энергии 2');
+ assert.equal(next,'Доступно дальше · '+({'hunt-woods':'Охота · Пересвист','hunt-river':'Охота · Звериная тропа','hunt-trail':'Охота · Одноглазое',watch:'Дозор на Околице'})[id]);
  await returnWorld();
  const after=await snap();
  assert.equal(after.progress.balances.supplies,before.progress.balances.supplies+gain);
  assert.deepEqual(after.progress.restoredIds,before.progress.restoredIds);
  assert.deepEqual(after.progress.rewardedIds,before.progress.rewardedIds);
  assert.deepEqual(after.progress.items,before.progress.items);
- await record('activity settled '+id,{audio:after.audio});
+ await record('activity settled '+id,{audio:after.audio,receipt,next});
 }
 async function yard(){
  await goWorld('yard');
@@ -417,8 +443,8 @@ try{
    await context.setOffline(false);
    await repeat('barricade','hunt-woods',2);
    await repeat('barricade','hunt-river',2);
-   await repeat('barricade','hunt-trail',2);
-   await repeat('outskirts','watch',1);
+   await repeat('barricade','hunt-trail',3);
+   await repeat('outskirts','watch',2);
    await context.setOffline(true);
    await page.reload();await waitForControlledBoot(page,65000);
    const completed=await until('activities persist offline',s=>s.phase==='world');

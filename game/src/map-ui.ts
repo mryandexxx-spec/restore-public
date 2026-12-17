@@ -1,89 +1,247 @@
-import {THICKET,SEAL,CACHE} from './thicket.js';
-import type {GameState} from './core.js';
-import {getZone} from './core.js';
-import {WORLD_MAP,pathPoints,type PlayableMap} from './graybox-layout.js';
-import {stateMap} from './graybox-art.js';
-import {chapterGuide,navigationPath,worldDestination} from './map-navigation.js';
-import {project} from './projection.js';
 const symbols:Record<string,string>={village:'M2 10L10 3L18 10V18H2Z',outskirts:'M4 19V2L17 6L4 10',bath:'M5 3Q9 6 5 9 M12 3Q16 6 12 9 M2 12H18L14 17H6Z',barricade:'M3 3L17 17M3 17L17 3M5 11L9 15M11 15L15 11',thicket:'M10 1L3 15H17ZM10 15V20',yard:'M5 18L12 8M7 3L10 1L18 9L15 12Z',lair:'M2 5L6 10L10 2L14 10L18 5L16 17H4Z',secret:'M2 7H18V17H2ZM2 10H18',ruins:'M3 18V4H17V18M7 18V8H13V18',source:'M10 2Q25 18 10 18Q-5 18 10 2Z'};
 function symbol(id:string){
   return symbols[id]?'<svg aria-hidden="true" width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8"><path d="'+symbols[id]+'"/></svg> ':'';
 }
+import type Phaser from 'phaser';
+import {SEAL,CACHE} from './thicket.js';
+import {getZone,type GameState} from './core.js';
+import type {Rect,Vec2} from './content.js';
+import {WORLD_MAP,type PlayableMap,type MapPlace} from './graybox-layout.js';
+import {stateMap} from './graybox-art.js';
+import {chapterGuide,worldDestination} from './map-navigation.js';
+import {project} from './projection.js';
+import {camera,extent,passages,valley,revealed,itinerary,clearPassage} from './cartography.js';
+import {paintLand,marker,rose,lock,stroke,oval} from './map-paint.js';
+
+const el=(id:string)=>document.getElementById(id)!;
+const limit=(n:number,d:number)=>Math.max(-d,Math.min(d,n));
+const angle=(p:Vec2)=>Math.atan2(p.y,p.x);
+const short:Record<string,string>={outskirts:'Околица',bath:'Баня',ford:'Брод',barricade:'Засека',crossroads:'Дуб',thicket:'Чаща',
+ yard:'Двор',hill:'Холм',lair:'Логово',entry:'Вход',wolf:'Тропа',ridge:'Гребень',marsh:'Берег',glade:'Поляна',hut:'Изба',junction:'Развилка',secret:'Тайник',ruins:'Руины',threshold:'Врата',source:'Источник'};
 export class MapUI {
- private lastRestored?:readonly string[];
- private worldGuide=chapterGuide([]);
- target='';private signature='';private path:Array<{x:number;y:number}>=[];private routeSignature='';
- constructor(private canvas:HTMLElement,private list:HTMLElement,private hint:HTMLElement,private compass:HTMLElement){
-  list.addEventListener('click',event=>{const target=(event.target as Element).closest<HTMLElement>('[data-place]');if(target){this.target=target.dataset.place!;this.signature='';}});
+ private atlas=el('atlas') as HTMLCanvasElement;
+ private mini=el('minimap') as HTMLCanvasElement;
+ private sheet=document.createElement('canvas');
+ private reliefScale=1;
+ private map?:PlayableMap;
+ private home?:PlayableMap;
+ private walls:Rect[]=[];
+ private gates:ReturnType<typeof passages>=[];
+ private marked=new Set<string>();
+ private locked=new Set<string>();
+ private guide=chapterGuide([]);
+ private player={x:0,y:0};
+ private heading=0;
+ private target?:MapPlace;
+ private route:Vec2[]=[];
+ private key='';
+ private lastDraw='';
+ private lastRoute='';
+ private visible=false;
+ private zoom=1;
+ private pan={x:0,y:0};
+ private overviewScale=1;
+ private pins:Array<Vec2&{id:string}>=[];
+ private metrics={builds:0,draws:0,paintMs:0,bakeMs:0,scale:0,origin:{x:0,y:0},marker:{x:0,y:0}};
+ private refresh=()=>{};
+ manual='';
+ constructor(private list:HTMLElement,private hint:HTMLElement,private compass:HTMLElement){
+  list.addEventListener('click',event=>{
+   const t=(event.target as Element).closest<HTMLElement>('[data-place],[data-valley]');
+   if(t)this.select(t.dataset.place??t.dataset.valley!);
+  });
+  el('mini-toggle').onclick=()=>{
+   const collapsed=el('mini-map').hidden=!el('mini-map').hidden;
+   el('mini-toggle').setAttribute('aria-expanded',String(!collapsed));
+   el('mini-toggle').setAttribute('aria-label',collapsed?'Развернуть мини-карту':'Свернуть мини-карту');
+   el('mini-toggle').textContent=collapsed?'◈':'−';
+   this.lastDraw='';this.refresh();
+  };
+  const zoomBy=(factor:number)=>{
+   const next=Math.max(1,Math.min(3,this.zoom*factor));
+   this.pan.x*=next/this.zoom;this.pan.y*=next/this.zoom;
+   this.zoom=next;this.drawAtlas();
+  };
+  el('zoom-in').onclick=()=>zoomBy(1.6);
+  el('zoom-out').onclick=()=>zoomBy(1/1.6);
+  const a=this.atlas;
+  let drag:{x:number;y:number;start:Vec2;id:number;moved:boolean}|undefined;
+  a.onpointerdown=e=>{
+   if(drag)return;
+   drag={x:e.clientX,y:e.clientY,start:{...this.pan},id:e.pointerId,moved:false};a.setPointerCapture(e.pointerId);
+  };
+  a.onpointermove=e=>{
+   if(!drag||drag.id!==e.pointerId)return;
+   const dx=e.clientX-drag.x,dy=e.clientY-drag.y;
+   if(!drag.moved&&Math.hypot(dx,dy)<6)return;
+   drag.moved=true;this.pan={x:drag.start.x+dx,y:drag.start.y+dy};this.drawAtlas();
+  };
+  a.onlostpointercapture=()=>{drag=undefined;};
+  a.onpointerup=e=>{
+   if(!drag||drag.id!==e.pointerId)return;
+   const tap=!drag.moved;drag=undefined;
+   if(!tap)return;
+   const b=a.getBoundingClientRect(),distance=(p:Vec2)=>Math.hypot(p.x+b.left-e.clientX,p.y+b.top-e.clientY);
+   const pin=this.pins.filter(p=>distance(p)<=24).sort((p,q)=>distance(p)-distance(q))[0];
+   if(pin)this.select(pin.id);
+  };
+  new ResizeObserver(()=>this.drawAtlas()).observe(a);
  }
- private route(state:GameState,map:PlayableMap){
-  const place=map.places.find(p=>p.id===this.target)??(map===WORLD_MAP?worldDestination(state.content,state.progress.restoredIds):map.places.at(-1)!);
-  const signature=[map.id,place.id,Math.floor(state.player.x/80),Math.floor(state.player.y/80),state.progress.restoredIds.join(),(state.visitedPlaces??[]).join()].join('|');
-  if(signature!==this.routeSignature){this.routeSignature=signature;this.path=navigationPath(map,getZone(state).walls,state.player,place);}
-  return place;
+ private select(id:string){
+  this.manual=id;this.refresh();
+  const item=this.list.querySelector<HTMLElement>('[aria-pressed=true]');
+  if(item){
+   const container=this.list.parentElement!;
+   container.scrollTop+=item.getBoundingClientRect().top-container.getBoundingClientRect().top-2;
+  }
  }
- update(state:GameState,visible:boolean):void {
-  const map=stateMap(state);this.compass.hidden=!map||!['world','arena'].includes(state.phase);if(!map){
-   if(state.phase==='world'&&state.regionId==='borderland'&&state.progress.restoredIds.includes('old-forge')){
-    this.compass.hidden=false;
-    this.compass.classList.add('travel-link');
-    this.compass.textContent='Отправьтесь в Лесоречье · Карта';
-   }
-   if(visible&&this.signature!=='intro-'+state.phase){
-    this.list.replaceChildren();delete this.list.dataset.signature;
-    const journey=chapterGuide(state.progress.restoredIds);
-    this.hint.textContent=state.phase==='world'?
-     (journey.cleared.size?journey.summary:'Через лес лежит путь к логову Горыныча. Начните с Околицы.')+
-     ' Чтобы вернуться в долину, откройте карту в поселении.':
-     'Завершите бой или отступите, чтобы путешествовать.';
-    this.canvas.textContent=state.phase==='world'?'Лесоречье':'Бой на арене';
-    this.canvas.classList.add('map-intro');
-    this.signature='intro-'+state.phase;
-   }
-   return;
+ private drawAtlas(){
+  if(!this.visible||!this.map||!this.atlas.clientWidth)return;
+  this.draw(this.atlas,false);
+  (el('zoom-in') as HTMLButtonElement).disabled=this.zoom>=3;
+  (el('zoom-out') as HTMLButtonElement).disabled=this.zoom<=1;
+ }
+ private draw(surface:HTMLCanvasElement,mini:boolean){
+  const map=this.map!,start=performance.now(),w=mini?112:surface.clientWidth,h=mini?84:surface.clientHeight;
+  const ratio=mini?2:Math.min(2,1280/w,800/h);
+  if(surface.width!==Math.round(w*ratio))surface.width=Math.round(w*ratio);
+  if(surface.height!==Math.round(h*ratio))surface.height=Math.round(h*ratio);
+  const c=surface.getContext('2d')!;
+  c.setTransform(ratio,0,0,ratio,0,0);c.clearRect(0,0,w,h);
+  c.lineCap=c.lineJoin='round';
+  const e=extent(map.bounds),center={x:e.x+e.width/2,y:e.y+e.height/2};
+  this.overviewScale=Math.min((w-18)/e.width,(h-20)/e.height);
+  const scale=mini?(map.id==='borderland'?.165:.059):this.overviewScale*this.zoom;
+  if(!mini){
+   this.pan.x=limit(this.pan.x,Math.max(0,(e.width*scale-w)/2+9));
+   this.pan.y=limit(this.pan.y,Math.max(0,(e.height*scale-h)/2+10));this.pins=[];
   }
-  this.compass.classList.remove('travel-link');
-  const world=map===WORLD_MAP;
-  if(world&&this.lastRestored!==state.progress.restoredIds){
-   this.lastRestored=state.progress.restoredIds;
-   this.worldGuide=chapterGuide(this.lastRestored);
+  const cam=camera(mini?project(this.player.x,this.player.y):{x:center.x-this.pan.x/scale,y:center.y-this.pan.y/scale},w,h,scale);
+  const at=cam.at,hero=at(this.player);
+  const sw=this.sheet.width*scale/this.reliefScale,sh=this.sheet.height*scale/this.reliefScale;
+  c.drawImage(this.sheet,cam.origin.x+center.x*scale-sw/2,cam.origin.y+center.y*scale-sh/2,sw,sh);
+  if(mini){
+   const backing=(p:Vec2)=>({x:p.x*ratio,y:p.y*ratio});
+   Object.assign(this.metrics,{marker:backing(hero),origin:backing(cam.origin),scale:scale*ratio});
+  }else if(this.zoom===1)rose(c,32,39);
+  if(this.route.length){
+   const line=[hero,...this.route.map(at)];
+   stroke(c,line,mini?4:5,'#692816');c.setLineDash([4,5]);stroke(c,line,mini?2:3,'#ffec6e');c.setLineDash([]);
   }
-  const guide=world?this.worldGuide:null;
-  const place=this.route(state,map),near=Math.hypot(state.player.x-place.x,state.player.y-place.y)<190,waypoint=this.path[0],p=project(state.player.x,state.player.y),q=waypoint?project(waypoint.x,waypoint.y):p;
-  const angle=Math.atan2(q.y-p.y,q.x-p.x);this.compass.style.setProperty('--bearing',angle+'rad');
-  this.compass.textContent=near?place.name+' · '+(guide?.hints[place.id]??place.hint):this.path.length?place.name+' · Карта: выбрать путь':guide?.next??'Путь пока закрыт';
-  const production=state.content.encounters.find(e=>e.id===state.encounterId)?.arenaId===THICKET;
-  const opened=state.enemies.some(e=>e.definitionId===SEAL&&!e.hp);
-  const known=state.progress.rewardedIds.includes(CACHE);
-  const visited=(id:string)=>state.visitedPlaces?.includes(id)??false;
-  const hints:Record<string,string>=production?{
-    secret:known?'Припас уже получен.':'После победы получите 1 припас.',
+  const labels=[{...hero,width:24,height:22}];
+  for(const g of this.gates){
+   const p=at(g);lock(c,p,g.locked,mini);labels.push({...p,width:14,height:14});
+  }
+  const places=[...map.places].sort((a,b)=>Number(b===this.target)-Number(a===this.target)||Number(!!b.encounterId)-Number(!!a.encounterId));
+  for(const place of places){
+   const p=at(place),id=place.id,chosen=place===this.target,done=this.marked.has(id),blocked=this.locked.has(id);
+   const color=chosen?'#9d2f19':done?'#10594f':blocked?'#4b403c':'#3e2c1e';
+   if(mini){
+    if(chosen){
+     const x=Math.max(6,Math.min(w-6,p.x)),y=Math.max(6,Math.min(h-6,p.y));
+     oval(c,x,y,6,6,'#fff4c2');oval(c,x,y,4.5,4.5,color);oval(c,x,y,2,2,'#ffde57');
+    }else if(blocked)lock(c,p,true,true);
+    else{oval(c,p.x,p.y,4,4,'#fff5ce');oval(c,p.x,p.y,3,3,color);}
+    continue;
+   }
+   this.pins.push({...p,id});
+   const name=(done?'✓ ':'')+(short[id]??place.name);
+   c.font='bold '+(chosen?13:12)+'px Georgia,serif';c.textAlign='center';
+   const width=Math.ceil(c.measureText(name).width)+10;
+   const x=Math.max(width/2+2,Math.min(w-width/2-2,p.x));
+   if(p.x<0||p.y<0||p.x>w||p.y>h)continue;
+   oval(c,p.x,p.y,chosen?6:3,chosen?6:3,'#ffedaa');oval(c,p.x,p.y,chosen?4:2,chosen?4:2,color);
+   for(const dy of [14,-27,33,-47]){
+    const y=p.y+dy;
+    if(y<10||y>h-10||x>w-96-width/2&&y>h-60||
+     labels.some(a=>Math.abs(a.x-x)<(a.width+width)/2&&Math.abs(a.y-y)<(a.height+19)/2))continue;
+    labels.push({x,y,width,height:19});this.pins.push({x,y,id});
+    c.beginPath();c.roundRect(x-width/2,y-9,width,18,4);
+    c.fillStyle=color;c.fill();c.lineWidth=1;c.strokeStyle='#ffdc8c';c.stroke();
+    c.fillStyle='#fff5cf';c.fillText(name,x,y+4);break;
+   }
+  }
+  marker(c,hero,this.heading);
+  this.metrics.draws++;this.metrics.paintMs+=performance.now()-start;
+ }
+ update(state:GameState,visible:boolean,textures:Phaser.Textures.TextureManager|undefined,legacy=false){
+  const world=state.phase==='world',home=world&&state.regionId==='borderland';
+  const base=home?(this.home??=valley(state.content)):stateMap(state);
+  this.visible=visible;
+  const active=!!base&&(world||state.phase==='arena');
+  el('mini-dock').hidden=!active;
+  this.compass.hidden=!active;
+  if(!active||!textures){
+   if(visible){
+    el('map-title').textContent='Бой на арене';
+    el('map-canvas').hidden=true;this.list.replaceChildren();this.hint.textContent='Завершите бой или отступите, чтобы путешествовать.';
+   }
+   this.lastDraw='';return;
+  }
+  const done=state.progress.restoredIds,visited=state.visitedPlaces??[],opened=!world&&state.enemies.some(e=>e.definitionId===SEAL&&!e.hp);
+  const key=[base.id,done.join(),visited.includes('secret'),visited.includes('hut'),visited.includes('glade'),textures.exists('world-pine')].join('|');
+  if(this.key!==key){
+   if(this.map!==undefined&&this.map.id!==base.id)this.manual='';
+   this.key=key;this.map=revealed(base,visited);this.walls=getZone(state).walls;
+   this.gates=passages(this.map,state.content,this.walls);
+   this.guide=chapterGuide(done);
+   this.locked=new Set(this.map.places.filter(p=>{
+    const enc=state.content.encounters.find(e=>e.id===p.encounterId);
+    return enc?.requiredRestoredIds?.some(id=>!done.includes(id));
+   }).map(p=>p.id));
+   const start=performance.now();
+   this.reliefScale=paintLand(this.sheet,this.map,state.content,done,textures);
+   this.metrics.bakeMs+=performance.now()-start;this.metrics.builds++;
+   this.lastRoute=this.lastDraw='';
+  }
+  const map=this.map!,guide=this.guide;
+  this.marked=world?home?new Set(map.places.filter(p=>done.includes('old-'+(p.id==='crossing'?'bridge':'forge'))).map(p=>p.id)):guide.cleared:new Set(visited);
+  const place=this.target=map.places.find(p=>p.id===this.manual)??(home?map.places.find(p=>!this.marked.has(p.id)):
+   !world?map.places.at(-1):done.includes('q11-r6')?undefined:worldDestination(state.content,done));
+  const {x,y,facing}=state.player;
+  this.player={x,y};this.heading=angle(project(facing.x,facing.y));
+  const routeKey=[place?.id,Math.floor(x/40),Math.floor(y/40)].join('|');
+  if(routeKey!==this.lastRoute||this.route[0]&&!clearPassage(this.player,this.route[0],this.walls)){
+   this.route=place?itinerary(map,this.walls,this.player,place):[];
+   this.lastRoute=routeKey;
+  }
+  const next=this.route[0],near=place&&Math.hypot(place.x-x,place.y-y)<(home?75:128);
+  const arrow=next&&!near;
+  if(arrow)this.compass.style.setProperty('--bearing',angle(project(next.x-x,next.y-y))+'rad');
+  this.compass.classList.toggle('travel-link',!arrow);
+  const label=!place?home?'В Лесоречье · Карта':'Перевал свободен · Выберите занятие':
+   (short[place.id]??place.name)+(this.locked.has(place.id)?' · закрыто':!next?' · нет пути':near?' · здесь':'');
+  if(this.compass.textContent!==label)this.compass.textContent=label;
+  const draw=[key,x,y,this.heading,place?.id,visited.join(),visible,opened].join('|');
+  if(draw===this.lastDraw)return;
+  this.lastDraw=draw;
+  this.refresh=()=>this.update(state,this.visible,textures,legacy);
+  if(!el('mini-map').hidden)this.draw(this.mini,true);
+  if(!visible){this.zoom=1;this.pan={x:0,y:0};return;}
+  el('map-title').textContent=map.name;
+  el('map-canvas').hidden=false;
+  const hints:Record<string,string>=home?{
+   crossing:done.includes('old-bridge')?'Мост восстановлен. Дорога открыта.':'Победите стража, чтобы починить мост.',
+   workshop:done.includes('old-forge')?'Мастерская открыта. Улучшайте оружие.':'Восстановите мастерскую за рекой.'
+  }:world?guide.hints:{
+    secret:state.progress.rewardedIds.includes(CACHE)?'Припасы уже получены.':legacy?'После победы получите 1 припас.':'После победы получите 2 припаса.',
     ruins:opened?'Эхо источника отключено.':'Разбейте печать, чтобы убрать эхо.',
-    hut:visited('hut')?'Засов к гребню открыт. Севернее видны следы.':'У избы можно открыть путь к гребню.',
-    glade:visited('glade')?'Открыт путь к избе. На юге — печать.':'На поляне можно открыть путь к избе.',
+    hut:visited.includes('hut')?'Засов к гребню открыт.':'У избы можно открыть путь к гребню.',
+    glade:visited.includes('glade')?'Открыт путь к избе.':'На поляне можно открыть путь к избе.',
     source:opened?'Уходите из круга.':'За первым ударом следует эхо.'
-  }:guide?.hints??{};
-  if(production){
-    const here=map.places.find(a=>Math.hypot(a.x-state.player.x,a.y-state.player.y)<170);
-    if(here&&hints[here.id])this.compass.textContent=here.name+' · '+hints[here.id];
-    else if(!near)this.compass.textContent=place.name;
-    if(state.enemies.some(e=>e.telegraph)||state.tactics?.fields?.length||state.tactics?.incoming?.length)this.compass.hidden=true;
-  }
-  const number=map.places.filter(p=>p.id!=='secret'||visited('secret')).findIndex(p=>p.id===place.id)+1;
-  if(!production||!near)this.compass.textContent=number+' · '+this.compass.textContent;
-  if(!visible)return;
-  this.canvas.classList.remove('map-intro');
-  this.hint.textContent='Выберите место. Стрелка ведёт по тропе. '+(guide?.summary??'Гребень — простор для манёвра. Изба — короткий путь. Через болото можно добраться до печати. '+(opened?'Эхо снято.':'Разбейте печать, чтобы убрать повторный удар.'));
-  const signature=[this.routeSignature,opened,known,Math.round(state.player.x/25),Math.round(state.player.y/25)].join(':');if(signature===this.signature)return;this.signature=signature;
-  const revealed=(id:string)=>id!=='secret'||(state.visitedPlaces??[]).includes('secret');
-  const lines=map.paths.filter(path=>path.id!=='final-seal'&&revealed(path.from)&&revealed(path.to)).map(path=>{const open=(!world||path.id!=='final'||guide?.ready)&&(!path.requires||state.progress.restoredIds.includes(path.requires))&&(!path.openAt||(state.visitedPlaces??[]).includes(path.openAt));return '<polyline points="'+pathPoints(map,path).map(p=>p.x+','+p.y).join(' ')+'" fill="none" stroke="'+(open?'#aab884':'#a66f5b')+'" stroke-width="55"'+(open?'':' stroke-dasharray="65 45"')+'/>';}).join('');
-  const visiblePlaces=map.places.filter(p=>revealed(p.id));
-  const marked=(id:string)=>guide?.cleared.has(id)??visited(id);
-  const nodes=visiblePlaces.map((p,i)=>'<circle cx="'+p.x+'" cy="'+p.y+'" r="110" fill="'+(this.target===p.id?'#926630':marked(p.id)?'#27736b':p.optional?'#737f68':'#536b4b')+'"/><text x="'+p.x+'" y="'+(p.y+40)+'" text-anchor="middle" fill="#fff1cd" font-size="120">'+(i+1)+'</text>').join('');
-  const route='<polyline points="'+[state.player,...this.path].map(p=>p.x+','+p.y).join(' ')+'" fill="none" stroke="#e9d49a" stroke-width="20"/>';
-  this.canvas.innerHTML='<svg role="img" aria-label="Схема маршрутов и положение героя" viewBox="0 0 '+map.bounds.width+' '+map.bounds.height+'">'+lines+route+nodes+'<circle cx="'+state.player.x+'" cy="'+state.player.y+'" r="70" fill="#e9faf8" stroke="#203b35" stroke-width="25"/></svg>';
-  const listSignature=[map.id,opened,known,state.visitedPlaces?.join(),this.target,state.progress.restoredIds.join(),revealed('secret')].join(':');
-  if(this.list.dataset.signature!==listSignature){this.list.dataset.signature=listSignature;this.list.innerHTML=visiblePlaces.map((p,i)=>'<button data-place="'+p.id+'" aria-pressed="'+(p.id===this.target)+'"><b>'+(i+1)+'. '+symbol(p.id)+p.name+(marked(p.id)?' ✓':'')+'</b><small>'+(hints[p.id]??p.hint)+'</small></button>').join('');}
+  };
+  const brief=home?(guide.cleared.size?guide.summary:'Путь в Лесоречье открыт. Начните с Околицы.'):world?guide.summary:
+    'Три пути · гребень, изба или берег. '+(opened?'Эхо снято.':'Разбейте печать в руинах, чтобы снять эхо.');
+  this.hint.textContent=brief;
+  el('map-choice').textContent=place?place.name+' · '+(hints[place.id]??place.hint):'Выберите место на карте или в списке.';
+  this.list.innerHTML=map.places.map(p=>'<button data-'+(home?'valley':'place')+'="'+p.id+'" aria-pressed="'+(place===p)+'"><b>'+symbol(p.id)+p.name+
+   (this.marked.has(p.id)?' ✓':this.locked.has(p.id)?' · Закрыто':'')+'</b><small>'+(hints[p.id]??p.hint)+'</small></button>').join('');
+  this.drawAtlas();
  }
- reset():void{this.target='';this.signature=this.routeSignature='';}
+ diagnostics(){
+  return {...this.metrics,mapId:this.map?.id,target:this.target?.id??null,heading:this.heading,
+   bytes:4*(this.sheet.width*this.sheet.height+this.mini.width*this.mini.height+this.atlas.width*this.atlas.height),
+   route:this.route,gates:this.gates.filter(g=>g.locked).map(g=>g.id),zoom:this.zoom,pan:this.pan,pins:this.pins};
+ }
+ reset(){this.manual=this.lastDraw=this.lastRoute='';this.target=undefined;this.route=[];}
 }

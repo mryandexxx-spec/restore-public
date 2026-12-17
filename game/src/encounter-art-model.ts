@@ -2,8 +2,8 @@ import {bestiaryData} from './bestiary-data.js';
 import {bestiaryFrame,BEAST_SCALE} from './bestiary.js';
 import type {Enemy} from './core.js';
 import {creatureData} from './creature-data.js';
-import {headPose} from './gorynych.js';
-import {frameAt} from './creature-reference-model.js';
+import {headPose,origin,roles,roleOf} from './gorynych.js';
+import {frameAt,headLocal,alphaContact} from './creature-reference-model.js';
 import {project} from './projection.js';
 import {projectileVisual} from './projectile-visual.js';
 import {segmentCircle,segmentRect,type Projectile} from './projectiles.js';
@@ -70,13 +70,24 @@ export function encounterArtContact(shot:Projectile,travel:number,enemy:Enemy):n
  return null;
 }
 
-/** Screen-space occlusion test using only the currently drawn wolf mask.
- * Keep the active figure readable when its chest or head is hidden. */
+/**
+ * Cover the player's projected silhouette from boots to head. Sample the
+ * mirrored bestiary pose or the rotated neck mask, never the damage volume.
+ * A hero standing in front stays fully opaque by normal foot-depth sorting.
+ */
 export function obscuresHero(enemy:Enemy, hero:Vec2):boolean {
- if(enemy.art!=='wolf')return false;
  const a=project(enemy.x,enemy.y),b=project(hero.x,hero.y);
- if(a.y<b.y || a.y-b.y>135 || Math.abs(a.x-b.x)>145)return false;
+ if(a.y<b.y)return false;
+ if(enemy.art==='dragon'){
+   const i=2-roles.indexOf(roleOf(enemy)),{frame}=headPose(enemy);
+   for(let y=8;y<=136;y+=12)for(let x=-18;x<=18;x+=9){
+     if(alphaContact(frame,headLocal(i,{x:b.x+x-origin.x,y:b.y-y-origin.y})))return true;
+   }
+   return false;
+ }
+ if(enemy.art!=='wolf'&&enemy.art!=='bestiary')return false;
  const x=(b.x-a.x)*wolfMirror(enemy),y=b.y-a.y;
- return masks.get(wolfFrame(enemy))!.bands.some(r=>
-   r.x<=x+8 && r.x+r.width>=x-8 && r.y<=y-58 && r.y+r.height>=y-100);
+ const shape=enemy.art==='wolf'?masks.get(wolfFrame(enemy))!:beastMask(enemy);
+ return shape.bands.some(r=>
+   r.x<=x+19 && r.x+r.width>=x-19 && r.y<=y-6 && r.y+r.height>=y-136);
 }
