@@ -46,8 +46,9 @@ const trialParam=new URLSearchParams(location.search).get('bestiary');
 const trial=labMode&&trialParam&&Object.hasOwn(trials,trialParam)?trialParam:null;
 import { chapterArenas } from './chapter-arenas.js';
 import {chapterAdventure,THICKET,SOURCE,CACHE} from './thicket.js';
+import {rhythm,combatOpening} from './rhythm.js';
 import {approaches,scenes} from './story.js';
-const gameContent = regionMode?chapterAdventure(chapterArenas(bestiaryRegion(heroLab(ordinary)))):trial?bestiaryTrial(heroLab(ordinary),trial):labMode ? heroLab(ordinary) : factoryMode ? ordinary : approaches(withActivities(chapterAdventure(chapterArenas(ordinary))));
+const gameContent = regionMode?chapterAdventure(chapterArenas(bestiaryRegion(heroLab(ordinary)))):trial?bestiaryTrial(heroLab(ordinary),trial):labMode ? heroLab(ordinary) : factoryMode ? ordinary : rhythm(approaches(withActivities(chapterAdventure(chapterArenas(ordinary)))));
 
 const element = <T extends HTMLElement = HTMLElement>(id: string): T => {
   const found = document.getElementById(id); if (!found) throw new Error('Missing UI element: ' + id); return found as T;
@@ -490,7 +491,7 @@ function updateUI(): void {
   text('battle-name', dragon?(namedMove??'Горыныч')+' · '+state.enemies.filter(e=>e.hp>0).length+'/3':heart?(heart.echoPending?'Эхо печати':'Удар чар'):state.waveArrival?'Волна '+((state.waveIndex??0)+2)+' · '+Math.ceil((state.waveArrival.tick-state.tick)/60)+' с':(namedMove?(warning?.second?'Второй свист':namedMove):(view.encounter?.name ?? '')) + (view.wave ? ' · '+view.wave.current+'/'+view.wave.total : ''));
   const note=combat?combatNote(state):null;
   const aim=combat&&view.aim?skillPreview(state,view.aim.skill):null;
-  const hint=combat&&!note&&!aim&&!state.waveArrival?'Авто · '+skillPreview(state,'auto').detail:'';
+  const hint=combat&&!note&&!aim&&!state.waveArrival?combatOpening(state)??('Авто · '+skillPreview(state,'auto').detail):'';
   text('combat-note',aim?.detail??note?.text??hint);
   show('combat-note',!!(aim||note||hint));
   show('combat-actions', combat); show('world-help', !combat); show('explore', state.phase === 'world' && (view.canScout || !view.service));

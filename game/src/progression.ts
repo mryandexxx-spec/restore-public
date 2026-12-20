@@ -18,7 +18,7 @@ export interface Settings { fps: 30 | 60; sound: boolean; directClips?: boolean 
 export interface OwnedHero { level: number }
 export interface OwnedItem { definitionId: string; level: number }
 export interface Reservation { resourceId: string; amount: number; status: 'reserved' | 'committed' | 'refunded' }
-export interface AttemptRecord { encounterId:string; cost:number; defeatCost:number; status:'reserved'|'settled'|'released'; spent?:number; outcome?:'victory'|'defeat'|'retreat'; fault?:'invalid-battle-checkpoint' }
+export interface AttemptRecord { edition?:3; encounterId:string; cost:number; defeatCost:number; status:'reserved'|'settled'|'released'; spent?:number; outcome?:'victory'|'defeat'|'retreat'; fault?:'invalid-battle-checkpoint' }
 // Set only at reservation. Before 0.1.14, attempts had no reward table tag.
 // Neither a new checkpoint nor a change of window can reprice a reserved battle.
 export interface AttemptState { runId:string; resume:BattleResume; rewardTable?:2 }
@@ -226,7 +226,10 @@ function validateAttemptLedger(save:SaveSnapshot,content:Content,policy:AttemptP
  let held=0;
  for(const [id,a] of Object.entries(save.attemptLedger)){
   if(!validId(id)||!record(a)||!content.encounters.some(e=>e.id===a.encounterId&&e.tacticalRules==='reference-v1')||!positiveInteger(a.cost)||a.cost>policy.capacity||!positiveInteger(a.defeatCost)||a.defeatCost>=a.cost)fail('corrupt','Malformed attempt');
-  if(a.status==='reserved'){
+  if(a.edition!==undefined&&a.edition!==3)fail('corrupt','Unknown attempt edition');
+   if(a.status==='reserved'){
+   if(a.edition!==save.session?.attempt?.resume?.edition||
+      a.edition===3&&(save.session?.attempt?.rewardTable!==2||a.cost!==policy.cost||a.defeatCost!==policy.defeatCost))fail('corrupt','Attempt terms changed');
    if(save.session?.id!==id||!save.session.attempt||save.session.encounterId!==a.encounterId||a.spent!==undefined||a.outcome!==undefined||a.fault!==undefined)fail('corrupt','Orphan attempt reserve');
    held+=a.cost;
   }else if(a.status==='settled'){
@@ -340,6 +343,7 @@ export function getUpgradeQuote(save: SaveSnapshot, itemId: string, config: Ledg
 }
 // Changes that persist across section retirement cannot be reversed by a newer snapshot.
 function checkTrail(previous:BattleResume,next:BattleResume){
+  if(previous.edition!==next.edition)fail('session','Encounter edition changed');
   // A later tick cannot undo a defeated wave or move its announced arrival.
   // A living upyr can heal, so monotonic HP is not universal.
   const a=previous.waveArrival,b=next.waveArrival;
@@ -416,7 +420,7 @@ export function applyAction(current: SaveSnapshot, action: SaveAction, content: 
         if(save.balances[p.resourceId]!<p.cost)fail('balance','Insufficient attempt energy');
         const resume=initialBattle(content,toProgressView(save),encounter.id);
         save.balances[p.resourceId]!-=p.cost;
-        save.attemptLedger![action.sessionId]={encounterId:encounter.id,cost:p.cost,defeatCost:p.defeatCost,status:'reserved'};
+        save.attemptLedger![action.sessionId]={...(encounter.edition?{edition:encounter.edition}:{}),encounterId:encounter.id,cost:p.cost,defeatCost:p.defeatCost,status:'reserved'};
         save.session.attempt={runId:action.runId,resume,rewardTable:2};
         observeBattle(save,resume);
       }

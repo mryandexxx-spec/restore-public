@@ -10,7 +10,7 @@ export const BATTLE_RESUME_VERSION=1;
 type Outcome=Result['kind'];
 /** Only gameplay data; content, inventory, entitlement, effects, aim and input are not persisted here. */
 export interface BattleResume {
- arenaId?:string; waveArrival?:GameState['waveArrival'];
+ edition?:3; arenaId?:string; waveArrival?:GameState['waveArrival'];
  version:1; encounterId:string; tick:number; outcome:Outcome|null;
  player:GameState['player']; enemies:GameState['enemies']; activeHeroId:string; selectedWeaponId:string;
  heroHp:GameState['heroHp']; heroCombat:GameState['heroCombat']; waveIndex:number|null; visitedPlaces:string[];
@@ -43,6 +43,7 @@ function projectileSpec(v:unknown){
 export function captureBattle(s:GameState):BattleResume{
  if(!s.tactics||!s.encounterId||!['arena','result'].includes(s.phase))throw Error('No resumable battle');
  const result:BattleResume={
+  edition:getDefinition(s.content.encounters,s.encounterId).edition,
   arenaId:getDefinition(s.content.encounters,s.encounterId).arenaId,waveArrival:s.waveArrival,
   version:1,encounterId:s.encounterId,tick:s.tick,outcome:s.phase==='result'?s.result!.kind:null,
   player:s.player,enemies:s.enemies,activeHeroId:s.activeHeroId,selectedWeaponId:s.selectedWeaponId,heroHp:s.heroHp,heroCombat:s.heroCombat,
@@ -63,14 +64,17 @@ export function restoreBattle(content:Content,progress:ProgressView,raw:unknown,
  assert(rec(raw)&&safeJson(raw)&&JSON.stringify(raw).length<=131072,'bounded finite JSON');
  const b=raw as unknown as BattleResume;
  assert(b.version===BATTLE_RESUME_VERSION&&typeof b.encounterId==='string'&&int(b.tick)&&b.outcome===expectedOutcome,'version, tick or outcome');
- const current=content,stage=getDefinition(content.encounters,b.encounterId);
+ const current=content,live=getDefinition(content.encounters,b.encounterId);
+ const stage=b.edition===undefined&&live.priorRules?live.priorRules:live;
+ assert(stage.edition===b.edition,'encounter edition');
+ if(stage!==live)content={...content,encounters:content.encounters.map(e=>e===live?stage:e)};
  // Pre-layout saves have no arena key. Keep their entire encounter for this attempt only.
- if(stage.previous&&(b.arenaId===undefined||b.arenaId===stage.previous.arenaId)){
+ if(!stage.edition&&stage.previous&&(b.arenaId===undefined||b.arenaId===stage.previous.arenaId)){
    content={...content,encounters:content.encounters.map(e=>e===stage?stage.previous!:e)};
  }
  // Previously reserved trips can return to their old clearing. New entries
  // always use current geometry in begin-encounter and initialBattle.
- if(content===current&&stage.oldEntry&&!canApproachEncounter(progress.point,stage)){
+ if(!stage.edition&&stage.oldEntry&&!canApproachEncounter(progress.point,stage)){
    content={...content,encounters:content.encounters.map(e=>e===stage?{...stage,...stage.oldEntry}:e)};
  }
  const s=createState(content,progress),encounter=getDefinition(content.encounters,b.encounterId);
