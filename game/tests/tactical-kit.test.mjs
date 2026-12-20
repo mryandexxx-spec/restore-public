@@ -113,3 +113,14 @@ test('simultaneous states exclude spent, dead and lockout fields',()=>{
  s.tick=5;assert.deepEqual(enemySigns(s,e),[]);assert.equal(heroSigns(s,'ivan').length,3);
  s.heroHp.ivan=0;assert.deepEqual(heroSigns(s,'ivan'),[]);
 });
+test('a rejected tap preserves the entire tick including a pending gesture, charge and event history',()=>{
+ for(const tactical of [true,false]){
+  const s=fixture();
+  if(!tactical){delete s.tactics;delete s.content.encounters.find(e=>e.id===s.encounterId).tacticalRules;}
+  use(s,'ability1',{aim:{x:1,y:0}});assert.ok(s.pendingHits.length);
+  s.enemies[0].x+=670;s.heroCombat.ivan.ultimate=s.content.combat.ultimateMax;
+  const idleTick=structuredClone(s);
+  use(s,'ultimate');ticks(idleTick,1);assert.deepEqual(s,idleTick);
+  use(s,'ultimate',{aim:{x:-1,y:0}});assert.equal(s.heroCombat.ivan.ultimate,0);
+ }
+});

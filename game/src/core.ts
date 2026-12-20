@@ -489,6 +489,7 @@ function hurtEnemy(s: GameState, enemy: Enemy, damage: number, grantsCharge = tr
       + ((source.feastUntil??0)>s.tick ? .2 : 0);
     if(bonus>0){
       damage=Math.round(damage*(1+Math.min(.4,bonus)));
+      signal(s,'Усиленная автоатака · '+getDefinition(s.content.heroes,owner).name,3);
       delete source.boostUntil;delete source.feastUntil;
     }
   }
@@ -661,7 +662,7 @@ function releaseShot(s: GameState, hit: PendingHit): void {
     if(!path)continue;
     const owner=s.heroCombat[hit.heroId]!;
     if(s.tactics&&hit.heroId==='ivan'&&hit.kind==='bolt'&&(owner.focusUntil??0)>s.tick){
-      damage=Math.round(damage*1.25);delete owner.focusUntil;
+      damage=Math.round(damage*1.25);delete owner.focusUntil;signal(s,'Прицел · стрела усилена',2);
     }
     const tacticalTier:FeedbackTier=hit.kind==='ultimate'?'ultimate':hit.kind==='bolt'?'auto':'skill';
     s.projectiles.push({ id: ++s.projectileSerial, attackId: shot.attackId, heroId: hit.heroId, x: s.player.x + lane.offset.x, y: s.player.y + lane.offset.y,
@@ -750,6 +751,57 @@ function nearestLive(s:GameState){
   const alive=s.enemies.filter(e=>e.hp>0);
   return alive.find(e=>e.id===s.targetId) ?? alive.sort((a,b)=>distance(s.player,a)-distance(s.player,b))[0];
 }
+function independentCast(s:GameState,which:AimSkill){
+ const skill=getAbility(s,which);
+ return skill.heal>0 || !skill.damage || !!s.tactics && (
+   s.activeHeroId==='vasilisa'&&which!=='ability2'||s.activeHeroId==='dobrynya'&&which==='ability1'||
+   s.activeHeroId==='yaga'&&which==='ability2');
+}
+type CastCheck={target?:Enemy;failure?:'empty'|'away'|'blocked'|'miss'};
+// Only a snapshot query. Once committed, windup and collision remain authoritative.
+function automaticCast(s:GameState,which:AimSkill):CastCheck{
+ const weapon=getWeapon(s),range=getSkillRange(s,which),walls=getZone(s).walls;
+ const {ranged,count,pattern,burst,coneCos}=castGeometry(s,which,weapon);
+ const live=s.enemies.filter(e=>e.hp>0).sort((a,b)=>distance(s.player,a)-distance(s.player,b));
+ const pin=live.find(e=>e.id===s.targetId);
+ const candidates=pin&&(ranged||coneCos>-1)?[pin]:live;
+ let failure:CastCheck['failure']='away';
+ for(const target of candidates){
+   if(distance(s.player,target)>range+target.radius)continue;
+   if(!clearLine(s.player,target,walls)){failure='blocked';continue;}
+   const direction=unit({x:target.x-s.player.x,y:target.y-s.player.y});
+   if(!ranged){
+     if(inSector(s.player,target,direction,coneCos))return {target};
+     failure='miss';continue;
+   }
+   if(!direction.x&&!direction.y){failure='miss';continue;}
+   const hits=lanes(s,which,direction);
+   if(hits.targets.includes(target))return {target};
+   failure=hits.wall?'blocked':'miss';
+ }
+ return {target:candidates[0],failure:live.length?failure:'empty'};
+}
+function lanes(s:GameState,which:AimSkill|'auto',direction:Vec2){
+ const weapon=getWeapon(s),{count,pattern,burst}=castGeometry(s,which,weapon);
+ const range=which==='auto'?weapon.range:getSkillRange(s,which);
+ const spec=projectileSpec(weapon)!,walls=getZone(s).walls,targets:Enemy[]=[];
+ let wall=false;
+ for(const lane of shotPattern(direction,burst?1:count,pattern)){
+   const path=shotPath(s,range,direction,lane,{spec,emitter:weapon.emitter});
+   if(!path){wall=true;continue;}
+   const ray:Projectile={...path.origin,travelled:0,maximum:path.maximum,visualSpan:path.visualSpan,
+     emitter:path.emitter,direction:lane.direction,spec,heroId:s.activeHeroId,id:0,attackId:0,damage:0,charge:0,color:0};
+   const hit=traceProjectile(s,ray,ray.maximum,walls);
+   if(hit.target)targets.push(hit.target);
+   else if(hit.contact)wall=true;
+ }
+ return {targets,wall};
+}
+function refusal(s:GameState,check:CastCheck,range:number){
+ const gap=check.target?Math.ceil(distance(s.player,check.target)-check.target.radius-range):0;
+ return check.failure==='blocked'?'Обойдите преграду':check.failure==='away'?'Подойдите ещё на '+gap:
+   check.failure==='miss'?'Смените угол атаки':'Нет цели';
+}
 export type Reach='ready'|'away'|'blocked'|'miss'|'support'|'locked'|'empty';
 export type SkillPreview={status:Reach;targetId?:string;short:string;detail:string};
 
@@ -765,6 +817,11 @@ export function skillPreview(s:GameState,which:AimSkill|'auto'):SkillPreview {
   const skill=auto?null:getAbility(s,which);
   const boon=skill?.heal?'Лечение':s.tactics&&id==='vasilisa'&&which==='ultimate'?'Пир':'';
   const range=auto||parry?weapon.range:getSkillRange(s,which);
+  if(!auto&&s.aim?.skill!==which&&!independentCast(s,which)){
+    const check=automaticCast(s,which),status=check.failure??'ready';
+    return {status,targetId:check.target?.id,short:{ready:'Готов',away:'Далеко',blocked:'Преграда',miss:'Мимо',empty:'Нет цели'}[status],
+      detail:check.failure?refusal(s,check,range):'Путь открыт'};
+  }
   const lock=targetFor(s,range,!auto);
   const enemy=s.enemies.find(e=>e.id===s.targetId&&e.hp>0)??lock??nearestLive(s);
   if(!enemy)return parry||boon?{status:'support',short:boon||'Блок',detail:'Цель не нужна'}:
@@ -801,23 +858,14 @@ export function skillPreview(s:GameState,which:AimSkill|'auto'):SkillPreview {
     return inSector(s.player,enemy,direction,coneCos)?ready():miss();
   }
   if(!direction.x&&!direction.y)return miss();
-  const spec=projectileSpec(weapon)!;
-  let wall=false,other=false;
-  for(const lane of shotPattern(direction,burst?1:count,pattern)){
-    const path=shotPath(s,range,direction,lane,{spec,emitter:weapon.emitter});
-    if(!path){wall=true;continue;}
-    const ray:Projectile={...path.origin,travelled:0,maximum:path.maximum,visualSpan:path.visualSpan,
-      emitter:path.emitter,direction:lane.direction,spec,heroId:id,id:0,attackId:0,damage:0,charge:0,color:0};
-    const hit=traceProjectile(s,ray,ray.maximum,walls);
-    if(hit.target===enemy)return ready();
-    if(hit.target)other=true;
-    else if(hit.contact)wall=true;
-  }
+  const {wall,targets}=lanes(s,which,direction);
+  if(targets.includes(enemy))return ready();
+  const other=targets.length>0;
   if(other)return result('miss','Другой','Другой враг на пути');
   return wall?blocked():gap>0?away():miss();
 }
 
-type Failure={range?:number;target?:string;hero:string};
+type Failure={rejected?:AimSkill;range?:number;target?:string;hero:string};
 const notes=new WeakMap<GameState,CombatNote & {failure?:Failure}>();
 export function combatNote(s:GameState) {
   const cue=notes.get(s);
@@ -825,6 +873,7 @@ export function combatNote(s:GameState) {
   const miss=cue.failure;
   if(!miss)return cue;
   if(miss.hero===s.activeHeroId&&miss.target===nearestLive(s)?.id){
+    if(miss.rejected)return automaticCast(s,miss.rejected).failure?cue:undefined;
     if(miss.range===undefined)return cue;
     const hint=approachHint(s,miss.range);
     if(hint&&!targetFor(s,miss.range,true))return {...cue,text:hint+' · навык потрачен'};
@@ -856,18 +905,17 @@ function beginAbility(s: GameState, which: AimSkill, explicitAim?: Vec2, fractio
     s.aim=null;
     return;
   }
+  const range = getSkillRange(s, which);
+  const supplied = explicitAim && finite(explicitAim.x) && finite(explicitAim.y) && Math.hypot(explicitAim.x, explicitAim.y) > 0.001 ? unit(explicitAim) : null;
+  const check=!supplied&&s.aim?.skill!==which&&!independentCast(s,which)?automaticCast(s,which):null;
+  if(check?.failure){
+    signal(s,refusal(s,check,range),3,60,{hero:hero.id,target:nearestLive(s)?.id,rejected:which});
+    return;
+  }
+  const target=check?.target??targetFor(s,range,true);
+  // From here even a miss, dodge or interruption spends the resource.
   if (which === 'ultimate') combat.ultimate = 0;
   else combat.cooldowns[which] = skill.cooldown;
-  const range = getSkillRange(s, which);
-  const target = targetFor(s, range,true);
-  const supplied = explicitAim && finite(explicitAim.x) && finite(explicitAim.y) && Math.hypot(explicitAim.x, explicitAim.y) > 0.001 ? unit(explicitAim) : null;
-  // Free aim and pre-firing at a moving target are legal, including a miss.
-  // Never refund a released skill, a dodge cancel, or an interrupted wind-up.
-  const support=skill.heal>0 || !skill.damage || (s.tactics && (
-    hero.id==='vasilisa' && which!=='ability2' || hero.id==='dobrynya' && which==='ability1' ||
-    hero.id==='yaga' && which==='ability2'));
-  if(!target && !support && !supplied && s.aim?.skill!==which)
-    missNote(s,'Нет цели · навык потрачен',3,90,range);
   const direction = supplied ?? (s.aim?.skill === which ? s.aim.direction : null) ?? (target ? unit({ x: target.x - s.player.x, y: target.y - s.player.y }) : { ...s.player.facing });
   s.player.facing = { ...direction };
   const kind = which === 'ultimate' ? 'ultimate' : which === 'ability1' ? 'wave' : 'ward';

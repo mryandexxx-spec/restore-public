@@ -151,7 +151,7 @@ test('each possible last head chains three fixed warnings with a longer recovery
  }
 });
 
-test('last head beyond reach explains the spent skill, deliberate aim still costs a cooldown',()=>{
+test('last head beyond reach rejects a short tap, deliberate aim still costs a cooldown',()=>{
  for(const index of [0,1,2]){
    for(const aim of [undefined,{x:-1,y:0}]){
      const s=load(begin()),target=s.enemies[index];
@@ -160,8 +160,12 @@ test('last head beyond reach explains the spent skill, deliberate aim still cost
      assert.ok(command(s,{type:'target',id:target.id}));
      const hp=target.hp;
      step(s,{x:0,y:0,ability1:true,aim});
-     assert.ok(s.heroCombat.vanguard.cooldowns.ability1>0);
-     if(!aim)assert.match(combatNote(s).text,/Подойдите.*потрачен/);
+     if(aim)assert.ok(s.heroCombat.vanguard.cooldowns.ability1>0);
+     else {
+       assert.equal(s.heroCombat.vanguard.cooldowns.ability1,0);
+       assert.match(combatNote(s).text,/Подойдите/);
+       assert.ok(!s.events.some(e=>e.type==='skill'));
+     }
      for(let i=0;i<16;i++)step(s,{x:0,y:0});
      assert.equal(target.hp,hp);
      assert.match(combatNote(s).text,aim?/Промах/:/Подойдите/);
@@ -178,7 +182,7 @@ test('a pinned head keeps its own distance when another is in reach, and only fo
  const preview=skillPreview(s,'ability1');
  assert.equal(preview.targetId,target.id);
  assert.equal(preview.status,'away');
- assert.match(preview.short,/^\+\d+$/);
+ assert.equal(preview.short,'Далеко');
  for(const e of s.enemies){
    assert.ok(obscuresHero(e,{x:e.x-5,y:e.y-5}));
    assert.ok(!obscuresHero(e,{x:e.x+5,y:e.y+5}));
