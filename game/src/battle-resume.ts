@@ -113,7 +113,7 @@ export function restoreBattle(content:Content,progress:ProgressView,raw:unknown,
   // v0.1.8 attempts keep their acknowledged wolf body/HP/damage. A tuning update
   // is not checkpoint corruption and must never trigger a technical-fault refund.
   // Accept the exact old tuple only; mixed or otherwise edited stats still fail.
-  const legacyWolf=def.id==='volkolak'&&def.art==='wolf'&&e.radius===34&&e.maxHp===144&&e.damage===16;
+  const legacyWolf=!encounter.edition&&def.id==='volkolak'&&def.art==='wolf'&&e.radius===34&&e.maxHp===144&&e.damage===16;
   const currentStats=e.radius===def.radius&&e.maxHp===def.maxHp&&e.damage===def.damage;
   assert(e.definitionId===def.id&&e.kind===def.kind&&e.art===def.art&&(currentStats||legacyWolf)&&e.color===def.color&&num(e.attackCooldown,0,3600),'enemy identity');
   if(def.art==='bestiary'){

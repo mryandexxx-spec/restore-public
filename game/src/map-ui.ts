@@ -138,16 +138,18 @@ export class MapUI {
   for(const place of places){
    const p=at(place),id=place.id,chosen=place===this.target,done=this.marked.has(id),blocked=this.locked.has(id);
    const color=chosen?'#9d2f19':done?'#10594f':blocked?'#4b403c':'#3e2c1e';
+   const event=done&&(id==='outskirts'?'Дозор':id==='barricade'?'Охота':'');
    if(mini){
     if(chosen){
      const x=Math.max(6,Math.min(w-6,p.x)),y=Math.max(6,Math.min(h-6,p.y));
      oval(c,x,y,6,6,'#fff4c2');oval(c,x,y,4.5,4.5,color);oval(c,x,y,2,2,'#ffde57');
     }else if(blocked)lock(c,p,true,true);
     else{oval(c,p.x,p.y,4,4,'#fff5ce');oval(c,p.x,p.y,3,3,color);}
+    if(event){oval(c,p.x+4,p.y-4,4,4,'#592a17');oval(c,p.x+4,p.y-4,2.7,2.7,'#ffb949');}
     continue;
    }
    this.pins.push({...p,id});
-   const name=(done?'✓ ':'')+(short[id]??place.name);
+   const name=(done?'✓ ':'')+(event||short[id]||place.name);
    c.font='bold '+(chosen?13:12)+'px Georgia,serif';c.textAlign='center';
    const width=Math.ceil(c.measureText(name).width)+10;
    const x=Math.max(width/2+2,Math.min(w-width/2-2,p.x));
@@ -196,7 +198,7 @@ export class MapUI {
      const stage=state.content.encounters.find(e=>e.id===place.encounterId);
      return stage?.oldEntry?{...place,x:stage.x,y:stage.y}:place;
    })};this.walls=getZone(state).walls;
-   this.gates=passages(this.map,state.content,this.walls);
+   this.gates=passages(world?base:this.map,state.content,this.walls);
    this.guide=chapterGuide(done);
    this.locked=new Set(this.map.places.filter(p=>{
     const enc=state.content.encounters.find(e=>e.id===p.encounterId);

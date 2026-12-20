@@ -27,7 +27,7 @@ export function withActivities(base:Content):Content{
   ]};
 }
 export function activityAt(content:Content,save:SaveSnapshot,site:string){
- const choices=content.encounters.filter(e=>e.activity?.site===site&&save.restoredIds.includes(e.restorationId));
+ const choices=content.encounters.filter(e=>e.activity?.site===site&&!e.id.startsWith('watch-')&&save.restoredIds.includes(e.restorationId));
  if(choices.length<2)return choices[0];
  const wins=Object.values(save.attemptLedger??{}).filter(a=>a.status==='settled'&&a.outcome==='victory'&&choices.some(e=>e.id===a.encounterId));
  return choices[wins.length%choices.length];
@@ -42,7 +42,9 @@ export function livingEvents(base:Content):Content{
    enemySpawns:foes.map((enemyId,i)=>({enemyId,id:['first','north','south'][i]!,x:i?902:566,y:[y,178,532][i]!}))};
  }
  const hunts:Record<string,[number,number,number,number]>={
-   'hunt-woods':[624,220,492,440]
+   'hunt-woods':[624,220,492,440],
+   'hunt-river':[676,352,526,178],
+   'hunt-trail':[875,381,500,281]
  };
  return {...base,encounters:[...base.encounters.map((e):EncounterDef=>{
   const layout=hunts[e.id];if(!layout)return e;
@@ -50,7 +52,9 @@ export function livingEvents(base:Content):Content{
   return {...e,priorRules:e,edition:3,waveSpawnIds:undefined,waveWarningTicks:undefined,
    enemySpawns:[{...e.enemySpawns[1]!,id:'elite',x,y},{...e.enemySpawns[0]!,id:'escort',x:a,y:b}],
    objectiveSpawnIds:['elite'],objective:'Цель — '+getDefinition(base.enemies,e.enemySpawns[1]!.enemyId).name+'. Поддержку можно обойти.'};
- }),watch('watch-night','Ночной налёт',['upyr','volkolak','upyr'],'Разорвите захват, затем уйдите с пути броска волколака.',314)]};
+ }),watch('watch-night','Ночной налёт',['upyr','volkolak','upyr'],'Разорвите захват, затем уйдите с пути броска волколака.',314),
+ watch('watch-forest','Лесная напасть',['zlyden','kikimora','zlyden'],'Уйдите от сглаза и пересеките нити до удара.',498),
+ watch('watch-smoke','Дым над дорогой',['bannik','bannik','upyr'],'Не стойте в пару, держитесь в стороне от упыря.',211)]};
 }
 
 export function pool(content:Content,site:string){

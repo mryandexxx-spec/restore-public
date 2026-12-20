@@ -48,7 +48,7 @@ import { chapterArenas } from './chapter-arenas.js';
 import {chapterAdventure,THICKET,SOURCE,CACHE} from './thicket.js';
 import {rhythm,combatOpening} from './rhythm.js';
 import {approaches,scenes} from './story.js';
-const gameContent = regionMode?chapterAdventure(chapterArenas(bestiaryRegion(heroLab(ordinary)))):trial?bestiaryTrial(heroLab(ordinary),trial):labMode ? heroLab(ordinary) : factoryMode ? ordinary : rhythm(approaches(withActivities(chapterAdventure(chapterArenas(ordinary)))));
+const gameContent = regionMode?chapterAdventure(chapterArenas(bestiaryRegion(heroLab(ordinary)))):trial?bestiaryTrial(heroLab(ordinary),trial):labMode ? heroLab(ordinary) : factoryMode ? ordinary : rhythm(approaches(livingEvents(withActivities(chapterAdventure(chapterArenas(ordinary))))));
 
 const element = <T extends HTMLElement = HTMLElement>(id: string): T => {
   const found = document.getElementById(id); if (!found) throw new Error('Missing UI element: ' + id); return found as T;
@@ -62,7 +62,7 @@ const buildShort = /^[a-f0-9]{40}$/.test(__BUILD_INFO__.sourceSha) ? __BUILD_INF
 text('release-label', 'v' + __BUILD_INFO__.appVersion + ' · ' + buildShort);
 text('build-label', 'Версия ' + __BUILD_INFO__.appVersion + ' · сборка ' + buildShort);
 element('release-label').title = 'Версия ' + __BUILD_INFO__.appVersion + ' · сборка ' + __BUILD_INFO__.sourceSha;
-import {withActivities,activityAt} from './activities.js';
+import {withActivities,availableActivities,livingEvents} from './activities.js';
 import {renderGuide} from './guide-ui.js';
 element('creature-samples').hidden=!(regionMode||factoryMode||labMode);
 const id = () => 'op-' + crypto.randomUUID();
@@ -425,13 +425,13 @@ function renderUpgrades(): void {
 const mapUI=new MapUI(element('map-places'),element('map-hint'),element('route-compass'));
 // A new ACK replaces the snapshot. Count successful outings once against
 // that snapshot and keep the preview, default entry and result in sync.
-let rotationSave:SaveSnapshot|null=null,rotationSite='',rotation:ReturnType<typeof activityAt>;
-function outingAt(save:SaveSnapshot,site:string){
+let rotationSave:SaveSnapshot|null=null,rotationSite='',rotation:ReturnType<typeof availableActivities>;
+function outingAt(save:SaveSnapshot,site:string,index=0){
   if(save!==rotationSave||site!==rotationSite){
     rotationSave=save;rotationSite=site;
-    rotation=activityAt(gameContent,save,site);
+    rotation=availableActivities(gameContent,save,site);
   }
-  return rotation;
+  return rotation[index];
 }
 // Refresh at recovery boundaries or on clock rollback. Entry still
 // validates against a fresh quote at confirmation.
@@ -552,17 +552,16 @@ function updateUI(): void {
     if(image.alt!==enemies)image.alt=enemies;
     const quote=encounter.tacticalRules==='reference-v1'?energy:null;
     const cost=quote?quote.cost+' энергии':'бесплатно';
-    const extra=encounter.activity?encounter:outingAt(save,encounter.id);
+    const site=encounter.activity?.site??encounter.id;
+    const extra=outingAt(save,site);
     show('scout-modes',!!extra);
-    show('activity',!!extra);
     show('ordinary-repeat',!!extra);
-    if(extra){
-      for(const [id,active] of [['activity',!!encounter.activity],['ordinary-repeat',!encounter.activity]] as const){
-        button(id).disabled=!canAct();
-        if(button(id).getAttribute('aria-pressed')!==String(active))button(id).setAttribute('aria-pressed',String(active));
-      }
-      text('activity',outingName(extra)+' · '+cost+' · +'+extra.activity!.supplies+' прип.');
-      text('ordinary-repeat','Повтор · '+cost+' · без награды');
+    for(const [index,id] of ['activity','alternative','ordinary-repeat'].entries()){
+      const choice=outingAt(save,site,index);
+      show(id,index===2?!!extra:!!choice);
+      button(id).disabled=!canAct();
+      button(id).setAttribute('aria-pressed',String((choice?.id??site)===encounter.id));
+      text(id,choice?choice.name.split(' · ').at(-1)+' · '+cost+' · +'+choice.activity!.supplies+' прип.':'Повтор · '+cost+' · без награды');
     }
     text('scout-title', encounter.name);
     const picture=element('scout-place-icon'),page=pages[encounter.restorationId];
@@ -572,7 +571,7 @@ function updateUI(): void {
       picture.dataset.site=encounter.restorationId;
     }
     picture.classList.toggle('restored',repeat);
-    text('scout-consequence',!repeat&&scenes[encounter.id]?scenes[encounter.id].before:repeat?'Место останется свободным при любом исходе.':page?.effect??getDefinition(gameContent.restorations,encounter.restorationId).description);
+    text('scout-consequence',encounter.activity?(site==='q11-s1'?'Федот передал две вести. Выберите один дозор.':'У засеки два свежих следа. Выберите одну охоту.'):!repeat&&scenes[encounter.id]?scenes[encounter.id].before:repeat?'Место останется свободным при любом исходе.':page?.effect??getDefinition(gameContent.restorations,encounter.restorationId).description);
     text('scout-status',preparingEncounter?'Готовим встречу…':repeat?'Место восстановлено':'После победы');
     const partyKey=save.checkpoint.squadIds.join('|');
     if(element('scout-party').dataset.signature!==partyKey){element('scout-party').dataset.signature=partyKey;element('scout-party').innerHTML=save.checkpoint.squadIds.map(id=>'<div>'+portrait(id,getDefinition(gameContent.heroes,id).name)+'<span>'+getDefinition(gameContent.heroes,id).name+'</span></div>').join('');}
@@ -607,8 +606,8 @@ function updateUI(): void {
       (save.restoredIds.includes('q11-r6')?'Дозор на Околице, Охота у засеки и Книга существ.':chapterGuide(save.restoredIds).next):'');
     show('result-next',result.committed&&!!onward);
     text('result-next',onward?'Доступно дальше · '+onward:'');
-    if(encounter.activity&&won&&result.committed)text('result-title',encounter.id==='watch'?'Дозор завершён':'Охота завершена');
-    const story=result.firstClear?restored.description:encounter.activity?encounter.name+' · Все волны отбиты.':'Место по-прежнему свободно.';
+    if(encounter.activity&&won&&result.committed)text('result-title',encounter.activity.site==='q11-s1'?'Дозор завершён':'Охота завершена');
+    const story=result.firstClear?restored.description:encounter.activity?encounter.name+(encounter.waveSpawnIds?' · Все волны отбиты.':' · Главная цель повержена.'):'Место по-прежнему свободно.';
     text('result-text',won?result.committed?story:'Подтверждаем результат на устройстве.':
       (result.kind==='defeat'?'Все герои пали.':'Вы покинули бой.')+' Награды нет. Прежние достижения сохранены.');
     text('result-reward',receipts.get(result)??'Записываем результат на устройство…');
@@ -684,15 +683,16 @@ button('guide-open').addEventListener('click',()=>{
  openModal('guide');
 });
 button('guide-close').addEventListener('click',()=>openModal(null));
-function selectOuting(ordinary:boolean){
+function selectOuting(ordinary:boolean,index=0){
   if(!state||!save||!canAct()||state.phase!=='scout'||modal||userPaused||document.hidden)return;
   const current=getView(state).encounter!;
   const site=current.activity?.site??current.id;
-  const target=ordinary?site:outingAt(save,site)?.id;
+  const target=ordinary?site:outingAt(save,site,index)?.id;
   if(!target||target===current.id)return;
   if(command(state,{type:'decline'}))command(state,{type:'scout',id:target});
   resetInputs();updateUI();
 }
+button('alternative').addEventListener('click',()=>selectOuting(false,1));
 button('activity').addEventListener('click',()=>selectOuting(false));
 button('ordinary-repeat').addEventListener('click',()=>selectOuting(true));
 function readStory(topic:string){

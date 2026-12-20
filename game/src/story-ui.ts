@@ -16,6 +16,7 @@ export function conversation(s:GameState){
  const look=!speaker&&['q11-s3','q11-s4','q11-s6'].includes(e.id);
  return {key:e.id,label:speaker??scene.npc.split(' · ')[0],record:scene.local,look};
 }
+import {availableActivities} from './activities.js';
 export function storyPage(s:GameState,save:SaveSnapshot,topic:string){
  const e=nearScene(s),scene=e&&scenes[e.id],done=save.restoredIds;
  const panel=el('story-body'),title=el('story-title');
@@ -42,6 +43,8 @@ export function storyPage(s:GameState,save:SaveSnapshot,topic:string){
    const seen=won||save.discoveries?.includes(a.id)||nearScene(s)?.id===a.id||save.discoveries?.includes('ford');
    if(won)chronicle.push(`<p><b>${a.name}</b> · ${scene.after}</p>`);
    if(!here||scene.local&&!seen||!encounterUnlocked(a,done))continue;
+   const tasks=availableActivities(s.content,save,a.id);
+   if(tasks.length)local.push(`<article><b>${a.name} · на выбор</b><p>${tasks.map(t=>t.name).join(' или ')}</p><button class="secondary" data-route="${scene.place}">Показать на карте</button></article>`);
    const entry=`<article><b>${a.name}${won?' ✓':''}</b><p>${won?'Место освобождено.':scene.before}</p><button class="secondary" data-route="${scene.place}">Показать на карте</button></article>`;
    (scene.local?local:story).push(entry);
  }
