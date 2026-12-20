@@ -2,11 +2,11 @@
   "schema": 1,
   "kind": "restore-pages-package",
   "repository": "mryandexxx-spec/restore-public",
-  "sourceSha": "5ef509e86629a92d1e8545911a2920f569a37d2c",
-  "sourceTree": "eaa29e93f550d4c596e60957e694e654dd47f92b",
-  "reportSha256": "9d4b587d34f2b19b683d9efd5d9676f1ec8d090823cdc81c34cdebed3d15ee80",
-  "preparationSha256": "eb84319657540222e2ab4fe9115f5aa744b336f03db3d542339e7814f72ea393",
-  "distDigest": "f539383596ca1b9e76bf0e0b47f5dd795865bcab7165698c4d817e9205cf3b04",
+  "sourceSha": "72630d9f830c22391d0b936a99c123fb610da49e",
+  "sourceTree": "40013bdbad4f2ac32b08cc3657e3624f77323c08",
+  "reportSha256": "48634ced32d36fb4afb9a1300f544cadcb7b4fcc635254f006e36ccc3b46cb5d",
+  "preparationSha256": "5bc6c8d4165715a41c43f9d34facb980e42f1e811fd9061c40b7d5848e712fae",
+  "distDigest": "42826f577833ee921ba011bfe96f96af4a588053c4417709bde45aea52f866c5",
   "files": {
     "game/THIRD_PARTY_NOTICES.txt": {
       "bytes": 24132,
@@ -148,41 +148,41 @@
       "bytes": 21358,
       "sha256": "10061835148394a5a205938b8fd44477e8e1e85d77e577fa405c137366965865"
     },
-    "game/assets/creature-packs-DbMSX8rK.js": {
+    "game/assets/creature-packs-BrsIcWV8.js": {
       "bytes": 1478412,
-      "sha256": "2e534b08cbb80e603f5e3c0f8547384da6617c17176f1284a941279160114170"
+      "sha256": "3e003aa052166d1feeb57c7eeef9f22b49e7ab99524ec32949dcfbe200f1fea0"
     },
     "game/assets/creatures-DpcSLq5P.css": {
       "bytes": 3011,
       "sha256": "c73d0f9bf0e97c41eb31dbe3a4253bf222126ae64b6f531692d67faf98b95691"
     },
-    "game/assets/creatures-dMu4e-Ls.js": {
+    "game/assets/creatures-dFAZhvty.js": {
       "bytes": 21936,
-      "sha256": "ce929244eb94255c59f111929b2fe92dea34b7e5e7ff1f706eb5a4b01abb235a"
+      "sha256": "5d1edb024c182dcb9550f3dbbd7c58566aaca300260617f547213d8c4a36754c"
     },
-    "game/assets/game-su67x2RV.css": {
-      "bytes": 51347,
-      "sha256": "0fedc980a8639a333dcf42207e156addc4c32f0933c45524ea62446a8b27c76f"
+    "game/assets/game-BYI0UvUB.js": {
+      "bytes": 463718,
+      "sha256": "6db223f2f493987c36373da5b7939be7e315813d721219d55442e77182eed189"
     },
-    "game/assets/game-u-DOth7W.js": {
-      "bytes": 423673,
-      "sha256": "27eecbea1baed1c16f9c8ff429a4289595f119c3a6c8cd8551239289caf0b79b"
+    "game/assets/game-DvXISbyM.css": {
+      "bytes": 55513,
+      "sha256": "fe65a9e8bcb49888c6f0f7a4f9395d8d26d3d50f452994a7725502ca13cb4dc4"
     },
     "game/build-info-sw.js": {
       "bytes": 352,
-      "sha256": "11c6e79f558df3a42002de445ffbb26b47b742fe4fb4cbd835df1f50df05f375"
+      "sha256": "4b9634d77beff8a86dc5977fe8119d9f236c785094691a66e89baee7f0cb638f"
     },
     "game/build-info.json": {
       "bytes": 1345,
-      "sha256": "30c48ca0aa5993157cec242ac2fe738e65bae101eef3b9c826a6bebf771a5362"
+      "sha256": "1ad7fddd3630957f89d5ca1443ccf3e32b1219b15749e6baa94feb3bd537ae35"
     },
     "game/build-sha.txt": {
       "bytes": 41,
-      "sha256": "56f3f7b7cf59c32115267fa8a4ba0eb64925219c9c9ac6d13f4537ced0e54152"
+      "sha256": "e7fd043a1ed3fe537715e4ffca0d5fa70abacf82f219031f0a453d8e8ee569e0"
     },
     "game/creatures.html": {
       "bytes": 2962,
-      "sha256": "3ec2aeec0b2435e25b1f79b626015497eebe6817686eede07687f7a1848b77d8"
+      "sha256": "4f9b1ecf79c7507bed9f82b7a87744d2e9aaac946ebc5a57c3930c580c79eedb"
     },
     "game/creatures/creature-bannik-51f38d7553dd38ff.webp": {
       "bytes": 245522,
@@ -237,8 +237,8 @@
       "sha256": "88882bb3122e671feadcc3f93d9deb9e8b413fc3f49364d6f3f2c7328f025842"
     },
     "game/index.html": {
-      "bytes": 13446,
-      "sha256": "a1c3e1332614d397bd1136942da5e301d8c99d3713f07c400dfb96f1678e83e8"
+      "bytes": 16121,
+      "sha256": "4a037d9759f7aa740eece41744e54cc6f2af1865141ad92a0322b8ea591a67e6"
     },
     "game/manifest.webmanifest": {
       "bytes": 714,
@@ -258,7 +258,7 @@
     },
     "game/sw.js": {
       "bytes": 26970,
-      "sha256": "d6a2904a31faf565bf0fb30629b5098b5b998847d7a30ab82fd0ef3f8540ad78"
+      "sha256": "e744fd6db44672ee61e8fe5bbbe9d51fc59a91af19c738ca7205775166ddbdec"
     },
     "game/ui/detail-ivan-c1399ccec453.webp": {
       "bytes": 21738,
@@ -394,7 +394,7 @@
     },
     "lab/build-sha.txt": {
       "bytes": 41,
-      "sha256": "56f3f7b7cf59c32115267fa8a4ba0eb64925219c9c9ac6d13f4537ced0e54152"
+      "sha256": "e7fd043a1ed3fe537715e4ffca0d5fa70abacf82f219031f0a453d8e8ee569e0"
     },
     "lab/clock.mjs": {
       "bytes": 799,
@@ -512,9 +512,9 @@
       "bytes": 21357,
       "sha256": "31d6ff0e341294c35a662c9425799e07c11b336c71d5529fc0a55b01a0b4b2d6"
     },
-    "qualify/assets/index-5xM1tCtk.js": {
+    "qualify/assets/index-CmEgzZ8P.js": {
       "bytes": 1459599,
-      "sha256": "76205909db8063246221dfeda360c15a7983b671ecad93f13e5503d55398a1d5"
+      "sha256": "4e66409b70bb39ed004bee3c74633614dee2d4d4b59acd9afcb43d6bd40f1150"
     },
     "qualify/assets/index-anp8Ck-T.css": {
       "bytes": 8612,
@@ -522,15 +522,15 @@
     },
     "qualify/build-info-sw.js": {
       "bytes": 70,
-      "sha256": "ae8bffad5376d783bbaaf1356cd49b8b15a680bb55557e8c28bb884ccda8bd28"
+      "sha256": "222c95c19b2d6af30a152120b37677d7c12aeb01303b19e350dbf63cd9ba0e4a"
     },
     "qualify/build-info.json": {
       "bytes": 1330,
-      "sha256": "be603486fd323048e4d065cce2fd518291d5250a4f491a3bfc1355d30e05c7d2"
+      "sha256": "19c58436d99b1d7bd38257e499930297d790f8af23642e8e0c20655ff50dfcce"
     },
     "qualify/build-sha.txt": {
       "bytes": 41,
-      "sha256": "56f3f7b7cf59c32115267fa8a4ba0eb64925219c9c9ac6d13f4537ced0e54152"
+      "sha256": "e7fd043a1ed3fe537715e4ffca0d5fa70abacf82f219031f0a453d8e8ee569e0"
     },
     "qualify/icons/icon-192.png": {
       "bytes": 2296,
@@ -542,7 +542,7 @@
     },
     "qualify/index.html": {
       "bytes": 5036,
-      "sha256": "e105323a731e2c7e73069ff4b413e9dab3f5763c24c46069d9751dcc210422a5"
+      "sha256": "929b66bb0dc1282d8ba6efa41ab7af9f9b80be8e24e107f1c91f56b4c3cdc580"
     },
     "qualify/manifest.webmanifest": {
       "bytes": 715,
@@ -550,7 +550,7 @@
     },
     "qualify/sw.js": {
       "bytes": 16025,
-      "sha256": "1a085e586fb600463a8bf67650747b40e499de3932eafc54328bf6313ce7c367"
+      "sha256": "d2f700f44c987df3f2e5bf937ca3e8c87e9f170b479ec4f20f4b69ecab33159f"
     },
     "qualify/update-coordinator.js": {
       "bytes": 5287,

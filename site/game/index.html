@@ -10,9 +10,9 @@
   <link rel="icon" type="image/png" href="./icons/icon-192.png">
   <link rel="apple-touch-icon" href="./icons/icon-192.png">
   <title>RESTORE — Забытая долина</title>
-  <script type="module" crossorigin src="/restore-public/game/assets/game-u-DOth7W.js"></script>
-  <link rel="modulepreload" crossorigin href="/restore-public/game/assets/creature-packs-DbMSX8rK.js">
-  <link rel="stylesheet" crossorigin href="/restore-public/game/assets/game-su67x2RV.css">
+  <script type="module" crossorigin src="/restore-public/game/assets/game-BYI0UvUB.js"></script>
+  <link rel="modulepreload" crossorigin href="/restore-public/game/assets/creature-packs-BrsIcWV8.js">
+  <link rel="stylesheet" crossorigin href="/restore-public/game/assets/game-DvXISbyM.css">
 </head>
 <body>
   <main id="app">
@@ -21,7 +21,7 @@
       <div><div class="eyebrow">RESTORE <span id="release-label" class="release-label" aria-label="Версия игры"></span></div><h1 id="region-name">Забытая долина</h1></div>
       <div class="top-actions"><button id="map-open" class="icon-button" aria-label="Карта и путешествие">Карта</button><div class="purse"><span class="supplies" title="Припасы"><span aria-hidden="true">◇</span> <b id="supplies">0</b></span><small id="energy" hidden></small></div><button id="settings-open" class="icon-button" aria-label="Настройки и помощь">☰</button></div>
     </header>
-    <section id="journey" class="journey is-collapsed" aria-label="Текущая цель"><button id="objective-toggle" aria-expanded="false" aria-controls="objective-detail">Цель <span aria-hidden="true">⌄</span></button><div id="objective-detail" hidden><div id="objective">Возродите забытую долину</div><small id="objective-hint">Подойдите к переправе.</small></div></section>
+    <section id="journey" class="journey is-collapsed" aria-label="Текущая цель"><button id="objective-toggle" aria-expanded="false" aria-controls="objective-detail">Цель <span aria-hidden="true">⌄</span></button><div id="objective-detail" hidden><div id="objective">Возродите забытую долину</div><small id="objective-hint">Подойдите к переправе.</small><button class="quiet" id="journal">Журнал</button></div></section>
     <div id="update-note" class="update-note" hidden>Новая версия готова. Обновим игру после боя и сохранения.</div>
     <button id="route-compass" class="route-compass" hidden></button>
     <div id="mini-dock" hidden>
@@ -30,15 +30,15 @@
     </div>
     <aside id="lesson" hidden><span id="tip"></span><button id="skip-tip" aria-label="Пропустить обучение">×</button></aside>
     <div id="notice" class="notice" role="status" aria-live="polite"></div>
-    <div class="battle-top" id="battle-top" hidden><div><span id="battle-name"></span><small id="combat-note" hidden></small><progress id="dragon-life" aria-label="Здоровье Горыныча" hidden></progress></div><button id="retreat" class="quiet">Отступить</button></div>
+    <div class="battle-top" id="battle-top" hidden><div><small id="practice-mark" hidden>Тренировка · 0 энергии · без наград и прогресса</small><span id="battle-name"></span><small id="combat-note" hidden></small><progress id="dragon-life" aria-label="Здоровье Горыныча" hidden></progress><div id="head-choice" hidden></div><small id="priority"></small><div class="signs" id="foe-signs" hidden></div></div><button id="retreat" class="quiet">Отступить</button></div>
     <div class="bottom-hud">
-      <div class="interaction"><button id="explore" class="primary" disabled>Разведать</button><button id="workshop-open" class="primary" hidden>Мастерская</button><button id="cancel-aim" class="quiet" hidden>Отменить прицеливание</button></div>
+      <div class="interaction"><button hidden class="quiet" id="talk">Поговорить</button><button id="explore" class="primary" disabled>Разведать</button><button id="workshop-open" class="primary" hidden>Мастерская</button><button id="cancel-aim" class="quiet" hidden>Отменить прицеливание</button></div>
       <div class="squad-row"><div id="squad" class="squad" aria-label="Боевой отряд"></div></div>
       <div class="play-controls">
         <div id="joystick" class="joystick" aria-label="Стик движения"><span class="joystick-cross" aria-hidden="true">✦</span><div id="thumb" class="thumb"></div><small>Движение</small></div>
         <div id="world-help" class="world-help"><div class="world-menu"><button id="party-open" class="collection-button">Отряд</button><button id="collection-open" class="collection-button">Герои</button><button id="guide-open" class="collection-button">Книга</button></div><small>Исследуйте свободно.<br>Вход в бой — ваш выбор.</small></div>
         <div id="combat-actions" class="combat-actions" hidden>
-          <div class="ability-row"><button id="ability1" class="ability"><span>Навык I</span><small></small></button><button id="ability2" class="ability"><span>Навык II</span><small></small></button><button id="ultimate" class="ability ultimate"><span>Ульта</span><small>0%</small></button></div>
+          <div id="own-signs" class="signs" hidden></div><div class="ability-row"><button id="ability1" class="ability"><span>Навык I</span><small></small></button><button id="ability2" class="ability"><span>Навык II</span><small></small></button><button id="ultimate" class="ability ultimate"><span>Ульта</span><small>0%</small></button></div>
           <div class="dodge-row"><span id="hp-label"></span><button id="dodge" class="dodge">Уклонение <b id="dodge-count">2</b></button></div>
         </div>
       </div>
@@ -53,6 +53,7 @@
         <div class="bookhead"><div class="eyebrow">ЛЕТОПИСЬ · РАЗВЕДКА</div><h2 id="scout-title"></h2></div>
         <div id="scout-modes" role="group" aria-label="Выберите бой" hidden>
           <button id="activity" class="secondary" hidden></button>
+          <button id="alternative" class="secondary" hidden></button>
           <button id="ordinary-repeat" class="secondary" hidden></button>
         </div>
         <div class="bookbody scout-pages">
@@ -72,10 +73,23 @@
             <p class="tiny">Герои начнут бой с полным здоровьем и готовыми навыками.</p>
           </section>
         </div>
-        <div class="bookfoot"><button id="scout-prepare" class="secondary">Подготовить отряд</button><button id="decline" class="quiet">Уйти</button><button id="enter" class="primary">Войти на арену</button></div>
+        <div class="bookfoot"><button id="scout-prepare" class="secondary">Подготовить отряд</button><button id="practice-open" hidden>Тренировка · 0</button><button id="decline" class="quiet">Уйти</button><button id="enter" class="primary">Войти на арену</button></div>
       </div>
     </section>
-    <section id="result-panel" class="cover" hidden><div class="panel book result-book" role="dialog" aria-modal="true" aria-labelledby="result-title"><div class="bookhead"><div class="eyebrow" id="result-kicker">ЛЕТОПИСЬ · ИТОГ БОЯ</div><h2 id="result-title"></h2></div><div class="bookbody"><figure id="homecoming" hidden><canvas width="720" height="232" aria-hidden="true"></canvas><figcaption><span>До</span><span>После</span></figcaption></figure><div id="result-seal" class="result-seal"></div><p id="resident" hidden></p><p id="result-text"></p><div id="result-reward" class="inset"></div><p id="result-next" hidden></p></div><div class="bookfoot"><button id="return" class="primary wide" disabled>Сохраняем…</button></div></div></section>
+    <section class="cover" id="practice-panel" hidden><div class="panel book wide-panel" role="dialog" aria-modal="true" aria-labelledby="practice-title">
+      <div class="bookhead"><h2 id="practice-title">Тренировка</h2></div>
+      <div class="bookbody"><strong>Тренировка · 0 энергии · без наград и прогресса</strong>
+        <p>Только для этой тренировки. Первый герой начинает бой.</p>
+        <select id="practice-stage" aria-label="Испытание"></select><div id="practice-team"></div>
+        <p id="practice-error" role="alert"></p></div>
+      <div class="bookfoot"><button class="quiet" id="practice-close">Назад</button><button class="primary" id="practice-start">Начать · 0 энергии</button></div>
+    </div></section>
+    <section class="cover" id="practice-result" hidden><div class="panel book" role="dialog" aria-modal="true" aria-labelledby="practice-outcome">
+      <div class="bookhead"><h2 id="practice-outcome"></h2></div><div class="bookbody">
+      <strong>Тренировка · 0 энергии · без наград и прогресса</strong><p id="practice-stats"></p><p id="practice-hp"></p><p id="practice-reactions"></p></div>
+      <div class="bookfoot"><button class="primary" id="practice-again">Повторить</button><button class="secondary" id="practice-change">Изменить отряд</button><button class="quiet" id="practice-exit">Выйти</button></div>
+    </div></section>
+    <section id="result-panel" class="cover" hidden><div class="panel book result-book" role="dialog" aria-modal="true" aria-labelledby="result-title"><div class="bookhead"><div class="eyebrow" id="result-kicker">ЛЕТОПИСЬ · ИТОГ БОЯ</div><h2 id="result-title"></h2></div><div class="bookbody"><figure id="homecoming" hidden><canvas width="720" height="232" aria-hidden="true"></canvas><figcaption><span>До</span><span>После</span></figcaption></figure><div id="result-seal" class="result-seal"></div><p id="resident" hidden></p><p id="result-text"></p><div id="result-reward" class="inset"></div><p id="result-next" hidden></p></div><div class="bookfoot"><button hidden id="retry-paid" class="secondary"></button><button hidden id="retry-team" class="secondary">Изменить отряд</button><button id="return" class="primary wide" disabled>Сохраняем…</button></div></div></section>
     <section id="collection-panel" class="cover" hidden><div class="panel book wide-panel" role="dialog" aria-modal="true" aria-labelledby="collection-title"><div class="bookhead panel-heading"><div><div class="eyebrow">ГЕРОИ И ДРУЖИНА</div><h2 id="collection-title">Герои сказания</h2></div><button id="collection-close" class="icon-button" aria-label="Закрыть отряд">×</button></div><div id="collection-body" class="bookbody"></div><div id="collection-footer" class="bookfoot"></div></div></section>
     <section id="workshop-panel" class="cover" hidden><div class="panel" role="dialog" aria-modal="true" aria-labelledby="workshop-title"><div class="panel-heading"><div><div class="eyebrow">ВОССТАНОВЛЕННОЕ МЕСТО</div><h2 id="workshop-title">Мастерская</h2></div><button id="workshop-close" class="icon-button" aria-label="Закрыть мастерскую">×</button></div><p><strong id="stock"></strong> · Выберите оружие для улучшения.</p><div id="upgrade-items"></div></div></section>
     <section id="guide-panel" class="cover" hidden>
@@ -85,7 +99,8 @@
         <div class="folio"><div id="guide-grid"></div><article id="guide-detail" aria-live="polite"></article></div>
       </div>
     </section>
-    <section id="settings-panel" class="cover" hidden><div class="panel" role="dialog" aria-modal="true" aria-labelledby="settings-title"><div class="panel-heading"><h2 id="settings-title">Настройки</h2><button id="settings-close" class="icon-button" aria-label="Закрыть настройки">×</button></div><label class="field-label">Плавность</label><div class="button-row"><button id="fps60" class="secondary">Основной · 60</button><button id="fps30" class="secondary">Экономичный · 30</button></div><button id="direct-clips" class="secondary wide">Персонажи: включить новые клипы</button><a hidden id="creature-samples"  class="secondary wide" href="./creatures.html" target="_blank" rel="noopener">Образцы: волколак и Горыныч</a><button id="sound" class="secondary wide">Звук включён</button><details><summary>Как играть</summary><p>Левый стик — движение. Базовые атаки происходят сами, когда цель в пределах дальности. Две способности, ульта, уклонение и смена героя — вручную.</p><p>Коснитесь врага для приоритетной цели. Потяните кнопку первого навыка или ульты, чтобы направить удар; отведите палец далеко от кнопки для отмены.</p><p>На клавиатуре: WASD или стрелки; 1, 2, 3 — способности; пробел — уклонение; E — разведка.</p></details><div class="demo-box"><strong>Тестовая покупка</strong><p>Проверка начисления: +4 припаса. Денег не списывает.</p><button id="mock-grant" class="secondary wide">Получить тестовые припасы</button></div><p class="subtle">После первой полной загрузки игра открывается без сети. Прогресс хранится на этом устройстве.</p><div id="build-label" class="build-label"></div></div></section>
+    <section id="story-panel" hidden class="cover"><div role="dialog" aria-modal="true" aria-labelledby="story-title" class="panel"><div class="panel-heading"><h2 id="story-title"></h2><button class="icon-button" id="story-close" aria-label="Закрыть">×</button></div><div id="story-body"></div><button id="story-done" class="primary wide">Продолжить путь</button></div></section>
+    <section id="settings-panel" class="cover" hidden><div class="panel" role="dialog" aria-modal="true" aria-labelledby="settings-title"><div class="panel-heading"><h2 id="settings-title">Настройки</h2><button id="settings-close" class="icon-button" aria-label="Закрыть настройки">×</button></div><p id="status-guide" hidden></p><label class="field-label">Плавность</label><div class="button-row"><button id="fps60" class="secondary">Основной · 60</button><button id="fps30" class="secondary">Экономичный · 30</button></div><button id="direct-clips" class="secondary wide">Персонажи: включить новые клипы</button><a hidden id="creature-samples"  class="secondary wide" href="./creatures.html" target="_blank" rel="noopener">Образцы: волколак и Горыныч</a><button id="sound" class="secondary wide">Звук включён</button><details><summary>Как играть</summary><p>Левый стик — движение. Базовые атаки происходят сами, когда цель в пределах дальности. Две способности, ульта, уклонение и смена героя — вручную.</p><p>Коснитесь врага для приоритетной цели. Потяните кнопку первого навыка или ульты, чтобы направить удар; отведите палец далеко от кнопки для отмены.</p><p>На клавиатуре: WASD или стрелки; 1, 2, 3 — способности; пробел — уклонение; E — разведка.</p></details><div class="demo-box"><strong>Тестовая покупка</strong><p>Проверка начисления: +4 припаса. Денег не списывает.</p><button id="mock-grant" class="secondary wide">Получить тестовые припасы</button></div><p class="subtle">После первой полной загрузки игра открывается без сети. Прогресс хранится на этом устройстве.</p><div id="build-label" class="build-label"></div></div></section>
     <section id="pause-panel" class="cover" hidden><div class="panel small-panel" role="dialog" aria-modal="true" aria-labelledby="pause-title"><h2 id="pause-title">Пауза</h2><p id="pause-text">Игра приостановлена. Продолжите, когда будете готовы.</p><button id="resume" class="primary wide">Продолжить</button></div></section>
     <section id="error-panel" class="cover error-cover" hidden><div class="panel" role="alertdialog" aria-modal="true" aria-labelledby="error-title"><h2 id="error-title">Нужно восстановить соединение с игрой</h2><p id="error-text"></p><p id="error-detail" class="subtle"></p><button id="retry" class="primary wide" hidden>Повторить сохранение</button><button id="reconcile" class="primary wide" hidden>Загрузить сохранённое</button><button id="reload" class="secondary wide">Открыть снова</button></div></section>
   </main>
