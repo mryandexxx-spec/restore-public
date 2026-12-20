@@ -209,9 +209,9 @@ export function buildWorldArt(scene: Phaser.Scene, ground: Phaser.GameObjects.Gr
     treeOccluders.push(person);
   };
   resident('weaver',{x:338,y:438});
-  resident('farmer',{x:813,y:327});
+  resident('farmer',{x:786,y:431});
   if(bridgePoint&&bridgeRestored){
-    resident('weaver',{x:bridgePoint.x-108,y:bridgePoint.y-160});
+    resident('farmer',{x:bridgePoint.x-108,y:bridgePoint.y-160});
     const p=project(bridgePoint.x,bridgePoint.y);
     // Opposite corners of the painted deck. Low lanterns leave the
     // crossing unobstructed. Their light catches both banks.

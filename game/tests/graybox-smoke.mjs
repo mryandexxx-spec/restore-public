@@ -5,6 +5,8 @@ import {headPose} from '../test-build/gorynych.js';
 import {WORLD_MAP,ADVENTURE_MAP,pathPoints,mapZone,sessionGates} from '../test-build/graybox-layout.js';
 import {grayboxContent} from '../test-build/graybox-content.js';
 import {DEFAULT_CONTENT,getWorldZone} from '../test-build/content.js';
+import {scenes} from '../test-build/story.js';
+import {itinerary} from '../test-build/cartography.js';
 import {navigationPath} from '../test-build/map-navigation.js';
 import {measureUploads} from './gl-allocation-probe.mjs';
 import {waitForControlledBoot} from './controlled-boot.mjs';
@@ -49,7 +51,7 @@ async function move(to,allowResult=false,useSkills=true){
  }throw Error('Travel iteration cap');}finally{await stop();}
 }
 async function goWorld(id){
- const s=await snap(),to=WORLD_MAP.places.find(p=>p.id===id);const zone=getWorldZone(content,WORLD_MAP.id,s.progress.restoredIds),points=navigationPath(WORLD_MAP,zone.walls,s.player,to);
+ const s=await snap(),to=WORLD_MAP.places.find(p=>p.id===id);const zone=getWorldZone(content,WORLD_MAP.id,s.progress.restoredIds),points=itinerary(WORLD_MAP,zone.walls,s.player,scenes[to.encounterId]?.approach??to);
  assert.ok(points.length,'World destination unreachable '+id);for(const point of points)await move(point);
 }
 async function enter(id){await until('entry settled',s=>s.phase==='world');await page.locator('#explore').click();await until('scout correct',s=>s.phase==='scout'&&s.view.encounter.id===id);

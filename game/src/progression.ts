@@ -1,3 +1,4 @@
+import {canRecord,observations,scenes} from './story.js';
 import {activityAt} from './activities.js';
 import {guide,observeBattle,type Species} from './field-guide.js';
 import {LAIR} from './gorynych.js';
@@ -33,6 +34,7 @@ export interface SaveSnapshot {
   heroes: Record<string, OwnedHero>; items: Record<string, OwnedItem>; equipment: Record<string, string>;
   restoredIds: string[]; rewardedIds: string[]; balances: Record<string, number>; reservations: Record<string, Reservation>;
   session: EncounterSession | null; counters: CollectionCounters; expedition: null;
+  discoveries?:string[];
   costumes?: Record<string, Costume>;
   guide?:Partial<Record<Species,number>>;
   energyAt?:number; attemptLedger?:Record<string,AttemptRecord>;
@@ -54,6 +56,7 @@ export const DEMO_LEDGER: LedgerConfig = {
 /** Qualification-only renewable resource; no production economy or paid replenishment. */
 export const Q2_LEDGER:LedgerConfig={...DEMO_LEDGER,version:2,resources:[...DEMO_LEDGER.resources,{id:'energy',initialAmount:20,introducedVersion:2}],attempts:{resourceId:'energy',capacity:20,startingGrant:20,recoveryMs:300000,cost:2,defeatCost:1}};
 export type SaveAction =
+  | {type:'discover';key:string;checkpoint:Checkpoint}
   | { type: 'receive-combat-kit' }
   | { type: 'receive-starter-heroes' }
   | { type: 'costume'; heroId: string; costume: Costume }
@@ -159,6 +162,7 @@ export function validateSave(value: unknown, content: Content = DEFAULT_CONTENT,
     return parent?!rewarded.includes(parent):!content.encounters.some(e=>e.rewardId===id&&restored.includes(e.restorationId));
   })) fail('corrupt', 'Restoration and first-clear reward ownership disagree');
   const save = value as unknown as SaveSnapshot;
+  if(save.discoveries!==undefined&&(!uniqueIds(save.discoveries)||save.discoveries.some(id=>!Object.hasOwn(observations,id)&&!scenes[id]?.local)))fail('corrupt','Invalid journal evidence');
   if(value.guide!==undefined&&(!record(value.guide)||Object.entries(value.guide).some(([id,count])=>!own(guide,id)||!integer(count))))fail('corrupt','Invalid field guide');
   if (value.costumes !== undefined) {
     if (!record(value.costumes)) fail('corrupt', 'Malformed costumes');
@@ -386,6 +390,13 @@ export function applyAction(current: SaveSnapshot, action: SaveAction, content: 
       idle(save); checkId(action.heroId);
       if (!own(save.heroes, action.heroId) || !getDefinition(content.heroes, action.heroId).costumes?.includes(action.costume)) fail('equipment', 'Costume is unavailable for this hero');
       (save.costumes ??= {})[action.heroId] = action.costume; outcome = 'costume'; break;
+    }
+    case 'discover': {
+      idle(save);validateCheckpoint(action.checkpoint,content,save);
+      if(!validId(action.key)||!canRecord(content,action.checkpoint.point,action.checkpoint.regionId,action.key))fail('invalid','Witness out of reach');
+      const seen=save.discoveries??=[];
+      if(!seen.includes(action.key))seen.push(action.key);
+      save.checkpoint=copyCheckpoint(action.checkpoint);outcome='discovery';break;
     }
     case 'checkpoint':
       idle(save); validateCheckpoint(action.checkpoint, content, save);

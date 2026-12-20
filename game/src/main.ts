@@ -1,4 +1,4 @@
-import {nearScene,storyPage} from './story-ui.js';
+import {conversation,storyPage} from './story-ui.js';
 import {displayBattle} from './battle-display.js';
 import {chapterGuide,worldDestination} from './map-navigation.js';
 import {grayboxContent} from './graybox-content.js';
@@ -282,7 +282,11 @@ function returnToWorld(): void {
   const result=state?.result;
   if (!canAct() || !state || !command(state, { type: 'return' })) return;
   if(result?.committed && result.kind==='victory' && result.firstClear && pages[result.restorationId])
+  {
     renderer?.welcome(result.restorationId);
+    const scene=scenes[state.content.encounters.find(e=>e.restorationId===result.restorationId)!.id];
+    if(scene){sound.play(scene.sound);notice(scene.after);}
+  }
   modal = null; mapUI.reset(); resetInputs(); saveWorld(); updateUI();
 }
 function navigateScout(action:'scout'|'decline'):void {
@@ -464,10 +468,16 @@ function updateUI(): void {
   const liberated=destination&&state.progress.restoredIds.includes('q11-r6');
   text('objective',travel?'Отправьтесь в Лесоречье':liberated?'Свободный перевал':next?.id==='q11-s6'?'Путь к логову открыт':next?next.name:destination?'Путь к логову открыт':'Долина оживает');
   text('objective-hint',travel?'Карта → Отправиться в Лесоречье. '+chapterGuide(save.restoredIds).next:liberated?'Глава завершена. Следующий регион пока закрыт. В разведке доступны Дозор на Околице и Охота в засеке.':next?.id==='q11-s6'?'Логово Горыныча — к востоку от Обзорного холма.':destination&&!next?'Идите к востоку от Обзорного холма. Баня и двор остаются добровольными.':destination&&state.progress.restoredIds.includes('q11-r1')&&!state.progress.restoredIds.includes('q11-r3')&&!state.progress.restoredIds.includes('q11-r4')?'Выберите засеку или чащу. Для Дозора разведайте Околицу снова.':next?(view.canScout&&view.encounter?.id===next.id?'Разведайте угрозу и решите, готовы ли войти.':next.objective):'Используйте мастерскую и попробуйте другой стиль боя.');
+  const tracked=gameContent.encounters.find(e=>e.regionId===state!.regionId&&scenes[e.id]?.place===mapUI.manual);
+  if(tracked&&!combat){
+    text('objective',tracked.name);
+    text('objective-hint',!tracked.requiredRestoredIds?.every(id=>save!.restoredIds.includes(id))&&tracked.requiredRestoredIds?chapterGuide(save.restoredIds).next:
+       save.restoredIds.includes(tracked.restorationId)?'Место свободно · возможен повтор':tracked.objective);
+  }
   show('story-panel',modal==='story'&&!currentError);
-  const local=nearScene(state);
+  const local=conversation(state);
   show('talk',!!local);
-  if(local)text('talk',scenes[local.id].npc.split(' · ')[0]+' · Поговорить');
+  if(local)text('talk',local.label+('look' in local?(local.look?' · Осмотреть':' · Поговорить'):''));
   show('journey', !combat && state.phase !== 'result'); show('battle-top', combat); const warning=view.boss?.telegraph;
   const namedMove=warning?.move&&eliteLabels[warning.move];
   const heart=state.enemies.find(e=>e.definitionId===SOURCE&&e.telegraph);
@@ -686,8 +696,16 @@ button('activity').addEventListener('click',()=>selectOuting(false));
 button('ordinary-repeat').addEventListener('click',()=>selectOuting(true));
 function readStory(topic:string){
  if(!state||!save||!canAct()||state.phase!=='world')return;
+ const local=conversation(state);
  storyPage(state,save,topic);openModal('story');
+ if(topic==='talk'&&local?.record&&!save.discoveries?.includes(local.key))
+   perform({type:'discover',key:local.key,checkpoint:getCheckpoint(state)});
 }
+button('journal').onclick=()=>readStory('journal');
+element('story-body').onclick=event=>{
+ const id=(event.target as HTMLElement).closest<HTMLElement>('[data-route]')?.dataset.route;
+ if(id&&canAct()){mapUI.manual=id;openModal('map');}
+};
 button('talk').onclick=()=>readStory('talk');
 button('story-close').onclick=button('story-done').onclick=()=>openModal(null);
 button('settings-open').addEventListener('click', () => openModal('settings'));

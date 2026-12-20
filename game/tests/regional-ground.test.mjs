@@ -18,11 +18,11 @@ test('regional material uses the existing floor without changing physical geogra
  assert.ok(Math.abs(q.x-p.x)<1e-8&&Math.abs(q.y-p.y)<1e-8);
 });
 test('settlement and workshop presentation changes only with its own committed restoration',()=>{
- assert.deepEqual(plan.buildings.map(b=>b.id),['village','yard']);
+ assert.deepEqual(plan.buildings.map(b=>b.id),['village','outskirts','yard']);
  for(const b of plan.buildings){
   assert.equal(isRegionalFloor(plan,b),false,'building ground root must be blocked');
   assert.equal(regionalBuildingReady(b,[]),false);
-  assert.equal(regionalBuildingReady(b,[b.id==='village'?'q11-r5':'q11-r1']),false);
+  assert.equal(regionalBuildingReady(b,[b.id==='yard'?'q11-r1':'q11-r5']),false);
   assert.equal(regionalBuildingReady(b,[b.restorationId]),true);
   assert.equal(regionalMaterial(plan,b,[]).light,0);
   assert.equal(regionalMaterial(plan,b,[b.restorationId]).light,1);
@@ -103,7 +103,8 @@ test('no released captive inherits a building scale, even when only the pass is 
   for(const actor of people){
     const [,,width,height]=siteFrames[actor.frame];
     assert.ok(actor.width*height/width>=90 && actor.width*height/width<=100);
-    assert.ok(actor.ready);
+    if(!actor.restorationId)assert.ok(['ford','outskirts'].includes(actor.place));
+    else assert.ok(actor.ready);
   }
   assert.equal(people.filter(p=>p.place==='lair').length,subset&32?2:0);
   assert.equal(sites.some(p=>p.place==='lair'&&p.frame==='arch'),!!(subset&32));

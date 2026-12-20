@@ -32,3 +32,11 @@
 #app .interaction #talk,#app .interaction:has(#talk:not([hidden])) button{min-height:44px;padding:4px;font-size:14px}
 #story-body{line-height:1.55;padding:0 6px 12px;color:#392c19}
 #story-body summary{padding:10px 0;font-weight:bold}
+#app #journal{pointer-events:auto;font-size:14px;min-height:44px;margin-top:3px}
+#story-body article{padding:10px 0;border-top:1px solid #825c3970}
+#story-body p{margin:5px 0}
+#story-body button{margin:4px 0}
+@media (orientation:landscape){
+ #app[data-phase=world] .interaction:has(#talk:not([hidden])){left:auto;right:max(15px,env(safe-area-inset-right));bottom:82px;transform:none;width:190px}
+ #app[data-phase=world] .interaction:has(#talk:not([hidden])) button{font-size:13px}
+}

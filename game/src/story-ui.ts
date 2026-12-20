@@ -1,15 +1,54 @@
-import {scenes} from './story.js';
+import {scenes,nearPoint,observations,roadReport,testimony} from './story.js';
 import type {GameState} from './core.js';
 import type {SaveSnapshot} from './progression.js';
+import {encounterUnlocked} from './content.js';
 const el=(id:string)=>document.getElementById(id)!;
 export function nearScene(s:GameState){
- return s.phase==='world'?s.content.encounters.find(e=>e.regionId===s.regionId&&scenes[e.id]&&Math.hypot(s.player.x-e.x,s.player.y-e.y)<(e.oldEntry?168:137)):undefined;
+ return s.phase==='world'?s.content.encounters.find(e=>e.regionId===s.regionId&&scenes[e.id]&&encounterUnlocked(e,s.progress.restoredIds)&&Math.hypot(s.player.x-e.x,s.player.y-e.y)<(e.oldEntry?168:137)):undefined;
+}
+export function conversation(s:GameState){
+ if(s.phase!=='world')return;
+ const find=nearPoint(s.player,s.regionId);
+ if(find)return {key:find,label:observations[find].name+' · Осмотреть',record:true};
+ const e=nearScene(s);if(!e)return;
+ const scene=scenes[e.id],done=s.progress.restoredIds.includes(e.restorationId);
+ const speaker=done?({'q11-s3':'Добрыня','q11-s4':'Василиса','q11-s6':'Степан'} as Record<string,string>)[e.id]:undefined;
+ const look=!speaker&&['q11-s3','q11-s4','q11-s6'].includes(e.id);
+ return {key:e.id,label:speaker??scene.npc.split(' · ')[0],record:scene.local,look};
 }
 export function storyPage(s:GameState,save:SaveSnapshot,topic:string){
  const e=nearScene(s),scene=e&&scenes[e.id],done=save.restoredIds;
- const panel=el('story-body');
- if(topic==='talk'&&scene&&e){
-   el('story-title').textContent=scene.npc;
-   panel.innerHTML=`<p>${done.includes(e.restorationId)?scene.after:scene.before}</p><details><summary>${scene.question}</summary><p>${scene.answer}</p></details>`;
+ const panel=el('story-body'),title=el('story-title');
+ const talk=conversation(s);
+ if(topic==='talk'&&talk){
+  if(observations[talk.key]){
+   title.textContent=observations[talk.key].name;panel.textContent=testimony(talk.key,done);return;
+  }
+  if(scene&&e){
+   const won=done.includes(e.restorationId),end=done.includes('q11-r6');
+   const story=won?scene.after:scene.before;
+   const reply=won&&['q11-s1','q11-s3','q11-s4'].includes(e.id)?roadReport(done):end&&e.id==='crossing'?'Марфа улыбается. «Из Лесоречья пришла весть. Люди живы!»':'';
+   title.textContent=talk.label;
+   panel.innerHTML=`<p>${won&&e.id==='q11-s1'?'Федот встречает вернувшихся жителей.':story}</p><p>${reply}</p>`+
+     (e.id==='q11-s6'&&!won?'':`<details><summary>${scene.question}</summary><p>${won&&e.id!=='q11-s6'&&e.id.startsWith('q11')?roadReport(done):scene.answer}</p></details>`);
+   return;
+  }
  }
+ title.textContent='Журнал';
+ const story:string[]=[],local:string[]=[],chronicle:string[]=[];
+ for(const a of s.content.encounters){
+   const scene=scenes[a.id];if(!scene)continue;
+   const won=done.includes(a.restorationId),here=a.regionId===s.regionId;
+   const seen=won||save.discoveries?.includes(a.id)||nearScene(s)?.id===a.id||save.discoveries?.includes('ford');
+   if(won)chronicle.push(`<p><b>${a.name}</b> · ${scene.after}</p>`);
+   if(!here||scene.local&&!seen||!encounterUnlocked(a,done))continue;
+   const entry=`<article><b>${a.name}${won?' ✓':''}</b><p>${won?'Место освобождено.':scene.before}</p><button class="secondary" data-route="${scene.place}">Показать на карте</button></article>`;
+   (scene.local?local:story).push(entry);
+ }
+ for(const id of save.discoveries??[])if(observations[id])chronicle.push(`<p><b>${observations[id].name}</b> · ${testimony(id,done)}</p>`);
+ const lead=done.includes('q11-r1')?roadReport(done):s.regionId==='borderland'?'Разрыв отрезал долину. За рекой зовут на помощь. В Лесоречье можно отправиться с карты.':'Пропал обоз у перевала. Федот ждёт помощи у ворот Околицы.';
+ panel.innerHTML=`<h3>Тайна Великого Разрыва</h3><b>Вернуть путь и голос земли</b><p>${lead}</p>
+ <details open><summary>Сюжет</summary>${story.join('')}</details>
+ <details><summary>Местные истории</summary>${local.join('')||'Осматривайте места и говорите с путниками.'}</details>
+ <details><summary>Летопись</summary>${chronicle.join('')||'Здесь останутся свидетельства о вашем пути.'}</details>`;
 }

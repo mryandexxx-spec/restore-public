@@ -1,8 +1,8 @@
 /** Original procedural foley. No recordings, external samples, requests or RNG
  * shared with gameplay. Two reproducible variants per short cached recipe. */
-export const SOUND_KINDS = ['bow-release','ice-release','fire-release','blade-swing','ward','blade-hit','arrow-hit','ice-hit','fire-hit','wall','hurt','kill','dodge','victory'] as const;
+export const SOUND_KINDS = ['bow-release','ice-release','fire-release','blade-swing','ward','blade-hit','arrow-hit','ice-hit','fire-hit','wall','hurt','kill','dodge','victory','brook'] as const;
 export type SoundKind = typeof SOUND_KINDS[number];
-export const duration = (kind: SoundKind): number => kind==='victory'?.48:kind==='kill'?.28:kind==='ward'?.25:kind==='ice-release'||kind==='fire-release'?.22:kind==='hurt'?.19:.14;
+export const duration = (kind: SoundKind): number => kind==='brook'?.1:kind==='victory'?.48:kind==='kill'?.28:kind==='ward'?.25:kind==='ice-release'||kind==='fire-release'?.22:kind==='hurt'?.19:.14;
 export function soundSamples(kind: SoundKind, sampleRate: number, variant=0): Float32Array {
   const seconds=duration(kind),out=new Float32Array(Math.floor(sampleRate*seconds));
   let seed=kind.split('').reduce((n,c)=>Math.imul(n,31)+c.charCodeAt(0),variant+1729),low=0,previous=0;
@@ -27,6 +27,7 @@ export function soundSamples(kind: SoundKind, sampleRate: number, variant=0): Fl
       case 'kill': value=(sine(150-90*u)*.38+low*.55)*Math.exp(-t*14);break;
       case 'dodge': value=(high*.10+low*.55)*Math.sin(Math.PI*u)*.7;break;
       case 'ward': value=(sine(392)*.2+sine(587.33)*.15)*Math.sin(Math.PI*u)*.65;break;
+      case 'brook': value=(low*.68+high*.04+sine(530+55*Math.sin(t*46))*.035)*Math.sin(Math.PI*u);break;
       case 'victory': value=(sine(u<.33?392:u<.66?493.88:587.33)*.3+sine(196)*.1)*Math.sin(Math.PI*u);break;
     }
     // Both endpoints ramp to zero; source stop also ramps its per-voice gain.
