@@ -1,4 +1,4 @@
-import {getDefinition,type Content,type EncounterDef,type Vec2} from './content.js';
+import {getDefinition,type Content,type Vec2} from './content.js';
 import {command,createState,type GameState} from './core.js';
 import {toProgressView,validateSave,Q2_LEDGER,type SaveSnapshot} from './progression.js';
 

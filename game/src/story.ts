@@ -54,6 +54,14 @@ export function roadReport(done:readonly string[]){
  return timber&&forest?'Дорога свободна от Соловья и чар. Следы обоза ведут к логову.':
    (timber?'Засека открыта. ':'Соловей держит засеку. ')+(forest?'Чары сняты.':'В чаще ещё действуют чары.');
 }
+export function storyLine(id:string,won:boolean,done:readonly string[]){
+ const end=done.includes('q11-r6');
+ if(id==='workshop'&&won&&end)return 'От перевала снова идут обозы. Скоро во всей долине зазвенят мои подковы!';
+ if(id==='crossing'&&!won&&done.includes('old-forge'))return 'Слышишь молот за рекой? Кузня уже работает. Осталось прогнать стража с моста.';
+ if(id==='q11-s1'&&won&&(done.includes('q11-r3')||done.includes('q11-r4')))return 'Жители вернулись в свои дома. '+roadReport(done);
+ if(id==='q11-s3'&&won&&end)return 'Добрыня провожает караван. «Теперь тут только ветер свистит».';
+ return won?scenes[id].after:scenes[id].before;
+}
 export function testimony(id:string,done:readonly string[]){
  const extra=id==='hill'?roadReport(done):id==='ford'?(done.includes('q11-r2')?'«Снова можно ехать домой короткой дорогой».':'Со стороны бани тянется лиловый пар.'):
   id==='bank'&&done.includes('old-bridge')?'Под настилом снова слышен плеск воды.':id==='oak'&&done.includes('q11-r4')?'Тот же знак был под чарами в чаще.':'';

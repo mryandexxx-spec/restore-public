@@ -1,4 +1,4 @@
-import {scenes,nearPoint,observations,roadReport,testimony} from './story.js';
+import {storyLine,scenes,nearPoint,observations,roadReport,testimony} from './story.js';
 import type {GameState} from './core.js';
 import type {SaveSnapshot} from './progression.js';
 import {encounterUnlocked} from './content.js';
@@ -27,11 +27,14 @@ export function storyPage(s:GameState,save:SaveSnapshot,topic:string){
   }
   if(scene&&e){
    const won=done.includes(e.restorationId),end=done.includes('q11-r6');
-   const story=won?scene.after:scene.before;
+   const story=storyLine(e.id,won,done);
+   const answer=e.id==='workshop'&&end?'Через перевал. Теперь дорога открыта, пленники вернулись.':
+     e.id==='crossing'&&won?(done.includes('old-forge')?'За мостом снова работает кузня Тихона.':'Перейдите по мосту к угасшей кузне Тихона.'):
+     won&&e.id!=='q11-s6'&&e.id.startsWith('q11')?roadReport(done):scene.answer;
    const reply=won&&['q11-s1','q11-s3','q11-s4'].includes(e.id)?roadReport(done):end&&e.id==='crossing'?'Марфа улыбается. «Из Лесоречья пришла весть. Люди живы!»':'';
    title.textContent=talk.label;
    panel.innerHTML=`<p>${won&&e.id==='q11-s1'?'Федот встречает вернувшихся жителей.':story}</p><p>${reply}</p>`+
-     (e.id==='q11-s6'&&!won?'':`<details><summary>${scene.question}</summary><p>${won&&e.id!=='q11-s6'&&e.id.startsWith('q11')?roadReport(done):scene.answer}</p></details>`);
+     (e.id==='q11-s6'&&!won?'':`<details><summary>${scene.question}</summary><p>${answer}</p></details>`);
    return;
   }
  }
@@ -41,11 +44,11 @@ export function storyPage(s:GameState,save:SaveSnapshot,topic:string){
    const scene=scenes[a.id];if(!scene)continue;
    const won=done.includes(a.restorationId),here=a.regionId===s.regionId;
    const seen=won||save.discoveries?.includes(a.id)||nearScene(s)?.id===a.id||save.discoveries?.includes('ford');
-   if(won)chronicle.push(`<p><b>${a.name}</b> · ${scene.after}</p>`);
+   if(won)chronicle.push(`<p><b>${a.name}</b> · ${storyLine(a.id,true,done)}</p>`);
    if(!here||scene.local&&!seen||!encounterUnlocked(a,done))continue;
    const tasks=availableActivities(s.content,save,a.id);
    if(tasks.length)local.push(`<article><b>${a.name} · на выбор</b><p>${tasks.map(t=>t.name).join(' или ')}</p><button class="secondary" data-route="${scene.place}">Показать на карте</button></article>`);
-   const entry=`<article><b>${a.name}${won?' ✓':''}</b><p>${won?'Место освобождено.':scene.before}</p><button class="secondary" data-route="${scene.place}">Показать на карте</button></article>`;
+   const entry=`<article><b>${a.name}${won?' ✓':''}</b><p>${won?'Место освобождено.':storyLine(a.id,false,done)}</p><button class="secondary" data-route="${scene.place}">Показать на карте</button></article>`;
    (scene.local?local:story).push(entry);
  }
  for(const id of save.discoveries??[])if(observations[id])chronicle.push(`<p><b>${observations[id].name}</b> · ${testimony(id,done)}</p>`);

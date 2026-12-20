@@ -47,7 +47,7 @@ const trial=labMode&&trialParam&&Object.hasOwn(trials,trialParam)?trialParam:nul
 import { chapterArenas } from './chapter-arenas.js';
 import {chapterAdventure,THICKET,SOURCE,CACHE} from './thicket.js';
 import {rhythm,combatOpening} from './rhythm.js';
-import {approaches,scenes} from './story.js';
+import {approaches,scenes,storyLine} from './story.js';
 const gameContent = regionMode?chapterAdventure(chapterArenas(bestiaryRegion(heroLab(ordinary)))):trial?bestiaryTrial(heroLab(ordinary),trial):labMode ? heroLab(ordinary) : factoryMode ? ordinary : rhythm(approaches(livingEvents(withActivities(chapterAdventure(chapterArenas(ordinary))))));
 
 const element = <T extends HTMLElement = HTMLElement>(id: string): T => {
@@ -289,7 +289,7 @@ function returnToWorld(): void {
   {
     renderer?.welcome(result.restorationId);
     const scene=scenes[state.content.encounters.find(e=>e.restorationId===result.restorationId)!.id];
-    if(scene){sound.play(scene.sound);notice(scene.after);}
+    if(scene){sound.play(scene.sound);notice(storyLine(result.encounterId,true,state.progress.restoredIds));}
   }
   modal = null; mapUI.reset(); resetInputs(); saveWorld(); updateUI();
 }
@@ -589,7 +589,7 @@ function updateUI(): void {
       picture.dataset.site=encounter.restorationId;
     }
     picture.classList.toggle('restored',repeat);
-    text('scout-consequence',encounter.activity?(site==='q11-s1'?'Федот передал две вести. Выберите один дозор.':'У засеки два свежих следа. Выберите одну охоту.'):!repeat&&scenes[encounter.id]?scenes[encounter.id].before:repeat?'Место останется свободным при любом исходе.':page?.effect??getDefinition(gameContent.restorations,encounter.restorationId).description);
+    text('scout-consequence',encounter.activity?(site==='q11-s1'?'Федот передал две вести. Выберите один дозор.':'У засеки два свежих следа. Выберите одну охоту.'):!repeat&&scenes[encounter.id]?storyLine(encounter.id,false,save.restoredIds):repeat?'Место останется свободным при любом исходе.':page?.effect??getDefinition(gameContent.restorations,encounter.restorationId).description);
     text('scout-status',preparingEncounter?'Готовим встречу…':repeat?'Место восстановлено':'После победы');
     const partyKey=save.checkpoint.squadIds.join('|');
     if(element('scout-party').dataset.signature!==partyKey){element('scout-party').dataset.signature=partyKey;element('scout-party').innerHTML=save.checkpoint.squadIds.map(id=>'<div>'+portrait(id,getDefinition(gameContent.heroes,id).name)+'<span>'+getDefinition(gameContent.heroes,id).name+'</span></div>').join('');}
@@ -620,7 +620,8 @@ function updateUI(): void {
     const encounter=getDefinition(gameContent.encounters,result.encounterId);
     const won=result.kind==='victory';
     const nextOuting=result.committed?outingAt(save,encounter.activity?.site??encounter.id):null;
-    const onward=nextOuting?.name??(won&&state.regionId===WORLD_MAP.id?
+    const onward=result.firstClear&&state.regionId===WORLD_MAP.id&&won?
+      chapterGuide(save.restoredIds).next+(nextOuting?' Ещё доступно · '+nextOuting.name:''):nextOuting?.name??(won&&state.regionId===WORLD_MAP.id?
       (save.restoredIds.includes('q11-r6')?'Дозор на Околице, Охота у засеки и Книга существ.':chapterGuide(save.restoredIds).next):'');
     show('result-next',result.committed&&!!onward);
     text('result-next',onward?'Доступно дальше · '+onward:'');
@@ -640,9 +641,9 @@ function updateUI(): void {
         picture.dataset.site=restored.id;
       }
       text('result-title',page.title);
-      text('resident',scenes[encounter.id]?.after??page.voice);
-      if(restored.id==='old-bridge')text('result-text','Прямая дорога открыта. Перейдите мост к угасшей мастерской.');
-      if(restored.id==='old-forge')text('result-text','Улучшайте оружие за припасы. Дальше — Карта → Отправиться в Лесоречье.');
+      text('resident',scenes[encounter.id]?storyLine(encounter.id,true,save.restoredIds):page.voice);
+      if(restored.id==='old-bridge')text('result-text',save.restoredIds.includes('old-forge')?'Мост открыт. До мастерской теперь ближе.':'Прямая дорога открыта. Перейдите мост к угасшей мастерской.');
+      if(restored.id==='old-forge')text('result-text',save.restoredIds.includes('q11-r6')?'Кузня снова снабжает путников. Здесь можно улучшить оружие.':'Улучшайте оружие за припасы. Дальше — Карта → Отправиться в Лесоречье.');
       if(restored.id==='q11-r6'){
         text('result-kicker','ЛЕСОРЕЧЬЕ · ГЛАВА ЗАВЕРШЕНА');
         text('result-text','Пленники свободны. Следующий регион пока недоступен.');

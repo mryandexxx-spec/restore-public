@@ -118,15 +118,19 @@ async function fight(source=false){
 }
 const wolfCaptures=new Set();
 async function returnWorld(){await until('result committed',s=>s.result?.committed);await page.locator('#return').waitFor({state:'visible'});const t=Date.now();await page.locator('#return').click();await until('world returned',s=>s.phase==='world'&&s.renderer.activeScene==='game-world');await record('return world',{transitionMs:Date.now()-t});}
-async function repeat(place,id,gain){
+async function repeat(place,id,gain,card='activity'){
  await goWorld(place);
  const before=await until('ready for another outing',s=>s.phase==='world'&&s.view.canScout);
  const site=before.view.encounter.id,mode=id.startsWith('watch')?'Дозор':'Охота';
  assert.equal(await page.locator('#explore').textContent(),'Разведать · '+mode);
  await page.locator('#explore').click();
- await until('default activity preview',s=>s.phase==='scout'&&s.view.encounter.id===id);
- assert.equal(await page.locator('#activity').getAttribute('aria-pressed'),'true');
- assert.equal(await page.locator('#activity').textContent(),({'hunt-woods':'Одноглазое','hunt-river':'Пересвист','hunt-trail':'Звериная тропа','watch-night':'Ночной налёт'})[id]+' · 2 энергии · +'+gain+' прип.');
+ await until('default activity preview',s=>s.phase==='scout'&&s.view.encounter.id===(card==='alternative'?'watch-forest':id));
+ if(card==='alternative'){
+   await page.locator('#alternative').click();
+   await until('chosen alternate task',s=>s.phase==='scout'&&s.view.encounter.id===id);
+ }
+ assert.equal(await page.locator('#'+card).getAttribute('aria-pressed'),'true');
+ assert.equal(await page.locator('#'+card).textContent(),({'hunt-woods':'Одноглазое','hunt-river':'Пересвист','hunt-trail':'Звериная тропа','watch-night':'Ночной налёт','watch-smoke':'Дым над дорогой'})[id]+' · 2 энергии · +'+gain+' прип.');
  await page.locator('#ordinary-repeat').click();
  await until('ordinary preview',s=>s.phase==='scout'&&s.view.encounter.id===site);
  assert.equal(await page.locator('#ordinary-repeat').getAttribute('aria-pressed'),'true');
@@ -141,7 +145,7 @@ async function repeat(place,id,gain){
    await page.locator('#explore').click();
    await until('reopened offline',s=>s.phase==='scout'&&s.view.encounter.id===id);
    await context.setOffline(false);
- }else await page.locator('#activity').click();
+ }else await page.locator('#'+card).click();
  await until('repeat preview',s=>s.phase==='scout'&&s.view.encounter.id===id);
  assert.equal(await page.locator('#enter').textContent(),mode+' · 2 энергии');
  assert.equal(await page.locator('#scout-reward').textContent(),'За победу · +'+gain+' припаса');
@@ -153,7 +157,7 @@ async function repeat(place,id,gain){
  const receipt=await page.locator('#result-reward').textContent();
  const next=await page.locator('#result-next').textContent();
  assert.equal(receipt,'Получено сейчас · '+gain+' припаса · Потрачено энергии 2');
- assert.equal(next,'Доступно дальше · '+({'hunt-woods':'Охота · Пересвист','hunt-river':'Охота · Звериная тропа','hunt-trail':'Охота · Одноглазое','watch-night':'Дозор · Лесная напасть'})[id]);
+ assert.equal(next,'Доступно дальше · '+({'hunt-woods':'Охота · Пересвист','hunt-river':'Охота · Звериная тропа','hunt-trail':'Охота · Одноглазое','watch-night':'Дозор · Лесная напасть','watch-smoke':'Дозор · Лесная напасть'})[id]);
  await returnWorld();
  const after=await snap();
  assert.equal(after.progress.balances.supplies,before.progress.balances.supplies+gain);
@@ -448,6 +452,8 @@ try{
    await repeat('barricade','hunt-river',2);
    await repeat('barricade','hunt-trail',3);
    await repeat('outskirts','watch-night',2);
+   // The optional bath was skipped. Meet Bannik through the newly rotated card.
+   await repeat('outskirts','watch-smoke',2,'alternative');
    await context.setOffline(true);
    await page.reload();await waitForControlledBoot(page,65000);
    const completed=await until('activities persist offline',s=>s.phase==='world');

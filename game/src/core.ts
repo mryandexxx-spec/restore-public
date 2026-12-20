@@ -202,7 +202,7 @@ export function getView(s: GameState) {
   const boss = heads?.find(e=>e.telegraph) ?? s.enemies.find(e => e.kind === 'boss' && e.hp > 0) ?? s.enemies.find(e => e.kind === 'boss') ?? null, combat = s.heroCombat[s.activeHeroId]!;
   const encounter = getEncounter(s) ?? nearby(s), hero = getActiveHero(s), weapon = getWeapon(s);
   const cooldowns: Cooldowns = { ...combat.cooldowns, swap: s.swapCooldown, dodge: s.dodgeCharges > 0 ? 0 : s.dodgeRechargeRemaining };
-  const service = s.content.restorations.find(r => r.regionId === s.regionId && r.kind === 'workshop' && s.progress.restoredIds.includes(r.id) && distance(s.player, r.point) <= 165) ?? null;
+  const service = s.content.restorations.find(r => r.regionId === s.regionId && r.kind === 'workshop' && s.progress.restoredIds.includes(r.id) && (distance(s.player, r.point) <= 165 || (r.id==='q11-r5'&&encounter?.restorationId===r.id&&canApproachEncounter(s.player,encounter)))) ?? null;
   return {
     phase: s.phase, hero, weapon, hp: s.player.hp, maxHp: s.player.maxHp, boss, bossHp: heads?.reduce((sum,e)=>sum+e.hp,0) ?? boss?.hp ?? 0, maxBossHp: heads?.reduce((sum,e)=>sum+e.maxHp,0) ?? boss?.maxHp ?? 0,
     encounter, cooldowns, ultimate: combat.ultimate, ultimateMax: s.content.combat.ultimateMax,
@@ -808,7 +808,7 @@ function lanes(s:GameState,which:AimSkill|'auto',direction:Vec2){
 }
 function refusal(s:GameState,check:CastCheck,range:number){
  const gap=check.target?Math.ceil(distance(s.player,check.target)-check.target.radius-range):0;
- return check.failure==='blocked'?'Обойдите преграду':check.failure==='away'?'Подойдите ещё на '+gap:
+ return check.failure==='blocked'?'Обойдите преграду':check.failure==='away'?(gap>100?'Подойдите ближе':'Подойдите ещё немного'):
    check.failure==='miss'?'Смените угол атаки':'Нет цели';
 }
 export type Reach='ready'|'away'|'blocked'|'miss'|'support'|'locked'|'empty';
@@ -841,12 +841,12 @@ export function skillPreview(s:GameState,which:AimSkill|'auto'):SkillPreview {
   const direction=aim?.direction??(lock?unit({x:lock.x-s.player.x,y:lock.y-s.player.y}):s.player.facing);
   const result=(status:Reach,short:string,text:string):SkillPreview=>({
     status,targetId:enemy.id,short:(boon==='Лечение'?'♥ ':boon?'✦ ':'')+short,
-    detail:(boon?boon+' · ':'')+Math.ceil(d)+' · '+text
+    detail:(boon?boon+' · ':'')+text
   });
   if(parry)return result('support',open&&gap<=0?'Ответ':'Блок',open&&gap<=0?'Ответ вблизи':'Вне досягаемости ответа');
   const blocked=()=>result('blocked','Стена','Обойдите преграду');
-  const away=()=>result('away','+'+gap,'Подойдите ещё на '+gap);
-  const ready=()=>result('ready','✓ '+Math.ceil(d),'Путь открыт');
+  const away=()=>result('away','Ближе',(gap>100?'Подойдите ближе':'Подойдите ещё немного'));
+  const ready=()=>result('ready','Готов','Путь открыт');
   const miss=()=>result('miss','Мимо','Вне прицела');
   if(s.tactics&&id==='yaga'&&which==='ability2'){
     const center=charmPlacement(s,direction,aim?aim.fraction:lock?clamp(distance(s.player,lock)/range,0,1):.45);
@@ -854,7 +854,7 @@ export function skillPreview(s:GameState,which:AimSkill|'auto'):SkillPreview {
     if(!open||!clearLine(center,enemy,walls))return blocked();
     if(aim&&gap>CHARM_RADIUS){
       const step=gap-CHARM_RADIUS;
-      return result('away','+'+step,'Подойдите ещё на '+step);
+      return result('away','Ближе',(step>100?'Подойдите ближе':'Подойдите ещё немного'));
     }
     return !aim&&gap>0?away():miss();
   }
@@ -903,7 +903,7 @@ export function approachHint(s:GameState, range:number):string {
   if(!target)return 'Дождитесь цели';
   if(!clearLine(s.player,target,getZone(s).walls))return 'Обойдите преграду';
   const gap=Math.ceil(distance(s.player,target)-target.radius-range);
-  return gap>0?'Подойдите ещё на '+gap:'';
+  return gap>0?(gap>100?'Подойдите ближе':'Подойдите ещё немного'):'';
 }
 
 function beginAbility(s: GameState, which: AimSkill, explicitAim?: Vec2, fraction?: number): void {

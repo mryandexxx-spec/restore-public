@@ -149,7 +149,7 @@ export class MapUI {
     continue;
    }
    this.pins.push({...p,id});
-   const name=(done?'✓ ':'')+(event||short[id]||place.name);
+   const name=(done?'✓ ':'')+((short[id]??place.name)+(event?' · '+event:''));
    c.font='bold '+(chosen?13:12)+'px Georgia,serif';c.textAlign='center';
    const width=Math.ceil(c.measureText(name).width)+10;
    const x=Math.max(width/2+2,Math.min(w-width/2-2,p.x));
@@ -244,7 +244,7 @@ export class MapUI {
    crossing:done.includes('old-bridge')?'Мост восстановлен. Дорога открыта.':'Победите стража, чтобы починить мост.',
    workshop:done.includes('old-forge')?'Мастерская открыта. Улучшайте оружие.':'Восстановите мастерскую за рекой.'
   }:world?guide.hints:{
-    secret:state.progress.rewardedIds.includes(CACHE)?'Припасы уже получены.':legacy?'После победы получите 1 припас.':'После победы получите 2 припаса.',
+    secret:state.practice?'Тренировка · тайник не выдаёт припасов.':state.progress.rewardedIds.includes(CACHE)?'Припасы уже получены.':legacy?'После победы получите 1 припас.':'После победы получите 2 припаса.',
     ruins:opened?'Эхо источника отключено.':'Разбейте печать, чтобы убрать эхо.',
     hut:visited.includes('hut')?'Засов к гребню открыт.':'У избы можно открыть путь к гребню.',
     glade:visited.includes('glade')?'Открыт путь к избе.':'На поляне можно открыть путь к избе.',

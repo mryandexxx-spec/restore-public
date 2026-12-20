@@ -40,3 +40,5 @@
  #app[data-phase=world] .interaction:has(#talk:not([hidden])){left:auto;right:max(15px,env(safe-area-inset-right));bottom:82px;transform:none;width:190px}
  #app[data-phase=world] .interaction:has(#talk:not([hidden])) button{font-size:13px}
 }
+#app[data-phase=world] .interaction:has(#workshop-open:not([hidden])){width:210px}
+#app[data-phase=world] .interaction:has(#workshop-open:not([hidden])) :is(#explore,#workshop-open){width:100%;min-height:56px}

@@ -5,6 +5,7 @@ import {practiceOptions,type Team} from './practice.js';
 const select=(id:string)=>document.getElementById(id) as HTMLSelectElement;
 export function setupPractice(content:Content,save:SaveSnapshot,site:string,preferred:string,team?:Team){
  const stage=select('practice-stage'),rows=document.getElementById('practice-team')!;
+ stage.disabled=!!team;
  const options=practiceOptions(content,save,site);
  stage.replaceChildren(...options.map(e=>new Option(e.name,e.id)));
  if(options.some(e=>e.id===preferred))stage.value=preferred;
@@ -27,7 +28,10 @@ export function setupPractice(content:Content,save:SaveSnapshot,site:string,pref
    const key=item??save.equipment[hero.id];if(key)items.value=key;
   };
   if(initial[i])heroes.value=initial[i].hero;
-  heroes.onchange=()=>refresh();refresh(initial[i]?.item);row.append(heroes,items);rows.append(row);
+  const note=document.createElement('small');
+  const describe=()=>{note.textContent=heroes.value?heroes.selectedOptions[0]!.text+' — '+(items.selectedOptions[0]?.text??'Нужно оружие'):'';};
+  heroes.onchange=()=>{refresh();describe();};items.onchange=describe;
+  refresh(initial[i]?.item);describe();row.append(heroes,items,note);rows.append(row);
  }
 }
 export function readPractice(){

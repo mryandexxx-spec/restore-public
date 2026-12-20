@@ -57,3 +57,12 @@
 #scout-panel .bookfoot:has(#practice-open:not([hidden])) button,#practice-result button,#scout-modes button{min-width:0;padding:4px;font-size:13px;overflow-wrap:anywhere;line-height:1.2}
 #practice-result .bookfoot button{flex:1}
 #result-panel .bookfoot:has(#retry-paid:not([hidden])) button{flex:1;min-width:0;padding:5px;font:700 13px/1.2 system-ui}
+
+#scout-modes button.secondary::before{display:none}
+#scout-modes button.secondary{background:#ffefc6;color:#42301e;border:1px solid #996534;border-radius:6px;min-height:44px}
+#scout-modes button.secondary[aria-pressed=true]{background:#24483a;color:#fff4d2;box-shadow:inset 0 0 0 2px #e6b66e}
+#practice-team small{grid-column:1/-1;line-height:1.3}
+@media (orientation:portrait){
+ #scout-panel .bookfoot:has(#practice-open:not([hidden])){grid-template-columns:1fr 1fr}
+ #scout-panel .bookfoot:has(#practice-open:not([hidden])) #enter{grid-column:auto}
+}

@@ -142,9 +142,11 @@ export function createRenderer(host: HTMLElement, options: RendererOptions): Ren
     private arenaArt: ArenaArtLayer | null = null;
     private focus: Vec2 | null = null;
     private impulse = new CameraImpulse();
+    private lastPractice?:GameState["practice"];
     private resizing = () => this.fitCamera();
     constructor(readonly location: Location) { super('game-' + location); }
     create(): void {
+      this.lastPractice=options.getState().practice;
       active = this; this.views.clear(); this.paintedViews.clear(); this.dragon=undefined;this.wolfViews.clear();this.sourceViews.clear();this.bodies.clear(); this.wallBodies = [];
       this.wallsSignature = this.layoutSignature = ''; this.scenery = []; this.focus = null; this.impulse.reset(options.getState()); this.worldArt = null; this.arenaArt = null;
       this.physics.disableUpdate(); this.physics.world.setFPS(60);
@@ -167,6 +169,8 @@ export function createRenderer(host: HTMLElement, options: RendererOptions): Ren
     update(time: number, delta: number): void {
       if (destroyed || contextLost) return;
       try {
+        const training=options.getState().practice;
+        if(training&&this.lastPractice!==training){this.lastPractice=training;this.clearFeedback();this.focus=null;}
         options.onFrame(time);
         const state = options.getState();
         if (locationFor(state) !== this.location) { this.scene.start('game-' + locationFor(state)); return; }
