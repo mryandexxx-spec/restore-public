@@ -28,6 +28,7 @@ export interface EnemyDef {
 export interface ArenaDef { id: string; name: string; zone: ZoneDef }
 export interface EnemySpawn extends Vec2 { id: string; enemyId: string }
 export interface EncounterDef extends Vec2 {
+  oldEntry?:Vec2 & {radius:number};
   activity?:{site:string;supplies:number};
   requiredRestoredIds?: string[]; objectiveSpawnIds?: string[]; activationRange?: number;
   /** Ordered, nonempty groups of unique spawn IDs. All earlier waves must be cleared; a final-wave objective may name a subset. */

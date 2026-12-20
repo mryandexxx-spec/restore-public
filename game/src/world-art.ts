@@ -208,6 +208,8 @@ export function buildWorldArt(scene: Phaser.Scene, ground: Phaser.GameObjects.Gr
     own(shadow.root.setPosition(p.x,p.y).setDepth(-5800));
     treeOccluders.push(person);
   };
+  resident('weaver',{x:338,y:438});
+  resident('farmer',{x:813,y:327});
   if(bridgePoint&&bridgeRestored){
     resident('weaver',{x:bridgePoint.x-108,y:bridgePoint.y-160});
     const p=project(bridgePoint.x,bridgePoint.y);

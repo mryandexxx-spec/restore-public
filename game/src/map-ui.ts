@@ -191,7 +191,11 @@ export class MapUI {
   const key=[reliefKey,visited.includes('hut'),visited.includes('glade')].join('|');
   if(this.key!==key){
    if(this.map!==undefined&&this.map.id!==base.id)this.manual='';
-   this.key=key;this.map=revealed(base,visited);this.walls=getZone(state).walls;
+   this.key=key;this.map=revealed(base,visited);
+   if(world&&!home)this.map={...this.map,places:this.map.places.map(place=>{
+     const stage=state.content.encounters.find(e=>e.id===place.encounterId);
+     return stage?.oldEntry?{...place,x:stage.x,y:stage.y}:place;
+   })};this.walls=getZone(state).walls;
    this.gates=passages(this.map,state.content,this.walls);
    this.guide=chapterGuide(done);
    this.locked=new Set(this.map.places.filter(p=>{
@@ -201,7 +205,7 @@ export class MapUI {
    // The two session latches change only the gate symbols and route.
    if(this.reliefKey!==reliefKey){
     const start=performance.now();
-    this.reliefScale=paintLand(this.sheet,this.map,state.content,done,textures);
+    this.reliefScale=paintLand(this.sheet,world?base:this.map,state.content,done,textures);
     this.reliefKey=reliefKey;
     this.metrics.bakeMs+=performance.now()-start;this.metrics.builds++;
    }
@@ -210,7 +214,7 @@ export class MapUI {
   const map=this.map!,guide=this.guide;
   this.marked=world?home?new Set(map.places.filter(p=>done.includes('old-'+(p.id==='crossing'?'bridge':'forge'))).map(p=>p.id)):guide.cleared:new Set(visited);
   const place=this.target=map.places.find(p=>p.id===this.manual)??(home?map.places.find(p=>!this.marked.has(p.id)):
-   !world?map.places.at(-1):done.includes('q11-r6')?undefined:worldDestination(state.content,done));
+   !world?map.places.at(-1):done.includes('q11-r6')?undefined:map.places.find(p=>p.id===worldDestination(state.content,done).id));
   const {x,y,facing}=state.player;
   this.player={x,y};this.heading=angle(project(facing.x,facing.y));
   const routeKey=[place?.id,Math.floor(x/40),Math.floor(y/40)].join('|');
@@ -219,7 +223,7 @@ export class MapUI {
    this.route=place?itinerary(map,this.walls,this.player,place):[];
    this.lastRoute=routeKey;
   }
-  const next=this.route[0],near=place&&Math.hypot(place.x-x,place.y-y)<(home?75:128);
+  const next=this.route[0],near=place&&Math.hypot(place.x-x,place.y-y)<(home?75:world?83:128);
   const arrow=next&&!near;
   if(arrow)this.compass.style.setProperty('--bearing',angle(project(next.x-x,next.y-y))+'rad');
   this.compass.classList.toggle('travel-link',!arrow);

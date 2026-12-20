@@ -1,3 +1,5 @@
+import {life} from "./life.js";
+import {scenes} from './story.js';
 import {drawSigns} from './battle-display.js';
 import {paintPage,celebration,lightSweep} from './homecoming.js';
 import {SectionLandscape,stateMap} from './graybox-art.js';
@@ -130,6 +132,7 @@ export function createRenderer(host: HTMLElement, options: RendererOptions): Ren
     private occluders:string[]=[];
     private heroFoot:Vec2|null=null;
     private feedbackInk!: Phaser.GameObjects.Graphics;
+    private nature!: Phaser.GameObjects.Graphics;
     private warningInk!: Phaser.GameObjects.Graphics;
     private projectileFeel!: ProjectileFeel;
     private feedback = new FeedbackTimeline(feedbackBaseline);
@@ -144,6 +147,7 @@ export function createRenderer(host: HTMLElement, options: RendererOptions): Ren
       active = this; this.views.clear(); this.paintedViews.clear(); this.dragon=undefined;this.wolfViews.clear();this.sourceViews.clear();this.bodies.clear(); this.wallBodies = [];
       this.wallsSignature = this.layoutSignature = ''; this.scenery = []; this.focus = null; this.impulse.reset(options.getState()); this.worldArt = null; this.arenaArt = null;
       this.physics.disableUpdate(); this.physics.world.setFPS(60);
+      this.nature=this.add.graphics().setDepth(-200);
       this.ground = this.add.graphics().setDepth(-10000);
       this.effects = this.add.graphics().setDepth(10000);
       this.feedbackInk = this.add.graphics().setDepth(10002);
@@ -444,6 +448,7 @@ export function createRenderer(host: HTMLElement, options: RendererOptions): Ren
       for(const [id,v]of this.wolfViews)if(!ids.has(id)){v.body.destroy();v.health.destroy();this.wolfViews.delete(id);}
       for(const [id,v]of this.sourceViews)if(!ids.has(id)){v.body.destroy();v.health.destroy();this.sourceViews.delete(id);}
       this.effects.clear(); this.feedbackInk.clear(); this.warningInk.clear();
+      life(this.nature.clear(),s,reducedMotion.matches?0:s.time,welcome);
       if (artPilot) drawCombatArt(this.effects, s, projectileBaseline, feedbackBaseline);
       else for(const effect of s.effects){if(effect.kind==='dodge-dust'||!feedbackBaseline&&(effect.kind==='telegraph'||effect.kind==='slash'||effect.kind==='hit'||effect.melee))continue;if(effect.kind==='projectile-expire'||effect.projectile&&!projectileBaseline)continue;const p=project(effect.x,effect.y),alpha=Math.min(1,Math.max(0,effect.ttl/effect.maxTtl)),w=effect.radius*2*ISO_X*Math.SQRT2,h=effect.radius*2*ISO_Y*Math.SQRT2;
         this.effects.fillStyle(effect.color,effect.kind==='telegraph'?.13+.2*(1-alpha):alpha*.18).fillEllipse(p.x,p.y,w,h).lineStyle(effect.kind==='slash'?5:2.5,effect.color,.85*alpha+.1).strokeEllipse(p.x,p.y,w,h);
@@ -513,11 +518,12 @@ export function createRenderer(host: HTMLElement, options: RendererOptions): Ren
       let focus=this.cameraTarget(s);
       if(welcome&&this.location==='world'){
         const {origin,point,start,region}=welcome,age=s.time-start;
-        if(age>2.2||s.phase!=='world'||region!==s.regionId||reducedMotion.matches||
+        const duration=scenes[s.content.encounters.find(e=>e.restorationId===welcome?.id)!.id]?.duration??2.2;
+        if(age>duration||s.phase!=='world'||region!==s.regionId||reducedMotion.matches||
             Math.hypot(s.player.x-origin.x,s.player.y-origin.y)>14)welcome=null;
         else{
-          lightSweep(this.effects,point,age);
-          const weight=.52*Math.sin(Math.PI*age/2.2);
+          lightSweep(this.effects,point,age*2.2/duration);
+          const weight=.52*Math.sin(Math.PI*age/duration);
           focus=this.safeCameraFocus(s,{x:focus.x+(point.x-focus.x)*weight,y:focus.y+(point.y-50-focus.y)*weight});
         }
       }

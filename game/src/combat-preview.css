@@ -28,3 +28,7 @@
 #app .synergy:after{display:block;position:absolute;content:'✦';right:0;top:0;line-height:16px;width:16px;font-size:14px;color:#332517;background:#ffdc72;border-radius:50%}
 #app #dodge{height:44px;padding-block:0}
 #app .ability span{font-size:10px;overflow-wrap:normal}
+#app .interaction:has(#talk:not([hidden])){flex-direction:column;gap:3px}
+#app .interaction #talk,#app .interaction:has(#talk:not([hidden])) button{min-height:44px;padding:4px;font-size:14px}
+#story-body{line-height:1.55;padding:0 6px 12px;color:#392c19}
+#story-body summary{padding:10px 0;font-weight:bold}

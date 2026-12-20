@@ -64,6 +64,8 @@ export function landmarks(map:PlayableMap):Landmark[] {
   at('village',166,-246,155,'market','q11-r1',undefined,true);
   at('village',-245,114,40,'weaver','q11-r1',undefined,true);
   at('village',244,-163,38,'farmer','q11-r1',undefined,true);
+  at('outskirts',-48,-175,41,'farmer');
+  at('outskirts',-140,-220,176,'abandoned','q11-r1','home');
   at('outskirts',95,-280,174,'logs','q11-r1','market');
   at('outskirts',245,-169,40,'weaver','q11-r1',undefined,true);
   at('bath',40,-280,240,'bath','q11-r2');

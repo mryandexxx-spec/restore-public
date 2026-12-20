@@ -1,3 +1,4 @@
+import {nearScene,storyPage} from './story-ui.js';
 import {displayBattle} from './battle-display.js';
 import {chapterGuide,worldDestination} from './map-navigation.js';
 import {grayboxContent} from './graybox-content.js';
@@ -45,7 +46,8 @@ const trialParam=new URLSearchParams(location.search).get('bestiary');
 const trial=labMode&&trialParam&&Object.hasOwn(trials,trialParam)?trialParam:null;
 import { chapterArenas } from './chapter-arenas.js';
 import {chapterAdventure,THICKET,SOURCE,CACHE} from './thicket.js';
-const gameContent = regionMode?chapterAdventure(chapterArenas(bestiaryRegion(heroLab(ordinary)))):trial?bestiaryTrial(heroLab(ordinary),trial):labMode ? heroLab(ordinary) : factoryMode ? ordinary : withActivities(chapterAdventure(chapterArenas(ordinary)));
+import {approaches,scenes} from './story.js';
+const gameContent = regionMode?chapterAdventure(chapterArenas(bestiaryRegion(heroLab(ordinary)))):trial?bestiaryTrial(heroLab(ordinary),trial):labMode ? heroLab(ordinary) : factoryMode ? ordinary : approaches(withActivities(chapterAdventure(chapterArenas(ordinary))));
 
 const element = <T extends HTMLElement = HTMLElement>(id: string): T => {
   const found = document.getElementById(id); if (!found) throw new Error('Missing UI element: ' + id); return found as T;
@@ -66,7 +68,7 @@ const id = () => 'op-' + crypto.randomUUID();
 const runId='run-'+crypto.randomUUID();
 
 const clock = new FixedClock(), sound = new SoundPort(new URLSearchParams(location.search).get('sensory') === 'before'), combatCues = new CombatCues();
-type Modal = 'collection' | 'workshop' | 'settings' | 'map' | 'guide' | null;
+type Modal = 'collection' | 'workshop' | 'settings' | 'map' | 'guide' | 'story' | null;
 type Pending = { operation: Operation; after(result: CommitResult): void; purchase: boolean };
 let state: GameState | null = null, save: SaveSnapshot | null = null, store: GameStore | null = null;
 let renderer: RendererHandle | null = null, platform: PlatformHandle | null = null, commerce: CommercePort | null = null;
@@ -462,6 +464,10 @@ function updateUI(): void {
   const liberated=destination&&state.progress.restoredIds.includes('q11-r6');
   text('objective',travel?'Отправьтесь в Лесоречье':liberated?'Свободный перевал':next?.id==='q11-s6'?'Путь к логову открыт':next?next.name:destination?'Путь к логову открыт':'Долина оживает');
   text('objective-hint',travel?'Карта → Отправиться в Лесоречье. '+chapterGuide(save.restoredIds).next:liberated?'Глава завершена. Следующий регион пока закрыт. В разведке доступны Дозор на Околице и Охота в засеке.':next?.id==='q11-s6'?'Логово Горыныча — к востоку от Обзорного холма.':destination&&!next?'Идите к востоку от Обзорного холма. Баня и двор остаются добровольными.':destination&&state.progress.restoredIds.includes('q11-r1')&&!state.progress.restoredIds.includes('q11-r3')&&!state.progress.restoredIds.includes('q11-r4')?'Выберите засеку или чащу. Для Дозора разведайте Околицу снова.':next?(view.canScout&&view.encounter?.id===next.id?'Разведайте угрозу и решите, готовы ли войти.':next.objective):'Используйте мастерскую и попробуйте другой стиль боя.');
+  show('story-panel',modal==='story'&&!currentError);
+  const local=nearScene(state);
+  show('talk',!!local);
+  if(local)text('talk',scenes[local.id].npc.split(' · ')[0]+' · Поговорить');
   show('journey', !combat && state.phase !== 'result'); show('battle-top', combat); const warning=view.boss?.telegraph;
   const namedMove=warning?.move&&eliteLabels[warning.move];
   const heart=state.enemies.find(e=>e.definitionId===SOURCE&&e.telegraph);
@@ -482,7 +488,7 @@ function updateUI(): void {
   const repeat=state.progress.restoredIds.includes(view.encounter?.restorationId??'');
   const extra=view.canScout&&repeat&&view.encounter?outingAt(save,view.encounter.id):null;
   const label=extra?outingName(extra):'Повтор';
-  text('explore', view.canScout ? 'Разведать' + (repeat ? ' · '+label : '') : 'Подойдите к цели');
+  text('explore', view.canScout ? (repeat?'Разведать · '+label:scenes[view.encounter!.id]?.action??'Разведать') : 'Подойдите к цели');
   show('workshop-open', state.phase === 'world' && !!view.service); button('workshop-open').disabled = !canAct() || userPaused || !!modal;
   show('cancel-aim', !!view.aim); button('retreat').disabled = !canAct() || !!modal || userPaused;
   button('collection-open').disabled = !view.canEquip || !canAct() || userPaused;
@@ -555,7 +561,7 @@ function updateUI(): void {
       picture.dataset.site=encounter.restorationId;
     }
     picture.classList.toggle('restored',repeat);
-    text('scout-consequence',repeat?'Место останется свободным при любом исходе.':page?.effect??getDefinition(gameContent.restorations,encounter.restorationId).description);
+    text('scout-consequence',!repeat&&scenes[encounter.id]?scenes[encounter.id].before:repeat?'Место останется свободным при любом исходе.':page?.effect??getDefinition(gameContent.restorations,encounter.restorationId).description);
     text('scout-status',preparingEncounter?'Готовим встречу…':repeat?'Место восстановлено':'После победы');
     const partyKey=save.checkpoint.squadIds.join('|');
     if(element('scout-party').dataset.signature!==partyKey){element('scout-party').dataset.signature=partyKey;element('scout-party').innerHTML=save.checkpoint.squadIds.map(id=>'<div>'+portrait(id,getDefinition(gameContent.heroes,id).name)+'<span>'+getDefinition(gameContent.heroes,id).name+'</span></div>').join('');}
@@ -606,7 +612,7 @@ function updateUI(): void {
         picture.dataset.site=restored.id;
       }
       text('result-title',page.title);
-      text('resident',page.voice);
+      text('resident',scenes[encounter.id]?.after??page.voice);
       if(restored.id==='old-bridge')text('result-text','Прямая дорога открыта. Перейдите мост к угасшей мастерской.');
       if(restored.id==='old-forge')text('result-text','Улучшайте оружие за припасы. Дальше — Карта → Отправиться в Лесоречье.');
       if(restored.id==='q11-r6'){
@@ -678,6 +684,12 @@ function selectOuting(ordinary:boolean){
 }
 button('activity').addEventListener('click',()=>selectOuting(false));
 button('ordinary-repeat').addEventListener('click',()=>selectOuting(true));
+function readStory(topic:string){
+ if(!state||!save||!canAct()||state.phase!=='world')return;
+ storyPage(state,save,topic);openModal('story');
+}
+button('talk').onclick=()=>readStory('talk');
+button('story-close').onclick=button('story-done').onclick=()=>openModal(null);
 button('settings-open').addEventListener('click', () => openModal('settings'));
 button('settings-close').addEventListener('click', () => openModal(null));
 for (const fps of [30, 60] as const) button('fps' + fps).addEventListener('click', () => {

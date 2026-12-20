@@ -28,6 +28,7 @@
     "src/actor-assets.ts",
     "src/core.ts",
     "src/battle-status.ts",
+    "src/story.ts",
     "src/clock.ts",
     "src/progression.ts",
     "src/persistence.ts",

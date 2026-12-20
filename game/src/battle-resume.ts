@@ -3,7 +3,7 @@ import {LAIR,roleOf} from './gorynych.js';
 import {ECHO_DELAY} from './elite.js';
 import {LIFE_BUDGET,moves,patterns} from './bestiary.js';
 import type {Content,ProgressView,Vec2} from './content.js';
-import {canStand,getDefinition} from './content.js';
+import {canApproachEncounter,canStand,getDefinition} from './content.js';
 import {getMap} from './graybox-layout.js';
 import {createState,command,getZone,FIXED_DT,CHARM_RADIUS,type Actor,type GameState,type Result,type Enemy} from './core.js';
 export const BATTLE_RESUME_VERSION=1;
@@ -67,6 +67,11 @@ export function restoreBattle(content:Content,progress:ProgressView,raw:unknown,
  // Pre-layout saves have no arena key. Keep their entire encounter for this attempt only.
  if(stage.previous&&(b.arenaId===undefined||b.arenaId===stage.previous.arenaId)){
    content={...content,encounters:content.encounters.map(e=>e===stage?stage.previous!:e)};
+ }
+ // Previously reserved trips can return to their old clearing. New entries
+ // always use current geometry in begin-encounter and initialBattle.
+ if(content===current&&stage.oldEntry&&!canApproachEncounter(progress.point,stage)){
+   content={...content,encounters:content.encounters.map(e=>e===stage?{...stage,...stage.oldEntry}:e)};
  }
  const s=createState(content,progress),encounter=getDefinition(content.encounters,b.encounterId);
  if(content!==current)s.currentContent=current;
