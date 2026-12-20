@@ -1,5 +1,5 @@
 import {canRecord,observations,scenes} from './story.js';
-import {activityAt} from './activities.js';
+import {activityAt,availableActivities,pool} from './activities.js';
 import {guide,observeBattle,type Species} from './field-guide.js';
 import {LAIR} from './gorynych.js';
 import {THICKET,CACHE} from './thicket.js';
@@ -37,6 +37,7 @@ export interface SaveSnapshot {
   discoveries?:string[];
   costumes?: Record<string, Costume>;
   guide?:Partial<Record<Species,number>>;
+  offers?:Record<string,string[]>;
   energyAt?:number; attemptLedger?:Record<string,AttemptRecord>;
 }
 export interface LedgerConfig {
@@ -162,6 +163,13 @@ export function validateSave(value: unknown, content: Content = DEFAULT_CONTENT,
     return parent?!rewarded.includes(parent):!content.encounters.some(e=>e.rewardId===id&&restored.includes(e.restorationId));
   })) fail('corrupt', 'Restoration and first-clear reward ownership disagree');
   const save = value as unknown as SaveSnapshot;
+  if(save.offers!==undefined){
+   if(!record(save.offers))fail('corrupt','Invalid selection');
+   for(const [site,ids] of Object.entries(save.offers)){
+    const choices=pool(content,site);
+    if(!uniqueIds(ids)||ids.length!==2||!ids.every(id=>choices.some(e=>e.id===id&&e.edition&&restored.includes(e.restorationId))))fail('corrupt','Invalid activity selection');
+   }
+  }
   if(save.discoveries!==undefined&&(!uniqueIds(save.discoveries)||save.discoveries.some(id=>!Object.hasOwn(observations,id)&&!scenes[id]?.local)))fail('corrupt','Invalid journal evidence');
   if(value.guide!==undefined&&(!record(value.guide)||Object.entries(value.guide).some(([id,count])=>!own(guide,id)||!integer(count))))fail('corrupt','Invalid field guide');
   if (value.costumes !== undefined) {
@@ -192,7 +200,9 @@ export function validateSave(value: unknown, content: Content = DEFAULT_CONTENT,
     if(session.attempt!==undefined){
       if(!config.attempts||!record(session.attempt)||!validId(session.attempt.runId)||encounter.tacticalRules!=='reference-v1')fail('corrupt','Invalid attempt session');
       if(own(session.attempt,'rewardTable')&&session.attempt.rewardTable!==2)fail('corrupt','Unknown reward table');
-      if(encounter.activity&&activityAt(content,save,encounter.activity.site)?.id!==encounter.id)fail('corrupt','Reserved activity is out of rotation');
+      if(encounter.activity&&!(save.session!.attempt!.resume?.edition?
+       availableActivities(content,save,encounter.activity.site).includes(encounter):
+       !save.offers?.[encounter.activity.site]&&activityAt(content,save,encounter.activity.site)===encounter))fail('corrupt','Reserved activity is out of rotation');
       try{const battle=restoreBattle(content,toProgressView(save),session.attempt.resume);if(battle.encounterId!==session.encounterId)fail('corrupt','Attempt encounter mismatch');}catch(cause){fail('corrupt',cause instanceof Error?cause.message:'Invalid battle checkpoint');}
     }
   }
@@ -410,7 +420,7 @@ export function applyAction(current: SaveSnapshot, action: SaveAction, content: 
       const encounter = content.encounters.find(e => e.id === action.encounterId);
       if (!encounter || encounter.regionId !== action.checkpoint.regionId) fail('content-mismatch', 'Encounter is unavailable in this region');
       if (!encounterUnlocked(encounter,save.restoredIds)) fail('session','Complete the road prerequisites first');
-      if(encounter.activity&&(!config.attempts||activityAt(content,save,encounter.activity.site)?.id!==encounter.id))fail('session','Activity unavailable');
+      if(encounter.activity&&(!config.attempts||!availableActivities(content,save,encounter.activity.site).includes(encounter)))fail('session','Activity unavailable');
       if (!canApproachEncounter(action.checkpoint.point, encounter)) fail('session', 'Move to the encounter before entering');
       save.checkpoint = copyCheckpoint(action.checkpoint); readySquad(save);
       save.session = { id: action.sessionId, encounterId: encounter.id, checkpoint: copyCheckpoint(save.checkpoint) };
@@ -462,6 +472,15 @@ export function applyAction(current: SaveSnapshot, action: SaveAction, content: 
         if(reservation.status!=='reserved')fail('session','Attempt already settled');
         const spent=action.outcome==='defeat'?reservation.defeatCost:reservation.cost;
         credit(save,config.attempts.resourceId,reservation.cost-spent);
+        if(action.outcome==='victory'&&encounter.activity){
+          const site=encounter.activity.site,choices=pool(content,site);
+          if(choices.length===3&&choices.every(e=>e.edition)){
+            const pair=availableActivities(content,save,site);
+            const third=choices.find(e=>!pair.includes(e))!;
+            // Retired single patrol has no one-to-one successor.
+            if(pair.includes(encounter))(save.offers??={})[site]=[pair.find(e=>e!==encounter)!.id,third.id];
+          }
+        }
         Object.assign(reservation,{status:'settled',spent,outcome:action.outcome});
         // Time while fully reserved cannot be reused after settlement.
         if(save.balances[config.attempts.resourceId]===config.attempts.capacity)save.energyAt=Math.max(save.energyAt!,now);

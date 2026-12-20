@@ -1,3 +1,4 @@
+import {arrivalPoints} from './core.js';
 import {life} from "./life.js";
 import {scenes} from './story.js';
 import {drawSigns} from './battle-display.js';
@@ -474,8 +475,8 @@ export function createRenderer(host: HTMLElement, options: RendererOptions): Ren
       drawSigns(this.effects,s,this.cameras.main.zoom);
       this.projectileFeel.update(this.effects, s);
       if (!feedbackBaseline) { drawFeedback(this.feedbackInk, this.feedback, reducedMotion.matches, fpsLimit); drawWarnings(this.warningInk, s); }
-      if(s.waveArrival){
-        const p=project(s.waveArrival.x,s.waveArrival.y);
+      if(s.waveArrival)for(const lane of arrivalPoints(s)){
+        const p=project(lane.x,lane.y);
         const size=90+45*(s.waveArrival.tick-s.tick)/90;
         this.warningInk.lineStyle(5,0x4c2634).strokeEllipse(p.x,p.y,size,size*.5)
           .lineStyle(2,0xffd69a).strokeEllipse(p.x,p.y,size,size*.5);

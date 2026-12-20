@@ -288,6 +288,13 @@ function spawnWave(s: GameState, encounter: EncounterDef, index: number): Enemy[
     return { ...(encounter.arenaId===THICKET&&def.kind==='mob'?{watch:{mode:'guard' as const,last:{x:spawn.x,y:spawn.y},until:0}}:{}), id: 'enemy:' + encounter.id + ':' + spawn.id, definitionId: def.id, x: spawn.x, y: spawn.y, radius: def.radius, hp: def.maxHp, maxHp: def.maxHp, facing: { x: -1, y: 0 }, pose: 'idle' as const, poseTime: 0, poseRemaining: 0, kind: def.kind, ...(def.art?{art:def.art}:{}), ...(def.art==='bestiary'?{cycle:cycleFor(def.id)}:{}), color: def.color, damage: def.damage, attackCooldown: 1, telegraph: null };
   });
 }
+// One committed lane determines both flanks, including after reload.
+export function arrivalPoints(s:GameState){
+ const a=s.waveArrival;
+ if(!a)return [];
+ const e=getEncounter(s);
+ return e?.edition&&e.activity&&e.waveSpawnIds?[a,{x:a.x,y:e.enemySpawns[2]!.y}]:[a];
+}
 /** A single authoritative objective transition per tick. No rewards or combat reset between waves. */
 function advanceObjective(s: GameState): boolean {
   const encounter = getEncounter(s);
@@ -306,7 +313,8 @@ function advanceObjective(s: GameState): boolean {
       if(!s.waveArrival){
         const spawn=encounter.enemySpawns.find(p=>p.id===waves[index+1]![0])!;
         // Announce a fixed lane away from the party. Do not track a moving hero.
-        const lane=distance(s.player,spawn)<350?getZone(s).spawn:spawn;
+        const lane=encounter.activity&&encounter.edition?
+          {x:s.player.x>512?122:spawn.x,y:spawn.y}:distance(s.player,spawn)<350?getZone(s).spawn:spawn;
         s.waveArrival={tick:s.tick+encounter.waveWarningTicks,x:lane.x,y:lane.y};
         s.targetId=null;
       }
@@ -315,7 +323,7 @@ function advanceObjective(s: GameState): boolean {
     s.waveIndex = index + 1;
     const arriving=spawnWave(s, encounter, s.waveIndex);
     if(s.waveArrival){
-      arriving[0]!.x=s.waveArrival.x;arriving[0]!.y=s.waveArrival.y;
+      arrivalPoints(s).forEach(({x,y},i)=>Object.assign(arriving[i]!,{x,y}));
       delete s.waveArrival;
     }
     s.enemies.push(...arriving);

@@ -172,7 +172,7 @@ export function restoreBattle(content:Content,progress:ProgressView,raw:unknown,
    const next=encounter.enemySpawns.find(p=>p.id===waves?.[b.waveIndex!+1]?.[0]);
    assert(next&&encounter.waveWarningTicks&&waves&&!isFinal&&dead(waves[b.waveIndex!]!)&&
      int(a.tick,b.tick+1,b.tick+encounter.waveWarningTicks)&&vec(a)&&
-     [zone.spawn,next].some(p=>p.x===a.x&&p.y===a.y),'wave arrival');
+     [encounter.edition&&encounter.activity?{x:122,y:next.y}:zone.spawn,next].some(p=>p.x===a.x&&p.y===a.y),'wave arrival');
    s.waveArrival={...a};
  }
  const cleared=isFinal&&dead(encounter.objectiveSpawnIds??(waves?waves[waves.length-1]!:spawnIds));
