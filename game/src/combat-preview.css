@@ -7,3 +7,20 @@
 #ability1::before,#ability2::before{position:absolute;left:15%;top:16%;font:bold 11px Georgia,serif;color:#ffedc8;text-shadow:0 1px 2px #12211b}
 #ability1::before{content:'I'}
 #ability2::before{content:'II'}
+.signs:not([hidden]),.reserve-signs:not([hidden]){display:flex;flex-wrap:wrap;gap:2px;pointer-events:none;max-width:min(60vw,270px)}
+.signs i,.reserve-signs i{display:flex;align-items:center;background:#10232bf5;color:#fff4d9;border-radius:4px;padding:2px 4px;gap:3px;font:600 11px/1.2 system-ui}
+.signs svg,.reserve-signs svg{width:13px;height:13px}
+#own-signs{justify-content:end;max-width:215px;position:absolute;bottom:100%;right:0}
+#combat-actions{position:relative}
+#app .hero-button:has(.reserve-signs:not([hidden])){overflow:visible;opacity:1}
+.reserve-signs{position:absolute;left:0;bottom:100%;width:100%;flex-direction:column-reverse}
+.reserve-signs i{font-size:10px;padding:1px 3px}
+#app .synergy{outline:3px solid #ffdc72;outline-offset:1px}
+#head-choice:not([hidden]){display:flex;gap:3px;pointer-events:auto}
+#head-choice button{padding:3px;min-width:50px;font:bold 11px system-ui;background:#172b30;color:white;border:1px solid #baa470}
+#head-choice [aria-pressed=true]{background:#98e6ff;color:#12242b}
+#head-choice .automatic{box-shadow:inset 0 -4px #ffcd66}
+#priority:not(:empty){display:block;font:600 11px system-ui;color:#dcf7ff;background:#152727de;padding:2px 5px;width:fit-content}
+#status-guide{white-space:pre-line;font-size:14px;line-height:1.55}
+#app #dodge{min-height:44px;min-width:104px}
+.team-role{display:block;color:#46351c;line-height:1.3;font-size:12px;padding:5px}

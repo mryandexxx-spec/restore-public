@@ -1,3 +1,4 @@
+import {displayBattle} from './battle-display.js';
 import {chapterGuide,worldDestination} from './map-navigation.js';
 import {grayboxContent} from './graybox-content.js';
 import {MapUI} from './map-ui.js';
@@ -375,7 +376,8 @@ function updateSquad(): void {
       const hp = document.createElement('span'); hp.className = 'hero-hp';
       const bar = document.createElement('span'); bar.className = 'hero-health';
       const face = document.createElement('span'); face.className='portrait'; face.innerHTML=portrait(hero.id,hero.name);
-      b.append(face, name, hp, bar); b.addEventListener('click', () => swap(heroId)); element('squad').append(b);
+      const signs=document.createElement('div');signs.className='reserve-signs';signs.hidden=true;
+      b.append(face, name, hp, bar, signs); b.addEventListener('click', () => swap(heroId)); element('squad').append(b);
     }
   }
   for (const heroId of state.progress.squad) {
@@ -509,8 +511,11 @@ function updateUI(): void {
     const description=ability.name+' · '+ready+(preview?' · '+preview.detail:'');
     if(control.getAttribute('aria-label')!==description)control.setAttribute('aria-label',description);
   }
-  text('dodge-count', String(view.dodgeCharges)); text('hp-label', Math.ceil(view.hp) + ' / ' + view.maxHp + (view.tactical?.shield?' · Щит '+Math.ceil(view.tactical.shield):view.tactical?.focus?' · Прицел':''));
+  text('dodge-count', String(view.dodgeCharges)); text('hp-label', Math.ceil(view.hp) + ' / ' + view.maxHp);
   updateSquad();
+  displayBattle(state,view.targetId,inputEnabled(),id=>{
+    if(state&&inputEnabled()&&command(state,{type:'target',id:state.targetId===id?undefined:id}))updateUI();
+  });
   show('scout-panel', state.phase === 'scout' && !modal && !currentError && !userPaused);
   if (state.phase === 'scout' && view.encounter) {
     const encounter = view.encounter;

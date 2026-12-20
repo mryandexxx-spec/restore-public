@@ -1,3 +1,4 @@
+import {drawSigns} from './battle-display.js';
 import {paintPage,celebration,lightSweep} from './homecoming.js';
 import {SectionLandscape,stateMap} from './graybox-art.js';
 import {CreaturePacks} from './creature-packs.js';
@@ -464,19 +465,8 @@ export function createRenderer(host: HTMLElement, options: RendererOptions): Ren
             .lineTo(x,y-83).lineTo(x+15,y-78).lineTo(x+15,y-60).closePath().strokePath();
         }
         for(const z of s.tactics.zones)ring(z.x,z.y,z.radius,0xc0a1f2,.8);
-        const combat=s.heroCombat[s.activeHeroId]!;
-        if(combat.shield&&combat.shield.hp>0&&combat.shield.until>s.tick)ring(s.player.x,s.player.y,32,0x88e0bf,.9);
-        if((combat.parryUntil??0)>s.tick)ring(s.player.x,s.player.y,41,0xffbf55,1);
-        if((combat.feastUntil??0)>s.tick)ring(s.player.x,s.player.y,27,0x9feaff,.95);
-        if(Math.max(combat.focusUntil??0,combat.boostUntil??0)>s.tick)ring(s.player.x,s.player.y,23,0xffdca0,.8);
-        for(const enemy of s.enemies){
-          const st=enemy.status;if(!st||enemy.hp<=0)continue;
-          if(st.slowUntil>s.tick||st.stunUntil>s.tick)ring(enemy.x,enemy.y,enemy.radius+9,0x99c6ff,.82);
-          const p=project(enemy.x,enemy.y);
-          if(st.markUntil>s.tick)this.effects.fillStyle(0xffd16b,.95).fillTriangle(p.x,p.y-104,p.x-8,p.y-117,p.x+8,p.y-117);
-          if(st.exposeUntil>s.tick)this.effects.lineStyle(3,0xf58d93,.95).strokeCircle(p.x+14,p.y-112,6);
-        }
       }
+      drawSigns(this.effects,s,this.cameras.main.zoom);
       this.projectileFeel.update(this.effects, s);
       if (!feedbackBaseline) { drawFeedback(this.feedbackInk, this.feedback, reducedMotion.matches, fpsLimit); drawWarnings(this.warningInk, s); }
       if(s.waveArrival){

@@ -1,3 +1,4 @@
+import {rolesText,teamText} from './battle-display.js';
 import { UI_ART } from './ui-assets.js';
 import { COMBAT_KIT, getDefinition, type Content } from './content.js';
 import { factoryOutfit, isFactoryHero } from './factory-content.js';
@@ -80,13 +81,15 @@ export class CollectionUI {
       const selected = squad[this.slot], full = squad.length === capacity;
       const place = selected ? escapeUI(getDefinition(c.heroes, selected).name) : '';
       const destination = selected ? 'Замена · ' + place : 'Добавить';
+      const referenceRegion=c.encounters.some(e=>e.regionId===s.checkpoint.regionId&&e.tacticalRules==='reference-v1');
       const candidates = heroes.map(hero => {
         const member = squad.includes(hero.id), name = escapeUI(hero.name);
         const label = member ? 'В отряде ✓' : full ? destination : 'Взять в отряд';
         const disabled = busy || (member ? squad.length === 1 : !s.equipment[hero.id]);
+        const info=[rolesText[hero.id],hero.weaponKinds.map(k=>names[k]).join(' / '),referenceRegion&&teamText[hero.id]].filter(Boolean).join(' · ');
         return `<div class="candidate roster-card" data-hero="${hero.id}">${btn(
           model(hero.id,hero.name)+`<b>${name}</b>`, 'assign:'+hero.id,'candidate-pick',disabled||member,
-          `aria-label="${name} · ${member?'В отряде':destination}"`)}${btn(
+          `aria-label="${name} · ${member?'В отряде':destination}"`)}<small class="team-role">${escapeUI(info)}</small>${btn(
           label,'member:'+hero.id,'quiet',disabled, member ? `title="Убрать из отряда · ${name}"` : '')}</div>`;
       }).join('');
       this.body.innerHTML=`<div class="exp-split"><section><h3>Состав · ${squad.length}/${c.combat.defaultSquadSize}</h3><p class="sectionlead">Выберите место и коснитесь героя из резерва. Изменение сохранится сразу.</p><div class="slots">${Array.from({length:c.combat.defaultSquadSize},(_,j)=>{const id=squad[j],hero=id?getDefinition(c.heroes,id):null;return `<div class="slotbox">${btn(hero?model(id!,hero.name)+`<b>${escapeUI(hero.name)}</b><small>${id===active?'Ведущий':'В отряде'}</small>`:'<span class="empty-slot">+</span><b>Добавить</b>','slot:'+j,'slotpick'+(this.slot===j?' selected':''),busy||j>squad.length,`aria-pressed="${this.slot===j}"`)}${id?btn('Вести','active:'+id,'slot-action',busy||active===id)+btn('Убрать','remove:'+id,'slot-action',busy||squad.length===1):''}</div>`;}).join('')}</div><p class="tiny">Последнего участника нельзя убрать.</p></section><section><h3>${selected?'Смена · '+place:'Свободное место'}</h3><div class="candidategrid">${candidates}</div></section></div>`;
