@@ -50,3 +50,10 @@
   #scout-panel .bookfoot button{font-size:13px;padding:5px 16px}
   #scout-panel #enter{grid-column:1/-1}
 }
+#practice-team>div{display:grid;grid-template-columns:45% 1fr;gap:4px}
+#practice-panel select{width:100%;min-width:0;min-height:44px;background:#fff2ce;color:#392416;border:1px solid #995f32;border-radius:8px;font:600 14px system-ui;margin:4px 0}
+#practice-mark:not([hidden]){display:block;color:#ffecbc;background:#183731eb;font:600 11px/1.26 system-ui;max-width:175px;padding:3px 6px;border-radius:7px}
+#practice-error{color:#8f250e}
+#scout-panel .bookfoot:has(#practice-open:not([hidden])) button,#practice-result button,#scout-modes button{min-width:0;padding:4px;font-size:13px;overflow-wrap:anywhere;line-height:1.2}
+#practice-result .bookfoot button{flex:1}
+#result-panel .bookfoot:has(#retry-paid:not([hidden])) button{flex:1;min-width:0;padding:5px;font:700 13px/1.2 system-ui}

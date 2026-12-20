@@ -69,7 +69,7 @@ const id = () => 'op-' + crypto.randomUUID();
 const runId='run-'+crypto.randomUUID();
 
 const clock = new FixedClock(), sound = new SoundPort(new URLSearchParams(location.search).get('sensory') === 'before'), combatCues = new CombatCues();
-type Modal = 'collection' | 'workshop' | 'settings' | 'map' | 'guide' | 'story' | null;
+type Modal = 'practice' | 'collection' | 'workshop' | 'settings' | 'map' | 'guide' | 'story' | null;
 type Pending = { operation: Operation; after(result: CommitResult): void; purchase: boolean };
 let state: GameState | null = null, save: SaveSnapshot | null = null, store: GameStore | null = null;
 let renderer: RendererHandle | null = null, platform: PlatformHandle | null = null, commerce: CommercePort | null = null;
@@ -159,7 +159,7 @@ function canQueueScout(): boolean { return ready && !updateHold && !error && !di
 function applyCommitted(result: CommitResult): void {
   if (state && (state.phase === 'world' || state.phase === 'scout') && result.save.session) throw new ProgressionError('conflict', 'Another window started a battle before this acknowledgement');
   save = result.save; lastCommit = { id: result.receipt.id, outcome: result.receipt.outcome, duplicate: result.duplicate };
-  if (state && state.phase !== 'arena') applyProgress(state, toProgressView(save));
+  if (state && !state.practice && state.phase !== 'arena') applyProgress(state, toProgressView(save));
 }
 async function executePending(): Promise<void> {
   if (!pending || saving || !store || !save || disposed) return;
@@ -227,6 +227,7 @@ async function executePending(): Promise<void> {
 }
 function perform(action: SaveAction, after: (result: CommitResult) => void = applyCommitted, purchase = false): void {
   if (!canAct() || !save) return;
+  if(state?.practice&&action.type!=='settings')return;
   pending = { operation: { id: id(), expectedRevision: save.revision, action: structuredClone(action) }, after, purchase };
   commitTask = executePending();
 }
@@ -236,6 +237,7 @@ function saveWorld(): void {
   perform({ type: 'checkpoint', checkpoint: getCheckpoint(state) });
 }
 function saveBattle(force=false):void{
+  if(state?.practice)return;
   if(!canAct()||state?.phase!=='arena'||!save?.session?.attempt)return;
   const previous=save.session.attempt.resume;
   const waveChanged=previous.waveIndex!==(state.waveIndex??null)||previous.waveArrival?.tick!==state.waveArrival?.tick;
@@ -264,6 +266,7 @@ function startEncounter(): void {
   });
 }
 function finishEncounter(): void {
+  if(state?.practice)return;
   if (!canAct() || !state?.result || state.result.committed || !save) return;
   const result = state.result;
   if (!save.session || save.session.encounterId !== result.encounterId) { fail(new ProgressionError('session', 'No matching saved encounter for this result')); return; }
@@ -362,7 +365,7 @@ async function reconcile(): Promise<void> {
   if (saving || !store) return;
   saving = true; pending = null;
   try {
-    await loadCurrent(); state = createState(gameContent, toProgressView(save!));
+    await loadCurrent(); ordinaryScout=null;state = createState(gameContent, toProgressView(save!));
     error = null; modal = null; userPaused = false; combatCues.reset(state); show('error-panel', false);
     if(save?.session?.attempt)await resumeExisting();
     renderer?.setFps(save!.settings.fps); renderer?.resume(); notice('Подтверждённое сохранение загружено. Можно продолжать.');
@@ -454,7 +457,7 @@ function energyDisplay(save:SaveSnapshot,now:number) {
 function updateUI(): void {
   if (!state || !save) return;
   const now=Date.now(),energy=energyDisplay(save,now);
-  mapUI.update(state,modal==='map',renderer?.mapTextures(),save.session?.attempt?.rewardTable!==2);
+  mapUI.update(state,modal==='map',renderer?.mapTextures(),!!save.session?.attempt&&save.session.attempt.rewardTable!==2);
   const view = getView(state), combat = state.phase === 'arena', currentError = !!error;
   element('app').dataset.phase=state.phase;
   text('region-name', getDefinition(gameContent.regions, state.regionId).name); text('supplies', String(save.balances.supplies ?? 0));
@@ -533,9 +536,24 @@ function updateUI(): void {
   displayBattle(state,view.targetId,inputEnabled(),id=>{
     if(state&&inputEnabled()&&command(state,{type:'target',id:state.targetId===id?undefined:id}))updateUI();
   });
+  show('practice-panel',modal==='practice'&&!currentError);
+  show('practice-mark',!!state.practice&&combat);
+  show('practice-result',!!state.practice&&!!state.result&&performance.now()>=resultRevealAt&&!currentError&&!modal&&!userPaused);
+  for(const id of ['practice-open','practice-again','practice-start','practice-change','practice-close','practice-exit'])button(id).disabled=!canAct();
+  if(state.practice&&state.result){
+    const t=state.practice;
+    text('practice-outcome',state.result.kind==='victory'?'Победа':state.result.kind==='defeat'?'Поражение':'Отступление');
+    text('practice-stats',getDefinition(gameContent.encounters,state.result.encounterId).name+' · '+(state.tick/60).toFixed(1)+' с · в строю '+Object.values(state.heroHp).filter(hp=>hp>0).length+'/'+t.team.length);
+    text('practice-hp',t.team.map(({hero})=>getDefinition(gameContent.heroes,hero).name+' · '+Math.ceil(state!.heroHp[hero]!)+' ОЗ').join(' / '));
+    text('practice-reactions','Парирования · '+t.parries+' / Уклонения с фокусом · '+t.dodges);
+  }
   show('scout-panel', state.phase === 'scout' && !modal && !currentError && !userPaused);
   if (state.phase === 'scout' && view.encounter) {
     const encounter = view.encounter;
+    show('practice-open',repeat&&!factoryMode&&!labMode&&!trial&&!regionMode);
+    const preferTraining=repeat&&!encounter.activity&&!(encounter.arenaId===THICKET&&!save.rewardedIds.includes(CACHE));
+    button('practice-open').className=preferTraining?'primary':'secondary';
+    button('enter').className=preferTraining?'secondary':'primary';
     const image=element<HTMLImageElement>('scout-portrait');
     const foe=encounter.enemySpawns.find(p=>p.enemyId in bestiaryData)?.enemyId;
     if(image.dataset.encounter!==encounter.id){
@@ -586,8 +604,8 @@ function updateUI(): void {
     text('enter',wait||(repeat?outingName(encounter):'Войти')+' · '+cost);
     button('enter').disabled = !(canAct()||canQueueScout())||!!quote&&quote.available<quote.cost; button('decline').disabled = !(canAct()||canQueueScout()||preparingEncounter); button('scout-prepare').disabled = !canAct();
   }
-  show('result-panel', state.phase === 'result' && performance.now() >= resultRevealAt && !currentError && !modal && !userPaused);
-  if (state.result) {
+  show('result-panel', !state.practice&&state.phase === 'result' && performance.now() >= resultRevealAt && !currentError && !modal && !userPaused);
+  if (state.result&&!state.practice) {
     const result = state.result, restored = getDefinition(gameContent.restorations, result.restorationId);
     const reward=getDefinition(gameContent.rewards,result.rewardId);
     const seal=element('result-seal');
@@ -630,6 +648,10 @@ function updateUI(): void {
         text('result-text','Пленники свободны. Следующий регион пока недоступен.');
       }
     }
+    const retry=encounter.id!=='watch'&&result.kind==='defeat'&&result.committed&&
+      (!encounter.activity||availableActivities(gameContent,save,encounter.activity.site).includes(encounter));
+    show('retry-paid',retry);show('retry-team',retry);
+    text('retry-paid',encounter.tacticalRules?'Повтор · 2 энергии':'Повтор · бесплатно');
     text('return', result.committed ? 'Вернуться в мир' : 'Сохраняем…'); button('return').disabled = !view.canReturn || !canAct();
   }
   show('map-panel',modal==='map'&&!currentError);
@@ -668,6 +690,65 @@ button('map-travel').addEventListener('click',()=>{
 button('explore').addEventListener('click', scout);
 button('decline').addEventListener('click', () => navigateScout('decline'));
 button('enter').addEventListener('click', startEncounter);
+import {practice,practiceLabel,type Team} from './practice.js';
+import {setupPractice,readPractice} from './practice-ui.js';
+let ordinaryScout:GameState|null=null;
+function changeTeam(){
+ if(!state||!save||!state.encounterId||!canAct()||userPaused||modal||(!state.practice&&state.phase!=='scout'))return;
+ const e=getDefinition(gameContent.encounters,state.encounterId);
+ setupPractice(gameContent,save,e.activity?.site??e.id,e.id,state.practice?.team);
+ text('practice-error','');openModal('practice');
+}
+async function practiceTransition(choice?:{id:string;team:Team}){
+ if(!state||!renderer||!canAct()||!store||!save||userPaused||document.hidden)return;
+ const origin=ordinaryScout??state;
+ if(origin.phase!=='scout'||save.session||(!choice&&!ordinaryScout))return;
+ saving=true;resetInputs();updateUI();
+ try{
+  if(choice){
+   const latest=await store.load();
+   if(latest.session||latest.revision!==save.revision)throw new ProgressionError('conflict','Progress changed before training');
+   const next=practice(gameContent,save,origin.player,choice.id,choice.team);
+   await renderer.prepareAssets(next.progress);
+   await renderer.prepareEncounter(choice.id,gameContent);
+   if(disposed||userPaused||document.hidden)return;
+   ordinaryScout=origin;state=next;
+  }else{
+   await renderer.prepareAssets(origin.progress);
+   if(disposed)return;
+   state=origin;ordinaryScout=null;command(state,{type:'decline'});
+  }
+  modal=null;resultRevealAt=0;mapUI.reset();combatCues.reset(state);
+ }catch(cause){
+  if(cause instanceof ProgressionError&&['conflict','stale-build','session'].includes(cause.code))fail(cause);
+  else if(modal==='practice')text('practice-error','Проверьте героев и оружие. Повторы запрещены. Для новых образов может понадобиться сеть.');
+  else notice('Образы недоступны. Подключитесь к сети или перезагрузите игру.');
+ }finally{
+  renderer.releasePreparedAssets();renderer.releaseEncounterPreparation();saving=false;resetInputs();syncAudio();updateUI();
+ }
+}
+button('practice-open').onclick=changeTeam;
+button('practice-change').onclick=changeTeam;
+button('practice-close').onclick=()=>openModal(null);
+button('practice-start').onclick=()=>{if(modal==='practice')void practiceTransition(readPractice());};
+button('practice-again').onclick=()=>{
+ if(state?.practice&&state.result&&!modal)void practiceTransition({id:state.result.encounterId,team:state.practice.team});
+};
+button('practice-exit').onclick=()=>{if(state?.practice&&state.result&&!modal)void practiceTransition();};
+
+function retryPaid(edit:boolean){
+ if(!state||!canAct()||state.practice||!state.result?.committed||state.result.kind!=='defeat'||userPaused||modal)return;
+ const id=state.result.encounterId;
+ if(!command(state,{type:'return'}))return;
+ mapUI.reset();resetInputs();
+ // Reopen the preview only. Confirmation runs the same CAS, quote and reserve.
+ if(command(state,{type:'scout',id})){
+   if(edit){collectionUI.open('squad');openModal('collection');}
+ }else notice('Подойдите к новому месту встречи.');
+ updateUI();
+}
+button('retry-paid').onclick=()=>retryPaid(false);
+button('retry-team').onclick=()=>retryPaid(true);
 button('return').addEventListener('click', returnToWorld);
 button('retreat').addEventListener('click', () => { if (canAct() && state && command(state, { type: 'retreat' })) { resetInputs(); finishEncounter(); updateUI(); } });
 button('cancel-aim').addEventListener('click', () => controls.cancelAim());
@@ -843,12 +924,12 @@ async function boot(): Promise<void> {
       for (const cue of combatCues.read(state, !paused())) sound.play(cue.kind, cue.tier, cue.id);
       if (state.phase !== 'result') resultRevealAt = 0;
       else if (!resultRevealAt) resultRevealAt = performance.now() + (state.result?.kind === 'retreat' ? 0 : 700);
-      if (state.phase === 'result' && !state.result?.committed && !pending && !saving && !error) finishEncounter();
+      if (!state.practice&&state.phase === 'result' && !state.result?.committed && !pending && !saving && !error) finishEncounter();
       else if(state.phase==='arena'&&!paused())saveBattle();
       if (committedCue && !save?.settings.sound) committedCue = null;
       if (committedCue && !saving && !paused() && sound.diagnostics().status === 'running') { sound.play(committedCue); committedCue = null; }
       if (state.phase==='arena'||time - lastUI >= 80) { lastUI = time; updateUI(); }
-      else if(!paused()&&save&&mapUI.moved(state))mapUI.update(state,false,renderer?.mapTextures(),save.session?.attempt?.rewardTable!==2);
+      else if(!paused()&&save&&mapUI.moved(state))mapUI.update(state,false,renderer?.mapTextures(),!!save.session?.attempt&&save.session.attempt.rewardTable!==2);
     }
   });
 }

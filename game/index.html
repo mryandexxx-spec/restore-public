@@ -27,7 +27,7 @@
     </div>
     <aside id="lesson" hidden><span id="tip"></span><button id="skip-tip" aria-label="Пропустить обучение">×</button></aside>
     <div id="notice" class="notice" role="status" aria-live="polite"></div>
-    <div class="battle-top" id="battle-top" hidden><div><span id="battle-name"></span><small id="combat-note" hidden></small><progress id="dragon-life" aria-label="Здоровье Горыныча" hidden></progress><div id="head-choice" hidden></div><small id="priority"></small><div class="signs" id="foe-signs" hidden></div></div><button id="retreat" class="quiet">Отступить</button></div>
+    <div class="battle-top" id="battle-top" hidden><div><small id="practice-mark" hidden>Тренировка · 0 энергии · без наград и прогресса</small><span id="battle-name"></span><small id="combat-note" hidden></small><progress id="dragon-life" aria-label="Здоровье Горыныча" hidden></progress><div id="head-choice" hidden></div><small id="priority"></small><div class="signs" id="foe-signs" hidden></div></div><button id="retreat" class="quiet">Отступить</button></div>
     <div class="bottom-hud">
       <div class="interaction"><button hidden class="quiet" id="talk">Поговорить</button><button id="explore" class="primary" disabled>Разведать</button><button id="workshop-open" class="primary" hidden>Мастерская</button><button id="cancel-aim" class="quiet" hidden>Отменить прицеливание</button></div>
       <div class="squad-row"><div id="squad" class="squad" aria-label="Боевой отряд"></div></div>
@@ -70,10 +70,23 @@
             <p class="tiny">Герои начнут бой с полным здоровьем и готовыми навыками.</p>
           </section>
         </div>
-        <div class="bookfoot"><button id="scout-prepare" class="secondary">Подготовить отряд</button><button id="decline" class="quiet">Уйти</button><button id="enter" class="primary">Войти на арену</button></div>
+        <div class="bookfoot"><button id="scout-prepare" class="secondary">Подготовить отряд</button><button id="practice-open" hidden>Тренировка · 0</button><button id="decline" class="quiet">Уйти</button><button id="enter" class="primary">Войти на арену</button></div>
       </div>
     </section>
-    <section id="result-panel" class="cover" hidden><div class="panel book result-book" role="dialog" aria-modal="true" aria-labelledby="result-title"><div class="bookhead"><div class="eyebrow" id="result-kicker">ЛЕТОПИСЬ · ИТОГ БОЯ</div><h2 id="result-title"></h2></div><div class="bookbody"><figure id="homecoming" hidden><canvas width="720" height="232" aria-hidden="true"></canvas><figcaption><span>До</span><span>После</span></figcaption></figure><div id="result-seal" class="result-seal"></div><p id="resident" hidden></p><p id="result-text"></p><div id="result-reward" class="inset"></div><p id="result-next" hidden></p></div><div class="bookfoot"><button id="return" class="primary wide" disabled>Сохраняем…</button></div></div></section>
+    <section class="cover" id="practice-panel" hidden><div class="panel book wide-panel" role="dialog" aria-modal="true" aria-labelledby="practice-title">
+      <div class="bookhead"><h2 id="practice-title">Тренировка</h2></div>
+      <div class="bookbody"><strong>Тренировка · 0 энергии · без наград и прогресса</strong>
+        <p>Только для этой тренировки. Первый герой начинает бой.</p>
+        <select id="practice-stage" aria-label="Испытание"></select><div id="practice-team"></div>
+        <p id="practice-error" role="alert"></p></div>
+      <div class="bookfoot"><button class="quiet" id="practice-close">Назад</button><button class="primary" id="practice-start">Начать · 0 энергии</button></div>
+    </div></section>
+    <section class="cover" id="practice-result" hidden><div class="panel book" role="dialog" aria-modal="true" aria-labelledby="practice-outcome">
+      <div class="bookhead"><h2 id="practice-outcome"></h2></div><div class="bookbody">
+      <strong>Тренировка · 0 энергии · без наград и прогресса</strong><p id="practice-stats"></p><p id="practice-hp"></p><p id="practice-reactions"></p></div>
+      <div class="bookfoot"><button class="primary" id="practice-again">Повторить</button><button class="secondary" id="practice-change">Изменить отряд</button><button class="quiet" id="practice-exit">Выйти</button></div>
+    </div></section>
+    <section id="result-panel" class="cover" hidden><div class="panel book result-book" role="dialog" aria-modal="true" aria-labelledby="result-title"><div class="bookhead"><div class="eyebrow" id="result-kicker">ЛЕТОПИСЬ · ИТОГ БОЯ</div><h2 id="result-title"></h2></div><div class="bookbody"><figure id="homecoming" hidden><canvas width="720" height="232" aria-hidden="true"></canvas><figcaption><span>До</span><span>После</span></figcaption></figure><div id="result-seal" class="result-seal"></div><p id="resident" hidden></p><p id="result-text"></p><div id="result-reward" class="inset"></div><p id="result-next" hidden></p></div><div class="bookfoot"><button hidden id="retry-paid" class="secondary"></button><button hidden id="retry-team" class="secondary">Изменить отряд</button><button id="return" class="primary wide" disabled>Сохраняем…</button></div></div></section>
     <section id="collection-panel" class="cover" hidden><div class="panel book wide-panel" role="dialog" aria-modal="true" aria-labelledby="collection-title"><div class="bookhead panel-heading"><div><div class="eyebrow">ГЕРОИ И ДРУЖИНА</div><h2 id="collection-title">Герои сказания</h2></div><button id="collection-close" class="icon-button" aria-label="Закрыть отряд">×</button></div><div id="collection-body" class="bookbody"></div><div id="collection-footer" class="bookfoot"></div></div></section>
     <section id="workshop-panel" class="cover" hidden><div class="panel" role="dialog" aria-modal="true" aria-labelledby="workshop-title"><div class="panel-heading"><div><div class="eyebrow">ВОССТАНОВЛЕННОЕ МЕСТО</div><h2 id="workshop-title">Мастерская</h2></div><button id="workshop-close" class="icon-button" aria-label="Закрыть мастерскую">×</button></div><p><strong id="stock"></strong> · Выберите оружие для улучшения.</p><div id="upgrade-items"></div></div></section>
     <section id="guide-panel" class="cover" hidden>

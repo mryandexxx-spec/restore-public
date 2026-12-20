@@ -539,7 +539,7 @@ function parry(s:GameState):void {
   combat.boostUntil ??= s.tick+240;
   gainUltimate(s,s.content.combat.ultimateGainPerHit,id);
   const flash=effect(s,'pulse',s.player,49,.24,0xffcf70);
-  flash.heroId=id;flash.parried=true;
+  flash.heroId=id;flash.parried=true;if(s.practice)s.practice.parries++;
 }
 
 function counter(s:GameState, target:Enemy):number {
@@ -1008,6 +1008,7 @@ function recordDodge(s: GameState): void {
 function confirmDodge(s: GameState, enemy: Enemy, warning: Pick<Telegraph,'issuedTick'>, avoided: boolean): void {
   const evade=s.tactics?.evade;
   if(!evade||evade.until<s.tick||evade.heroId!==s.activeHeroId||!avoided||!evade.threats.some(t=>t.enemyId===enemy.id&&t.issuedTick===warning.issuedTick))return;
+  if(s.practice)s.practice.dodges++;
   const combat=s.heroCombat[evade.heroId]!;
   if((combat.focusUntil??0)<=s.tick)combat.focusUntil=s.tick+240;
   delete s.tactics!.evade;

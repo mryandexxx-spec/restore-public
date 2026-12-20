@@ -122,3 +122,52 @@ test('S1 isolated pilot at zero, no training proof or durable claim, natural tim
  assert.equal(attemptQuote(s,Q2_LEDGER,301000).available,1);
  assert.deepEqual(s,prior);
 });
+const actor=(s,id)=>s.enemies.find(e=>e.definitionId===id);
+function walk(s,x,y){
+ for(let i=0;i<800;i++){
+  const dx=x-s.player.x,dy=y-s.player.y;
+  if(Math.hypot(dx,dy)<12)return;
+  step(s,{x:dx,y:dy});
+ }
+ assert.fail('unreachable '+[x,y,s.player.x,s.player.y,s.phase]);
+}
+function travel(s,...ids){
+ for(const path of ids){
+  const points=pathPoints(ADVENTURE_MAP,ADVENTURE_MAP.paths.find(p=>p.id===path.replace('-back','')));
+  if(path.endsWith('-back'))points.reverse();
+  for(const p of points.slice(1))walk(s,p.x,p.y);
+ }
+}
+function strike(s,id){
+ const e=actor(s,id);
+ for(let i=0;i<1300&&e.hp&&s.phase==='arena';i++)step(s,{x:0,y:0,ability1:true,ability2:true,ultimate:true});
+ assert.equal(e.hp,0);
+}
+import {ADVENTURE_MAP,pathPoints} from '../test-build/graybox-layout.js';
+import {SOURCE,CACHE} from '../test-build/thicket.js';
+test('S4 practice clears a secret locally, ordinary repeat still pays the missed cache exactly once',()=>{
+ const run=(s,secret)=>{
+  travel(s,'entry-fork','middle-a');
+  if(secret)travel(s,'secret-path','secret-path-back');
+  travel(s,'middle-b','last-a');walk(s,4090,1520);strike(s,SOURCE);
+  assert.equal(s.visitedPlaces.includes('secret'),secret);
+  assert.equal(s.result.kind,'victory');return s;
+ };
+ const clear=(save,key,secret)=>{
+  const active=enter(save,'q11-s4',key);
+  return execute(active,{type:'finish-encounter',sessionId:key,runId:'owner',outcome:'victory',proof:captureBattle(run(load(active),secret))});
+ };
+ const save=clear(first,'miss',false),before=structuredClone(save);
+ run(practice(c,save,point('q11-s4'),'q11-s4',team(save)),true);
+ assert.deepEqual(save,before);assert.ok(!save.rewardedIds.includes(CACHE));
+ const paid=clear(save,'find',true),again=clear(paid,'repeat',true);
+ assert.equal(paid.balances.supplies-save.balances.supplies,2);assert.equal(paid.balances.supplies,again.balances.supplies);
+});
+test('retired card remains trainable only by its own win, no offer, book or attempt effects',()=>{
+ const save=finish(enter(first,'watch-forest')),before=structuredClone(save);
+ assert.deepEqual(practiceOptions(c,save,'q11-s1').map(e=>e.id),['q11-s1','watch-forest']);
+ assert.ok(!choices(save).includes('watch-forest'));
+ const s=practice(c,save,point('q11-s1'),'watch-forest',team(save).reverse());
+ command(s,{type:'retreat'});assert.deepEqual(save,before);
+ assert.throws(()=>practice(c,save,point('q11-s1'),'watch-night',team(save)));
+});
