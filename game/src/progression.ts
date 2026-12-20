@@ -1,4 +1,5 @@
-import {activityAt} from './activities.js';
+import {canRecord,observations,scenes} from './story.js';
+import {activityAt,availableActivities,pool} from './activities.js';
 import {guide,observeBattle,type Species} from './field-guide.js';
 import {LAIR} from './gorynych.js';
 import {THICKET,CACHE} from './thicket.js';
@@ -17,7 +18,7 @@ export interface Settings { fps: 30 | 60; sound: boolean; directClips?: boolean 
 export interface OwnedHero { level: number }
 export interface OwnedItem { definitionId: string; level: number }
 export interface Reservation { resourceId: string; amount: number; status: 'reserved' | 'committed' | 'refunded' }
-export interface AttemptRecord { encounterId:string; cost:number; defeatCost:number; status:'reserved'|'settled'|'released'; spent?:number; outcome?:'victory'|'defeat'|'retreat'; fault?:'invalid-battle-checkpoint' }
+export interface AttemptRecord { edition?:3; encounterId:string; cost:number; defeatCost:number; status:'reserved'|'settled'|'released'; spent?:number; outcome?:'victory'|'defeat'|'retreat'; fault?:'invalid-battle-checkpoint' }
 // Set only at reservation. Before 0.1.14, attempts had no reward table tag.
 // Neither a new checkpoint nor a change of window can reprice a reserved battle.
 export interface AttemptState { runId:string; resume:BattleResume; rewardTable?:2 }
@@ -33,8 +34,10 @@ export interface SaveSnapshot {
   heroes: Record<string, OwnedHero>; items: Record<string, OwnedItem>; equipment: Record<string, string>;
   restoredIds: string[]; rewardedIds: string[]; balances: Record<string, number>; reservations: Record<string, Reservation>;
   session: EncounterSession | null; counters: CollectionCounters; expedition: null;
+  discoveries?:string[];
   costumes?: Record<string, Costume>;
   guide?:Partial<Record<Species,number>>;
+  offers?:Record<string,string[]>;
   energyAt?:number; attemptLedger?:Record<string,AttemptRecord>;
 }
 export interface LedgerConfig {
@@ -54,6 +57,7 @@ export const DEMO_LEDGER: LedgerConfig = {
 /** Qualification-only renewable resource; no production economy or paid replenishment. */
 export const Q2_LEDGER:LedgerConfig={...DEMO_LEDGER,version:2,resources:[...DEMO_LEDGER.resources,{id:'energy',initialAmount:20,introducedVersion:2}],attempts:{resourceId:'energy',capacity:20,startingGrant:20,recoveryMs:300000,cost:2,defeatCost:1}};
 export type SaveAction =
+  | {type:'discover';key:string;checkpoint:Checkpoint}
   | { type: 'receive-combat-kit' }
   | { type: 'receive-starter-heroes' }
   | { type: 'costume'; heroId: string; costume: Costume }
@@ -159,6 +163,14 @@ export function validateSave(value: unknown, content: Content = DEFAULT_CONTENT,
     return parent?!rewarded.includes(parent):!content.encounters.some(e=>e.rewardId===id&&restored.includes(e.restorationId));
   })) fail('corrupt', 'Restoration and first-clear reward ownership disagree');
   const save = value as unknown as SaveSnapshot;
+  if(save.offers!==undefined){
+   if(!record(save.offers))fail('corrupt','Invalid selection');
+   for(const [site,ids] of Object.entries(save.offers)){
+    const choices=pool(content,site);
+    if(!uniqueIds(ids)||ids.length!==2||!ids.every(id=>choices.some(e=>e.id===id&&e.edition&&restored.includes(e.restorationId))))fail('corrupt','Invalid activity selection');
+   }
+  }
+  if(save.discoveries!==undefined&&(!uniqueIds(save.discoveries)||save.discoveries.some(id=>!Object.hasOwn(observations,id)&&!scenes[id]?.local)))fail('corrupt','Invalid journal evidence');
   if(value.guide!==undefined&&(!record(value.guide)||Object.entries(value.guide).some(([id,count])=>!own(guide,id)||!integer(count))))fail('corrupt','Invalid field guide');
   if (value.costumes !== undefined) {
     if (!record(value.costumes)) fail('corrupt', 'Malformed costumes');
@@ -188,7 +200,9 @@ export function validateSave(value: unknown, content: Content = DEFAULT_CONTENT,
     if(session.attempt!==undefined){
       if(!config.attempts||!record(session.attempt)||!validId(session.attempt.runId)||encounter.tacticalRules!=='reference-v1')fail('corrupt','Invalid attempt session');
       if(own(session.attempt,'rewardTable')&&session.attempt.rewardTable!==2)fail('corrupt','Unknown reward table');
-      if(encounter.activity&&activityAt(content,save,encounter.activity.site)?.id!==encounter.id)fail('corrupt','Reserved activity is out of rotation');
+      if(encounter.activity&&!(save.session!.attempt!.resume?.edition?
+       availableActivities(content,save,encounter.activity.site).includes(encounter):
+       !save.offers?.[encounter.activity.site]&&activityAt(content,save,encounter.activity.site)===encounter))fail('corrupt','Reserved activity is out of rotation');
       try{const battle=restoreBattle(content,toProgressView(save),session.attempt.resume);if(battle.encounterId!==session.encounterId)fail('corrupt','Attempt encounter mismatch');}catch(cause){fail('corrupt',cause instanceof Error?cause.message:'Invalid battle checkpoint');}
     }
   }
@@ -222,7 +236,10 @@ function validateAttemptLedger(save:SaveSnapshot,content:Content,policy:AttemptP
  let held=0;
  for(const [id,a] of Object.entries(save.attemptLedger)){
   if(!validId(id)||!record(a)||!content.encounters.some(e=>e.id===a.encounterId&&e.tacticalRules==='reference-v1')||!positiveInteger(a.cost)||a.cost>policy.capacity||!positiveInteger(a.defeatCost)||a.defeatCost>=a.cost)fail('corrupt','Malformed attempt');
-  if(a.status==='reserved'){
+  if(a.edition!==undefined&&a.edition!==3)fail('corrupt','Unknown attempt edition');
+   if(a.status==='reserved'){
+   if(a.edition!==save.session?.attempt?.resume?.edition||
+      a.edition===3&&(save.session?.attempt?.rewardTable!==2||a.cost!==policy.cost||a.defeatCost!==policy.defeatCost))fail('corrupt','Attempt terms changed');
    if(save.session?.id!==id||!save.session.attempt||save.session.encounterId!==a.encounterId||a.spent!==undefined||a.outcome!==undefined||a.fault!==undefined)fail('corrupt','Orphan attempt reserve');
    held+=a.cost;
   }else if(a.status==='settled'){
@@ -336,6 +353,7 @@ export function getUpgradeQuote(save: SaveSnapshot, itemId: string, config: Ledg
 }
 // Changes that persist across section retirement cannot be reversed by a newer snapshot.
 function checkTrail(previous:BattleResume,next:BattleResume){
+  if(previous.edition!==next.edition)fail('session','Encounter edition changed');
   // A later tick cannot undo a defeated wave or move its announced arrival.
   // A living upyr can heal, so monotonic HP is not universal.
   const a=previous.waveArrival,b=next.waveArrival;
@@ -387,6 +405,13 @@ export function applyAction(current: SaveSnapshot, action: SaveAction, content: 
       if (!own(save.heroes, action.heroId) || !getDefinition(content.heroes, action.heroId).costumes?.includes(action.costume)) fail('equipment', 'Costume is unavailable for this hero');
       (save.costumes ??= {})[action.heroId] = action.costume; outcome = 'costume'; break;
     }
+    case 'discover': {
+      idle(save);validateCheckpoint(action.checkpoint,content,save);
+      if(!validId(action.key)||!canRecord(content,action.checkpoint.point,action.checkpoint.regionId,action.key))fail('invalid','Witness out of reach');
+      const seen=save.discoveries??=[];
+      if(!seen.includes(action.key))seen.push(action.key);
+      save.checkpoint=copyCheckpoint(action.checkpoint);outcome='discovery';break;
+    }
     case 'checkpoint':
       idle(save); validateCheckpoint(action.checkpoint, content, save);
       save.checkpoint = copyCheckpoint(action.checkpoint); outcome = 'checkpoint'; break;
@@ -395,7 +420,7 @@ export function applyAction(current: SaveSnapshot, action: SaveAction, content: 
       const encounter = content.encounters.find(e => e.id === action.encounterId);
       if (!encounter || encounter.regionId !== action.checkpoint.regionId) fail('content-mismatch', 'Encounter is unavailable in this region');
       if (!encounterUnlocked(encounter,save.restoredIds)) fail('session','Complete the road prerequisites first');
-      if(encounter.activity&&(!config.attempts||activityAt(content,save,encounter.activity.site)?.id!==encounter.id))fail('session','Activity unavailable');
+      if(encounter.activity&&(!config.attempts||!availableActivities(content,save,encounter.activity.site).includes(encounter)))fail('session','Activity unavailable');
       if (!canApproachEncounter(action.checkpoint.point, encounter)) fail('session', 'Move to the encounter before entering');
       save.checkpoint = copyCheckpoint(action.checkpoint); readySquad(save);
       save.session = { id: action.sessionId, encounterId: encounter.id, checkpoint: copyCheckpoint(save.checkpoint) };
@@ -405,7 +430,7 @@ export function applyAction(current: SaveSnapshot, action: SaveAction, content: 
         if(save.balances[p.resourceId]!<p.cost)fail('balance','Insufficient attempt energy');
         const resume=initialBattle(content,toProgressView(save),encounter.id);
         save.balances[p.resourceId]!-=p.cost;
-        save.attemptLedger![action.sessionId]={encounterId:encounter.id,cost:p.cost,defeatCost:p.defeatCost,status:'reserved'};
+        save.attemptLedger![action.sessionId]={...(encounter.edition?{edition:encounter.edition}:{}),encounterId:encounter.id,cost:p.cost,defeatCost:p.defeatCost,status:'reserved'};
         save.session.attempt={runId:action.runId,resume,rewardTable:2};
         observeBattle(save,resume);
       }
@@ -447,6 +472,15 @@ export function applyAction(current: SaveSnapshot, action: SaveAction, content: 
         if(reservation.status!=='reserved')fail('session','Attempt already settled');
         const spent=action.outcome==='defeat'?reservation.defeatCost:reservation.cost;
         credit(save,config.attempts.resourceId,reservation.cost-spent);
+        if(action.outcome==='victory'&&encounter.activity){
+          const site=encounter.activity.site,choices=pool(content,site);
+          if(choices.length===3&&choices.every(e=>e.edition)){
+            const pair=availableActivities(content,save,site);
+            const third=choices.find(e=>!pair.includes(e))!;
+            // Retired single patrol has no one-to-one successor.
+            if(pair.includes(encounter))(save.offers??={})[site]=[pair.find(e=>e!==encounter)!.id,third.id];
+          }
+        }
         Object.assign(reservation,{status:'settled',spent,outcome:action.outcome});
         // Time while fully reserved cannot be reused after settlement.
         if(save.balances[config.attempts.resourceId]===config.attempts.capacity)save.energyAt=Math.max(save.energyAt!,now);

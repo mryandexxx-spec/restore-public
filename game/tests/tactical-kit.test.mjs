@@ -90,3 +90,37 @@ test('legacy encounter is not silently rewritten',()=>{
  const c=unifiedContent(DEFAULT_CONTENT),p=toProgressView(initialSave(c));p.point={x:420,y:380};
  const s=createState(c,p);assert.ok(command(s,{type:'scout',id:'crossing'}));assert.ok(command(s,{type:'enter'}));assert.equal(s.tactics,undefined);
 });
+
+import {heroSigns,enemySigns,areas} from '../test-build/battle-status.js';
+test('HUD follows actual mark, precision, circle owner, reserve shield and cleared arena',()=>{
+ const s=fixture(),e=s.enemies[0];use(s,'ability1');ticks(s,100);
+ const before=structuredClone(s);
+ assert.deepEqual(enemySigns(s,e),[{id:'mark',ticks:e.status.markUntil-s.tick}]);
+ assert.deepEqual(s,before);
+ use(s,'ability2');ticks(s,75);assert.deepEqual(enemySigns(s,e),[]);
+ assert.ok(command(s,{type:'swap',id:'vanguard'}));use(s,'ability2');ticks(s,100);
+ assert.ok(command(s,{type:'swap',id:'yaga'}));
+ assert.equal(heroSigns(s,'vanguard')[0].hp,30);assert.deepEqual(heroSigns(s,'yaga'),[]);
+ use(s,'ability2');ticks(s,27);assert.equal(areas(s)[0].source,'yaga');
+ command(s,{type:'retreat'});assert.deepEqual(areas(s),[]);assert.deepEqual(heroSigns(s,'vanguard'),[]);
+});
+test('simultaneous states exclude spent, dead and lockout fields',()=>{
+ const s=fixture(),h=s.heroCombat.ivan,e=s.enemies[0];
+ Object.assign(h,{focusUntil:9,boostUntil:8,feastUntil:7,snared:{until:3,lockUntil:80},curse:{owner:e.id,until:5}});
+ e.status={markUntil:1,slowUntil:2,exposeUntil:3,stunUntil:4,slowLockUntil:11,controlLockUntil:20};
+ assert.deepEqual(enemySigns(s,e).map(b=>b.id),['mark','slow','expose','stun']);
+ assert.deepEqual(heroSigns(s,'ivan').map(b=>b.id),['curse','snared','focus','boost','feast']);
+ s.tick=5;assert.deepEqual(enemySigns(s,e),[]);assert.equal(heroSigns(s,'ivan').length,3);
+ s.heroHp.ivan=0;assert.deepEqual(heroSigns(s,'ivan'),[]);
+});
+test('a rejected tap preserves the entire tick including a pending gesture, charge and event history',()=>{
+ for(const tactical of [true,false]){
+  const s=fixture();
+  if(!tactical){delete s.tactics;delete s.content.encounters.find(e=>e.id===s.encounterId).tacticalRules;}
+  use(s,'ability1',{aim:{x:1,y:0}});assert.ok(s.pendingHits.length);
+  s.enemies[0].x+=670;s.heroCombat.ivan.ultimate=s.content.combat.ultimateMax;
+  const idleTick=structuredClone(s);
+  use(s,'ultimate');ticks(idleTick,1);assert.deepEqual(s,idleTick);
+  use(s,'ultimate',{aim:{x:-1,y:0}});assert.equal(s.heroCombat.ivan.ultimate,0);
+ }
+});

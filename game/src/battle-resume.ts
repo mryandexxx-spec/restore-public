@@ -3,14 +3,14 @@ import {LAIR,roleOf} from './gorynych.js';
 import {ECHO_DELAY} from './elite.js';
 import {LIFE_BUDGET,moves,patterns} from './bestiary.js';
 import type {Content,ProgressView,Vec2} from './content.js';
-import {canStand,getDefinition} from './content.js';
+import {canApproachEncounter,canStand,getDefinition} from './content.js';
 import {getMap} from './graybox-layout.js';
 import {createState,command,getZone,FIXED_DT,CHARM_RADIUS,type Actor,type GameState,type Result,type Enemy} from './core.js';
 export const BATTLE_RESUME_VERSION=1;
 type Outcome=Result['kind'];
 /** Only gameplay data; content, inventory, entitlement, effects, aim and input are not persisted here. */
 export interface BattleResume {
- arenaId?:string; waveArrival?:GameState['waveArrival'];
+ edition?:3; arenaId?:string; waveArrival?:GameState['waveArrival'];
  version:1; encounterId:string; tick:number; outcome:Outcome|null;
  player:GameState['player']; enemies:GameState['enemies']; activeHeroId:string; selectedWeaponId:string;
  heroHp:GameState['heroHp']; heroCombat:GameState['heroCombat']; waveIndex:number|null; visitedPlaces:string[];
@@ -41,8 +41,10 @@ function projectileSpec(v:unknown){
  assert(rec(v)&&['arrow','ice','fire'].includes(String(v.visual))&&num(v.speed,1,10000)&&num(v.radius,1,100),'projectile spec');
 }
 export function captureBattle(s:GameState):BattleResume{
+ if(s.practice)throw Error('Practice is not an ordinary proof');
  if(!s.tactics||!s.encounterId||!['arena','result'].includes(s.phase))throw Error('No resumable battle');
  const result:BattleResume={
+  edition:getDefinition(s.content.encounters,s.encounterId).edition,
   arenaId:getDefinition(s.content.encounters,s.encounterId).arenaId,waveArrival:s.waveArrival,
   version:1,encounterId:s.encounterId,tick:s.tick,outcome:s.phase==='result'?s.result!.kind:null,
   player:s.player,enemies:s.enemies,activeHeroId:s.activeHeroId,selectedWeaponId:s.selectedWeaponId,heroHp:s.heroHp,heroCombat:s.heroCombat,
@@ -63,10 +65,18 @@ export function restoreBattle(content:Content,progress:ProgressView,raw:unknown,
  assert(rec(raw)&&safeJson(raw)&&JSON.stringify(raw).length<=131072,'bounded finite JSON');
  const b=raw as unknown as BattleResume;
  assert(b.version===BATTLE_RESUME_VERSION&&typeof b.encounterId==='string'&&int(b.tick)&&b.outcome===expectedOutcome,'version, tick or outcome');
- const current=content,stage=getDefinition(content.encounters,b.encounterId);
+ const current=content,live=getDefinition(content.encounters,b.encounterId);
+ const stage=b.edition===undefined&&live.priorRules?live.priorRules:live;
+ assert(stage.edition===b.edition,'encounter edition');
+ if(stage!==live)content={...content,encounters:content.encounters.map(e=>e===live?stage:e)};
  // Pre-layout saves have no arena key. Keep their entire encounter for this attempt only.
- if(stage.previous&&(b.arenaId===undefined||b.arenaId===stage.previous.arenaId)){
+ if(!stage.edition&&stage.previous&&(b.arenaId===undefined||b.arenaId===stage.previous.arenaId)){
    content={...content,encounters:content.encounters.map(e=>e===stage?stage.previous!:e)};
+ }
+ // Previously reserved trips can return to their old clearing. New entries
+ // always use current geometry in begin-encounter and initialBattle.
+ if(!stage.edition&&stage.oldEntry&&!canApproachEncounter(progress.point,stage)){
+   content={...content,encounters:content.encounters.map(e=>e===stage?{...stage,...stage.oldEntry}:e)};
  }
  const s=createState(content,progress),encounter=getDefinition(content.encounters,b.encounterId);
  if(content!==current)s.currentContent=current;
@@ -104,7 +114,7 @@ export function restoreBattle(content:Content,progress:ProgressView,raw:unknown,
   // v0.1.8 attempts keep their acknowledged wolf body/HP/damage. A tuning update
   // is not checkpoint corruption and must never trigger a technical-fault refund.
   // Accept the exact old tuple only; mixed or otherwise edited stats still fail.
-  const legacyWolf=def.id==='volkolak'&&def.art==='wolf'&&e.radius===34&&e.maxHp===144&&e.damage===16;
+  const legacyWolf=!encounter.edition&&def.id==='volkolak'&&def.art==='wolf'&&e.radius===34&&e.maxHp===144&&e.damage===16;
   const currentStats=e.radius===def.radius&&e.maxHp===def.maxHp&&e.damage===def.damage;
   assert(e.definitionId===def.id&&e.kind===def.kind&&e.art===def.art&&(currentStats||legacyWolf)&&e.color===def.color&&num(e.attackCooldown,0,3600),'enemy identity');
   if(def.art==='bestiary'){
@@ -163,7 +173,7 @@ export function restoreBattle(content:Content,progress:ProgressView,raw:unknown,
    const next=encounter.enemySpawns.find(p=>p.id===waves?.[b.waveIndex!+1]?.[0]);
    assert(next&&encounter.waveWarningTicks&&waves&&!isFinal&&dead(waves[b.waveIndex!]!)&&
      int(a.tick,b.tick+1,b.tick+encounter.waveWarningTicks)&&vec(a)&&
-     [zone.spawn,next].some(p=>p.x===a.x&&p.y===a.y),'wave arrival');
+     [encounter.edition&&encounter.activity?{x:122,y:next.y}:zone.spawn,next].some(p=>p.x===a.x&&p.y===a.y),'wave arrival');
    s.waveArrival={...a};
  }
  const cleared=isFinal&&dead(encounter.objectiveSpawnIds??(waves?waves[waves.length-1]!:spawnIds));

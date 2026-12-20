@@ -35,7 +35,7 @@ export function chapterGuide(restored:readonly string[]){
  const cleared=new Set(WORLD_MAP.places.filter(p=>p.encounterId&&restored.includes(p.encounterId.replace('-s','-r'))).map(p=>p.id));
  const hints:Record<string,string>={
   village:'Здесь можно вернуться в Забытую долину.',
-  outskirts:done(1)?'Дозор · три волны, +2 припаса. Выберите в разведке.':'Отбейте две волны и откройте путь дальше.',
+  outskirts:done(1)?'Дозор · две волны, +2 припаса. Выберите в разведке.':'Отбейте две волны и откройте путь дальше.',
   bath:done(2)?'Открыт короткий путь в поселение.':'Разбейте источник ради короткого пути домой.',
   barricade:done(3)?'Охота · 2–3 припаса. Состав меняется после победы.':'Победите Соловья. К вам присоединится Добрыня.',
   thicket:done(4)?'Чары сняты. Можно вновь исследовать тропы.':'Разрушьте источник чар. К вам присоединится Василиса.',

@@ -75,7 +75,7 @@ export function celebration(s:GameState,id:string){
   const stage=landmarks(WORLD_MAP).find(p=>p.restorationId===id && p.place!=='village' && !p.returning);
   const at=stage??s.content.restorations.find(r=>r.id===id)!.point;
   const point=project(at.x+(id==='old-forge'?89:0),at.y-(id==='old-forge'?115:0));
-  return {point,start:s.time,region:s.regionId,origin:{x:s.player.x,y:s.player.y}};
+  return {point,id,start:s.time,region:s.regionId,origin:{x:s.player.x,y:s.player.y}};
 }
 
 // A travelling front leaves a few short-lived motes over the restored site.

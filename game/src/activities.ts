@@ -27,8 +27,44 @@ export function withActivities(base:Content):Content{
   ]};
 }
 export function activityAt(content:Content,save:SaveSnapshot,site:string){
- const choices=content.encounters.filter(e=>e.activity?.site===site&&save.restoredIds.includes(e.restorationId));
+ const choices=content.encounters.filter(e=>e.activity?.site===site&&!e.id.startsWith('watch-')&&save.restoredIds.includes(e.restorationId));
  if(choices.length<2)return choices[0];
  const wins=Object.values(save.attemptLedger??{}).filter(a=>a.status==='settled'&&a.outcome==='victory'&&choices.some(e=>e.id===a.encounterId));
  return choices[wins.length%choices.length];
+}
+
+export function livingEvents(base:Content):Content{
+ const patrol=getDefinition(base.encounters,'watch');
+ function watch(id:string,title:string,foes:string[],threat:string,y:number):EncounterDef{
+  return {...patrol,id,name:'Дозор · '+title,edition:3,threat,waveWarningTicks:72,
+   objective:'Отбейте обе волны. Вторая придёт с двух сторон дороги. Здоровье сохраняется.',
+   waveSpawnIds:[['first'],['north','south']],
+   enemySpawns:foes.map((enemyId,i)=>({enemyId,id:['first','north','south'][i]!,x:i?902:566,y:[y,178,532][i]!}))};
+ }
+ const hunts:Record<string,[number,number,number,number]>={
+   'hunt-woods':[624,220,492,440],
+   'hunt-river':[676,352,526,178],
+   'hunt-trail':[875,381,500,281]
+ };
+ return {...base,encounters:[...base.encounters.map((e):EncounterDef=>{
+  const layout=hunts[e.id];if(!layout)return e;
+  const [x,y,a,b]=layout;
+  return {...e,priorRules:e,edition:3,waveSpawnIds:undefined,waveWarningTicks:undefined,
+   enemySpawns:[{...e.enemySpawns[1]!,id:'elite',x,y},{...e.enemySpawns[0]!,id:'escort',x:a,y:b}],
+   objectiveSpawnIds:['elite'],objective:'Цель — '+getDefinition(base.enemies,e.enemySpawns[1]!.enemyId).name+'. Поддержку можно обойти.'};
+ }),watch('watch-night','Ночной налёт',['upyr','volkolak','upyr'],'Разорвите захват, затем уйдите с пути броска волколака.',314),
+ watch('watch-forest','Лесная напасть',['zlyden','kikimora','zlyden'],'Уйдите от сглаза и пересеките нити до удара.',498),
+ watch('watch-smoke','Дым над дорогой',['bannik','bannik','upyr'],'Не стойте в пару, держитесь в стороне от упыря.',211)]};
+}
+
+export function pool(content:Content,site:string){
+ return content.encounters.filter(e=>e.activity?.site===site&&e.id!=='watch');
+}
+export function availableActivities(content:Content,save:SaveSnapshot,site:string){
+ const choices=pool(content,site);
+ if(!choices.some(e=>e.edition))return [activityAt(content,save,site)].filter((e):e is EncounterDef=>!!e);
+ if(!save.restoredIds.includes(choices[0]!.restorationId))return [];
+ const old=activityAt(content,save,site),i=Math.max(0,choices.findIndex(e=>e===old));
+ const ids=save.offers?.[site]??[choices[i]!.id,choices[(i+1)%choices.length]!.id];
+ return ids.map(id=>getDefinition(choices,id));
 }

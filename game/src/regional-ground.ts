@@ -11,7 +11,7 @@ const smooth=(a:number,b:number,x:number)=>{const t=Math.max(0,Math.min(1,(x-a)/
 type PreparedTrail={points:Vec2[];half:number;left:number;right:number;top:number;bottom:number};
 export type RegionalPropKind='oak'|'pine'|'rock'|'sapling'|'thicket'|'stump';
 export interface RegionalProp extends Vec2 {id:string;kind:RegionalPropKind;width:number}
-export interface RegionalBuilding extends Vec2 {id:'village'|'yard';restorationId:string}
+export interface RegionalBuilding extends Vec2 {id:'village'|'outskirts'|'yard';restorationId:string}
 export interface RegionalGroundPlan {
  map:PlayableMap;floor:ReadonlySet<string>;trails:readonly PreparedTrail[];
  sites:readonly Landmark[];buildings:readonly RegionalBuilding[];
@@ -32,7 +32,7 @@ export function prepareRegionalGround(map:PlayableMap):RegionalGroundPlan {
  });
  const sites=landmarks(map);
  const buildings:RegionalBuilding[]=sites.filter(s=>s.restorationId&&(s.frame==='abandoned'||s.frame==='forge-ruined'))
-   .map(s=>({id:s.place as 'village'|'yard',x:s.x,y:s.y,restorationId:s.restorationId!}));
+   .map(s=>({id:s.place as 'village'|'outskirts'|'yard',x:s.x,y:s.y,restorationId:s.restorationId!}));
  return{map,floor,trails,sites,buildings};
 }
 export function regionalBuildingReady(building:RegionalBuilding,restored:readonly string[]):boolean{

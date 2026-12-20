@@ -138,16 +138,18 @@ export class MapUI {
   for(const place of places){
    const p=at(place),id=place.id,chosen=place===this.target,done=this.marked.has(id),blocked=this.locked.has(id);
    const color=chosen?'#9d2f19':done?'#10594f':blocked?'#4b403c':'#3e2c1e';
+   const event=done&&(id==='outskirts'?'Дозор':id==='barricade'?'Охота':'');
    if(mini){
     if(chosen){
      const x=Math.max(6,Math.min(w-6,p.x)),y=Math.max(6,Math.min(h-6,p.y));
      oval(c,x,y,6,6,'#fff4c2');oval(c,x,y,4.5,4.5,color);oval(c,x,y,2,2,'#ffde57');
     }else if(blocked)lock(c,p,true,true);
     else{oval(c,p.x,p.y,4,4,'#fff5ce');oval(c,p.x,p.y,3,3,color);}
+    if(event){oval(c,p.x+4,p.y-4,4,4,'#592a17');oval(c,p.x+4,p.y-4,2.7,2.7,'#ffb949');}
     continue;
    }
    this.pins.push({...p,id});
-   const name=(done?'✓ ':'')+(short[id]??place.name);
+   const name=(done?'✓ ':'')+((short[id]??place.name)+(event?' · '+event:''));
    c.font='bold '+(chosen?13:12)+'px Georgia,serif';c.textAlign='center';
    const width=Math.ceil(c.measureText(name).width)+10;
    const x=Math.max(width/2+2,Math.min(w-width/2-2,p.x));
@@ -191,8 +193,12 @@ export class MapUI {
   const key=[reliefKey,visited.includes('hut'),visited.includes('glade')].join('|');
   if(this.key!==key){
    if(this.map!==undefined&&this.map.id!==base.id)this.manual='';
-   this.key=key;this.map=revealed(base,visited);this.walls=getZone(state).walls;
-   this.gates=passages(this.map,state.content,this.walls);
+   this.key=key;this.map=revealed(base,visited);
+   if(world&&!home)this.map={...this.map,places:this.map.places.map(place=>{
+     const stage=state.content.encounters.find(e=>e.id===place.encounterId);
+     return stage?.oldEntry?{...place,x:stage.x,y:stage.y}:place;
+   })};this.walls=getZone(state).walls;
+   this.gates=passages(world?base:this.map,state.content,this.walls);
    this.guide=chapterGuide(done);
    this.locked=new Set(this.map.places.filter(p=>{
     const enc=state.content.encounters.find(e=>e.id===p.encounterId);
@@ -201,7 +207,7 @@ export class MapUI {
    // The two session latches change only the gate symbols and route.
    if(this.reliefKey!==reliefKey){
     const start=performance.now();
-    this.reliefScale=paintLand(this.sheet,this.map,state.content,done,textures);
+    this.reliefScale=paintLand(this.sheet,world?base:this.map,state.content,done,textures);
     this.reliefKey=reliefKey;
     this.metrics.bakeMs+=performance.now()-start;this.metrics.builds++;
    }
@@ -210,7 +216,7 @@ export class MapUI {
   const map=this.map!,guide=this.guide;
   this.marked=world?home?new Set(map.places.filter(p=>done.includes('old-'+(p.id==='crossing'?'bridge':'forge'))).map(p=>p.id)):guide.cleared:new Set(visited);
   const place=this.target=map.places.find(p=>p.id===this.manual)??(home?map.places.find(p=>!this.marked.has(p.id)):
-   !world?map.places.at(-1):done.includes('q11-r6')?undefined:worldDestination(state.content,done));
+   !world?map.places.at(-1):done.includes('q11-r6')?undefined:map.places.find(p=>p.id===worldDestination(state.content,done).id));
   const {x,y,facing}=state.player;
   this.player={x,y};this.heading=angle(project(facing.x,facing.y));
   const routeKey=[place?.id,Math.floor(x/40),Math.floor(y/40)].join('|');
@@ -219,7 +225,7 @@ export class MapUI {
    this.route=place?itinerary(map,this.walls,this.player,place):[];
    this.lastRoute=routeKey;
   }
-  const next=this.route[0],near=place&&Math.hypot(place.x-x,place.y-y)<(home?75:128);
+  const next=this.route[0],near=place&&Math.hypot(place.x-x,place.y-y)<(home?75:world?83:128);
   const arrow=next&&!near;
   if(arrow)this.compass.style.setProperty('--bearing',angle(project(next.x-x,next.y-y))+'rad');
   this.compass.classList.toggle('travel-link',!arrow);
@@ -238,7 +244,7 @@ export class MapUI {
    crossing:done.includes('old-bridge')?'Мост восстановлен. Дорога открыта.':'Победите стража, чтобы починить мост.',
    workshop:done.includes('old-forge')?'Мастерская открыта. Улучшайте оружие.':'Восстановите мастерскую за рекой.'
   }:world?guide.hints:{
-    secret:state.progress.rewardedIds.includes(CACHE)?'Припасы уже получены.':legacy?'После победы получите 1 припас.':'После победы получите 2 припаса.',
+    secret:state.practice?'Тренировка · тайник не выдаёт припасов.':state.progress.rewardedIds.includes(CACHE)?'Припасы уже получены.':legacy?'После победы получите 1 припас.':'После победы получите 2 припаса.',
     ruins:opened?'Эхо источника отключено.':'Разбейте печать, чтобы убрать эхо.',
     hut:visited.includes('hut')?'Засов к гребню открыт.':'У избы можно открыть путь к гребню.',
     glade:visited.includes('glade')?'Открыт путь к избе.':'На поляне можно открыть путь к избе.',

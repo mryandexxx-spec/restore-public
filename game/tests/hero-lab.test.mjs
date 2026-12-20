@@ -166,10 +166,12 @@ test('tap and drag read actual cones, projectile paths and support, without muta
    assert.equal(skillPreview(s,key).status,'blocked');
    assert.ok(command(s,{type:'cancel-aim'}));
    use(s,key);
-   assert.ok(s.heroCombat[id].cooldowns[key]>0);
+   assert.equal(s.heroCombat[id].cooldowns[key],0);
    assert.match(combatNote(s).text,/преграду/);
    walls.pop();
    assert.equal(combatNote(s),undefined);
+   use(s,key);
+   assert.ok(s.heroCombat[id].cooldowns[key]>0);
    ticks(s,60);
    assert.ok(e.hp<5000);
    assert.doesNotMatch(combatNote(s)?.text??'',/преград|Промах|потрачен/i);

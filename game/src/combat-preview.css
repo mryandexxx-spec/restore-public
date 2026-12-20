@@ -7,3 +7,38 @@
 #ability1::before,#ability2::before{position:absolute;left:15%;top:16%;font:bold 11px Georgia,serif;color:#ffedc8;text-shadow:0 1px 2px #12211b}
 #ability1::before{content:'I'}
 #ability2::before{content:'II'}
+.signs:not([hidden]),.reserve-signs:not([hidden]){display:flex;flex-wrap:wrap;gap:2px;pointer-events:none;max-width:min(60vw,270px)}
+.signs i,.reserve-signs i{display:flex;align-items:center;background:#10232bf5;color:#fff4d9;border-radius:4px;padding:2px 4px;gap:3px;font:600 11px/1.2 system-ui}
+.signs svg,.reserve-signs svg{width:13px;height:13px}
+#own-signs{justify-content:end;max-width:215px;position:absolute;bottom:100%;right:0}
+#combat-actions{position:relative}
+#app .hero-button:has(.reserve-signs:not([hidden])){overflow:visible;opacity:1}
+.reserve-signs{position:absolute;left:0;bottom:100%;width:100%;flex-direction:column-reverse}
+.reserve-signs i{font-size:10px;padding:1px 3px}
+#app .synergy{outline:3px solid #ffdc72;outline-offset:1px}
+#head-choice:not([hidden]){display:flex;gap:3px;pointer-events:auto}
+#head-choice button{padding:3px;min-width:50px;font:bold 11px system-ui;background:#172b30;color:white;border:1px solid #baa470}
+#head-choice [aria-pressed=true]{background:#98e6ff;color:#12242b}
+#head-choice .automatic{box-shadow:inset 0 -4px #ffcd66}
+#priority:not(:empty){display:block;font:600 11px system-ui;color:#dcf7ff;background:#152727de;padding:2px 5px;width:fit-content}
+#status-guide{white-space:pre-line;font-size:14px;line-height:1.55}
+#app #dodge{min-height:44px;min-width:104px}
+.team-role{display:block;color:#46351c;line-height:1.3;font-size:12px;padding:5px}
+#app .synergy{outline:none;filter:drop-shadow(0 0 3px #ffd65f)}
+#app .synergy:after{display:block;position:absolute;content:'✦';right:0;top:0;line-height:16px;width:16px;font-size:14px;color:#332517;background:#ffdc72;border-radius:50%}
+#app #dodge{height:44px;padding-block:0}
+#app .ability span{font-size:10px;overflow-wrap:normal}
+#app .interaction:has(#talk:not([hidden])){flex-direction:column;gap:3px}
+#app .interaction #talk,#app .interaction:has(#talk:not([hidden])) button{min-height:44px;padding:4px;font-size:14px}
+#story-body{line-height:1.55;padding:0 6px 12px;color:#392c19}
+#story-body summary{padding:10px 0;font-weight:bold}
+#app #journal{pointer-events:auto;font-size:14px;min-height:44px;margin-top:3px}
+#story-body article{padding:10px 0;border-top:1px solid #825c3970}
+#story-body p{margin:5px 0}
+#story-body button{margin:4px 0}
+@media (orientation:landscape){
+ #app[data-phase=world] .interaction:has(#talk:not([hidden])){left:auto;right:max(15px,env(safe-area-inset-right));bottom:82px;transform:none;width:190px}
+ #app[data-phase=world] .interaction:has(#talk:not([hidden])) button{font-size:13px}
+}
+#app[data-phase=world] .interaction:has(#workshop-open:not([hidden])){width:210px}
+#app[data-phase=world] .interaction:has(#workshop-open:not([hidden])) :is(#explore,#workshop-open){width:100%;min-height:56px}

@@ -92,7 +92,9 @@ export function bestiaryFrame(e:Enemy):number {
     if(w)return frame(w.move==='blight'?[0,1,11,11]:raised(w.move)?[0,1,9,9]:[0,1,6,6],1-w.remaining/w.duration);
     if(e.pose==='attack')return frame(e.cycle.recovery==='blight'?[11,11,1,0]:
       raised(e.cycle.recovery)?[10,10,8,11,0]:[7,7,8,11,0],e.poseTime/.88);
-    if(e.pose==='idle')return frame([0,0,0,1],(e.poseTime*.72)%1);
+    // Clearing a tell on retreat leaves the skill pose for the result frame.
+    // Elites do not have the ordinary idle sprite 16.
+    if(e.pose==='idle'||e.pose==='skill')return frame([0,0,0,1],(e.poseTime*.72)%1);
   }
   if(w)return frame(raised(w.move)?[0,18,9,9,9,9]:[0,17,6,6],1-w.remaining/w.duration);
   if(e.pose==='attack')return frame(raised(e.cycle?.recovery)?[10,10,11,19,0]:[7,7,8,0],e.poseTime/.45);

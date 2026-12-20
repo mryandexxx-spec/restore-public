@@ -417,3 +417,20 @@ test('parrying the bath support leaves its source objective active and resumable
  const resumed=restoreBattle(integrated,s.progress,captureBattle(s));
  assert.equal(resumed.enemies[1].hp,0);assert.ok(resumed.enemies[2].hp>0);
 });
+
+test('retreat during an elite warning keeps a valid sprite and contact mask through the result',()=>{
+ for(const profile of ['duel','yard']){
+  const s=fixture(profile),e=s.enemies[0];
+  e.attackCooldown=0;
+  tick(s,22);
+  assert.ok(e.telegraph);assert.equal(e.pose,'skill');
+  assert.ok(command(s,{type:'retreat'}));
+  assert.equal(e.telegraph,null);
+  for(let i=0;i<60;i++){
+   e.poseTime=i/60;
+   const frame=bestiaryFrame(e);
+   assert.ok(bestiaryData[e.definitionId].masks[frame],e.definitionId+' lacks frame '+frame);
+   assert.doesNotThrow(()=>encounterArtContact({x:0,y:0,direction:{x:1,y:0},travelled:1,maximum:1,emitter:{x:0,y:-72},spec:{visual:'arrow',speed:600,radius:3}},0,e));
+  }
+ }
+});

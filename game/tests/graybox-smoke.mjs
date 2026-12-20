@@ -5,6 +5,8 @@ import {headPose} from '../test-build/gorynych.js';
 import {WORLD_MAP,ADVENTURE_MAP,pathPoints,mapZone,sessionGates} from '../test-build/graybox-layout.js';
 import {grayboxContent} from '../test-build/graybox-content.js';
 import {DEFAULT_CONTENT,getWorldZone} from '../test-build/content.js';
+import {scenes} from '../test-build/story.js';
+import {itinerary} from '../test-build/cartography.js';
 import {navigationPath} from '../test-build/map-navigation.js';
 import {measureUploads} from './gl-allocation-probe.mjs';
 import {waitForControlledBoot} from './controlled-boot.mjs';
@@ -49,7 +51,7 @@ async function move(to,allowResult=false,useSkills=true){
  }throw Error('Travel iteration cap');}finally{await stop();}
 }
 async function goWorld(id){
- const s=await snap(),to=WORLD_MAP.places.find(p=>p.id===id);const zone=getWorldZone(content,WORLD_MAP.id,s.progress.restoredIds),points=navigationPath(WORLD_MAP,zone.walls,s.player,to);
+ const s=await snap(),to=WORLD_MAP.places.find(p=>p.id===id);const zone=getWorldZone(content,WORLD_MAP.id,s.progress.restoredIds),points=itinerary(WORLD_MAP,zone.walls,s.player,scenes[to.encounterId]?.approach??to);
  assert.ok(points.length,'World destination unreachable '+id);for(const point of points)await move(point);
 }
 async function enter(id){await until('entry settled',s=>s.phase==='world');await page.locator('#explore').click();await until('scout correct',s=>s.phase==='scout'&&s.view.encounter.id===id);
@@ -77,6 +79,7 @@ async function fight(source=false){
   const target=source?s.enemies.find(e=>e.id.endsWith(':source')):s.enemies.find(e=>e.hp>0);
   if(!target){
    if(s.view.encounter.id==='watch')assert.ok([1,2].includes(s.view.wave.current)&&s.view.wave.total===3);
+   else if(s.view.encounter.id.startsWith('watch-'))assert.equal(s.view.wave.total,2);
    else assert.equal(s.view.wave?.current,1);await page.waitForTimeout(70);continue;}
   if(Math.hypot(target.x-s.player.x,target.y-s.player.y)>80)await move({x:target.x-65,y:target.y},true);
   await page.keyboard.press('1');await page.keyboard.press('2');if(s.view.canUltimate)await page.keyboard.press('3');
@@ -115,15 +118,19 @@ async function fight(source=false){
 }
 const wolfCaptures=new Set();
 async function returnWorld(){await until('result committed',s=>s.result?.committed);await page.locator('#return').waitFor({state:'visible'});const t=Date.now();await page.locator('#return').click();await until('world returned',s=>s.phase==='world'&&s.renderer.activeScene==='game-world');await record('return world',{transitionMs:Date.now()-t});}
-async function repeat(place,id,gain){
+async function repeat(place,id,gain,card='activity'){
  await goWorld(place);
  const before=await until('ready for another outing',s=>s.phase==='world'&&s.view.canScout);
- const site=before.view.encounter.id,mode=id==='watch'?'Дозор':'Охота';
+ const site=before.view.encounter.id,mode=id.startsWith('watch')?'Дозор':'Охота';
  assert.equal(await page.locator('#explore').textContent(),'Разведать · '+mode);
  await page.locator('#explore').click();
- await until('default activity preview',s=>s.phase==='scout'&&s.view.encounter.id===id);
- assert.equal(await page.locator('#activity').getAttribute('aria-pressed'),'true');
- assert.equal(await page.locator('#activity').textContent(),mode+' · 2 энергии · +'+gain+' прип.');
+ await until('default activity preview',s=>s.phase==='scout'&&s.view.encounter.id===(card==='alternative'?'watch-forest':id));
+ if(card==='alternative'){
+   await page.locator('#alternative').click();
+   await until('chosen alternate task',s=>s.phase==='scout'&&s.view.encounter.id===id);
+ }
+ assert.equal(await page.locator('#'+card).getAttribute('aria-pressed'),'true');
+ assert.equal(await page.locator('#'+card).textContent(),({'hunt-woods':'Одноглазое','hunt-river':'Пересвист','hunt-trail':'Звериная тропа','watch-night':'Ночной налёт','watch-smoke':'Дым над дорогой'})[id]+' · 2 энергии · +'+gain+' прип.');
  await page.locator('#ordinary-repeat').click();
  await until('ordinary preview',s=>s.phase==='scout'&&s.view.encounter.id===site);
  assert.equal(await page.locator('#ordinary-repeat').getAttribute('aria-pressed'),'true');
@@ -138,7 +145,7 @@ async function repeat(place,id,gain){
    await page.locator('#explore').click();
    await until('reopened offline',s=>s.phase==='scout'&&s.view.encounter.id===id);
    await context.setOffline(false);
- }else await page.locator('#activity').click();
+ }else await page.locator('#'+card).click();
  await until('repeat preview',s=>s.phase==='scout'&&s.view.encounter.id===id);
  assert.equal(await page.locator('#enter').textContent(),mode+' · 2 энергии');
  assert.equal(await page.locator('#scout-reward').textContent(),'За победу · +'+gain+' припаса');
@@ -150,7 +157,7 @@ async function repeat(place,id,gain){
  const receipt=await page.locator('#result-reward').textContent();
  const next=await page.locator('#result-next').textContent();
  assert.equal(receipt,'Получено сейчас · '+gain+' припаса · Потрачено энергии 2');
- assert.equal(next,'Доступно дальше · '+({'hunt-woods':'Охота · Пересвист','hunt-river':'Охота · Звериная тропа','hunt-trail':'Охота · Одноглазое',watch:'Дозор на Околице'})[id]);
+ assert.equal(next,'Доступно дальше · '+({'hunt-woods':'Охота · Пересвист','hunt-river':'Охота · Звериная тропа','hunt-trail':'Охота · Одноглазое','watch-night':'Дозор · Лесная напасть','watch-smoke':'Дозор · Лесная напасть'})[id]);
  await returnWorld();
  const after=await snap();
  assert.equal(after.progress.balances.supplies,before.progress.balances.supplies+gain);
@@ -444,7 +451,9 @@ try{
    await repeat('barricade','hunt-woods',2);
    await repeat('barricade','hunt-river',2);
    await repeat('barricade','hunt-trail',3);
-   await repeat('outskirts','watch',2);
+   await repeat('outskirts','watch-night',2);
+   // The optional bath was skipped. Meet Bannik through the newly rotated card.
+   await repeat('outskirts','watch-smoke',2,'alternative');
    await context.setOffline(true);
    await page.reload();await waitForControlledBoot(page,65000);
    const completed=await until('activities persist offline',s=>s.phase==='world');

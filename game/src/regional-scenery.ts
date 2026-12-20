@@ -178,6 +178,14 @@ export class RegionalScenery {
     const g=this.light.clear();
     const stashed=state.progress.rewardedIds.includes(CACHE);
     if(!stashed&&!state.visitedPlaces?.includes('secret')){
+      const first=this.tracks[0];
+      if(first&&near(first.x,first.y,view,90)){
+        for(let i=0;i<6;i++){
+          const x=first.x+36+i*5,y=first.y-14+i*4;
+          g.lineStyle(5,0x543b24).lineBetween(x,y,x+13,y-21);
+          g.lineStyle(2,0xffd789).lineBetween(x-1,y,x+12,y-21);
+        }
+      }
       for(const {x,y} of this.tracks){
         if(!near(x,y,view,24))continue;
         g.fillStyle(0x503822,.72).fillEllipse(x,y,13,9).fillEllipse(x+8,y-4,9,7)
