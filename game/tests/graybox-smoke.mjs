@@ -79,7 +79,7 @@ async function fight(source=false){
   const target=source?s.enemies.find(e=>e.id.endsWith(':source')):s.enemies.find(e=>e.hp>0);
   if(!target){
    if(s.view.encounter.id==='watch')assert.ok([1,2].includes(s.view.wave.current)&&s.view.wave.total===3);
-   if(s.view.encounter.id.startsWith('watch-'))assert.equal(s.view.wave.total,2);
+   else if(s.view.encounter.id.startsWith('watch-'))assert.equal(s.view.wave.total,2);
    else assert.equal(s.view.wave?.current,1);await page.waitForTimeout(70);continue;}
   if(Math.hypot(target.x-s.player.x,target.y-s.player.y)>80)await move({x:target.x-65,y:target.y},true);
   await page.keyboard.press('1');await page.keyboard.press('2');if(s.view.canUltimate)await page.keyboard.press('3');

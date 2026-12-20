@@ -53,6 +53,7 @@ export interface Aim { skill: AimSkill; direction: Vec2; fraction?: number }
 // Ephemeral UI only. Never persisted, never used to resolve an attack.
 export interface CombatNote { text:string; until:number; priority:number }
 export interface GameState {
+  practice?:{team:import('./practice.js').Team;parries:number;dodges:number};
   phase: 'world' | 'scout' | 'arena' | 'result'; tick: number; time: number; content: Content; progress: ProgressView; regionId: string;
   player: Actor; enemies: Enemy[]; effects: Effect[]; events: GameEvent[]; eventSerial: number; effectSerial: number;
   activeHeroId: string; selectedWeaponId: string; heroHp: Record<string, number>; heroCombat: Record<string, HeroCombatState>;

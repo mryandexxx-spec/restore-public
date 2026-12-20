@@ -19,7 +19,7 @@ import {rhythm} from '../test-build/rhythm.js';
 import {arrivalPoints} from '../test-build/core.js';
 const old=withActivities(chapterAdventure(chapterArenas(grayboxContent(unifiedContent(DEFAULT_CONTENT)))));
 const c=rhythm(approaches(livingEvents(old)));
-const execute=(save,action,content=c)=>applyAction(save,action,content,Q2_LEDGER,1000).save;
+const execute=(save,action,content=c)=>applyAction(save,action,content,Q2_LEDGER,false,1000).save;
 const choices=(save,site='q11-s1')=>availableActivities(c,save,site).map(e=>e.id);
 function enter(save,id,key=id,content=c){
  const e=content.encounters.find(e=>e.id===id);
@@ -97,4 +97,28 @@ test('old entry and waves survive update, previous rates paid once, count drives
   assert.deepEqual(choices(done),['watch-night','watch-forest']);
   if(id==='hunt-woods')assert.deepEqual(choices(done,'q11-s3'),['hunt-river','hunt-trail']);
  }
+});
+import {practice,practiceOptions} from '../test-build/practice.js';
+const team=s=>s.checkpoint.squadIds.map(hero=>({hero,item:s.equipment[hero]}));
+const point=id=>c.encounters.find(e=>e.id===id);
+test('S1 isolated pilot at zero, no training proof or durable claim, natural time advances separately',()=>{
+ const s=structuredClone(first);s.balances.energy=0;
+ const prior=structuredClone(s);
+ assert.throws(()=>practice(c,fresh(),point('q11-s1'),'q11-s1',team(s)));
+ const active=enter(first,'q11-s1','again');
+ assert.throws(()=>practice(c,active,point('q11-s1'),'q11-s1',team(s)));
+ assert.throws(()=>practice(c,s,point('q11-s1'),'q11-s1',[team(s)[0],team(s)[0]]));
+ for(const kind of ['victory','defeat','retreat','victory']){
+  const b=practice(c,s,point('q11-s1'),'q11-s1',kind==='defeat'?team(s).slice(0,1):team(s));
+  assert.equal(b.tick,0);
+  if(kind==='retreat')command(b,{type:'retreat'});
+  for(let i=0;i<8000&&b.phase==='arena';i++){
+    const e=b.enemies.find(a=>a.hp);
+    step(b,kind==='defeat'?{x:0,y:0}:{x:e?e.x-b.player.x:0,y:e?e.y-b.player.y:0,ability1:true,ability2:true,ultimate:true});
+  }
+  assert.equal(b.result.kind,kind);assert.throws(()=>captureBattle(b),/not an ordinary proof/);
+  assert.deepEqual(s,prior);
+ }
+ assert.equal(attemptQuote(s,Q2_LEDGER,301000).available,1);
+ assert.deepEqual(s,prior);
 });

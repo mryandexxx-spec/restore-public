@@ -41,6 +41,7 @@ function projectileSpec(v:unknown){
  assert(rec(v)&&['arrow','ice','fire'].includes(String(v.visual))&&num(v.speed,1,10000)&&num(v.radius,1,100),'projectile spec');
 }
 export function captureBattle(s:GameState):BattleResume{
+ if(s.practice)throw Error('Practice is not an ordinary proof');
  if(!s.tactics||!s.encounterId||!['arena','result'].includes(s.phase))throw Error('No resumable battle');
  const result:BattleResume={
   edition:getDefinition(s.content.encounters,s.encounterId).edition,

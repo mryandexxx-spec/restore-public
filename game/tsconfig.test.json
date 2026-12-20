@@ -30,6 +30,7 @@
     "src/battle-status.ts",
     "src/story.ts",
     "src/rhythm.ts",
+    "src/practice.ts",
     "src/clock.ts",
     "src/progression.ts",
     "src/persistence.ts",
