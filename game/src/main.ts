@@ -816,7 +816,7 @@ async function boot(): Promise<void> {
       else if(state.phase==='arena'&&!paused())saveBattle();
       if (committedCue && !save?.settings.sound) committedCue = null;
       if (committedCue && !saving && !paused() && sound.diagnostics().status === 'running') { sound.play(committedCue); committedCue = null; }
-      if (time - lastUI >= 80) { lastUI = time; updateUI(); }
+      if (state.phase==='arena'||time - lastUI >= 80) { lastUI = time; updateUI(); }
       else if(!paused()&&save&&mapUI.moved(state))mapUI.update(state,false,renderer?.mapTextures(),save.session?.attempt?.rewardTable!==2);
     }
   });

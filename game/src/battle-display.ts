@@ -39,7 +39,7 @@ function strip(el:HTMLElement,list:Badge[],compact=false){
  const key=JSON.stringify(list.map(b=>[b.id,b.hp,time(b),b.source]));
  if(el.dataset.signs===key)return;
  el.dataset.signs=key;
- el.innerHTML=list.map(b=>`<i data-sign="${b.id}">${glyph(b)}${compact?'':symbols[b.id][0]+' '}${b.hp??''}${compact&&b.hp?'':time(b)}</i>`).join('');
+ el.innerHTML=list.map(b=>`<i data-sign="${b.id}">${glyph(b)}${compact?'':symbols[b.id][0]+' '}${b.hp?b.hp+(compact?'':' · '):''}${compact&&b.hp?'':time(b)}</i>`).join('');
  el.hidden=!list.length;
 }
 const combos:Record<string,['mark'|'slow','ability1'|'ability2'|'ultimate'][]>={
