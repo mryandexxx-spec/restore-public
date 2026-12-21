@@ -164,3 +164,18 @@ those fixtures, run their existing affected local browser commands with exact
 source identity and preserve their evidence separately. Every required check
 must be accounted for before independent admission. There is no Actions fallback
 and no physical-device claim from headless browsers.
+
+## Architecture and campaign checks
+
+For runtime plans and changes to architecture policy, codex-check, game
+package, Vite or TypeScript configuration, select typecheck, fresh compile
+and `game/tests/chapter-architecture.test.mjs`. The executor additionally
+runs `node scripts/architecture.mjs` in game and requires its exit status
+and log in the verified report. Read [runtime architecture](architecture.md)
+for the boundary and fixture policy. The resource-ui suite in Codex adds the
+WebKit chapter progression and practice journey to the original checks.
+
+An optional software GL backend for Chromium requires a verified local Mesa
+installation, RESTORE_MESA_GL=1 and VK_DRIVER_FILES pointing at its ICD.
+Record the actual engine and driver. Keep native controls, effective viewport,
+time limits, worker policy and all original interaction assertions.

@@ -88,6 +88,11 @@ export function validatePlan(plan, observed) {
       assert.ok(coverage.checks.includes('build') && coverage.checks.some(id => id.startsWith('unit:')), 'Explain normal-build equivalence and affected unit coverage for ' + path);
     }
   }
+  if (plan.scope.type === 'runtime' || observed.changes.some(({path}) =>
+      /^game\/(?:tsconfig(?:\.test)?\.json|vite\.config\.mjs|package\.json|scripts\/(?:architecture|codex-check)\.mjs|tests\/chapter-architecture\.test\.mjs)$/.test(path))) {
+    assert.ok(plan.unitTests.includes('game/tests/chapter-architecture.test.mjs'), 'Architecture fixtures required');
+    assert.ok(plan.checks.typecheck && plan.checks.compile, 'Architecture needs fresh checked sources');
+  }
   if (plan.scope.type === 'runtime') {
     assert.equal(plan.checks.typecheck, true); assert.equal(plan.checks.build, true);
     assert.ok(plan.unitTests.length > 0, 'Runtime needs affected unit checks');
@@ -104,6 +109,8 @@ export function plannedCommands(plan) {
   if (plan.checks.install) commands.push({ id: 'install', command: ['npm', 'ci', '--ignore-scripts', '--no-audit', '--no-fund'], cwd: 'game', timeoutMs: 300000 });
   for (const id of ['typecheck', 'compile']) if (plan.checks[id]) commands.push({ id, command: id === 'typecheck' ? ['npm', 'run', 'typecheck'] : ['npm', 'exec', '--', 'tsc', '-p', 'tsconfig.test.json'], cwd: 'game', timeoutMs: 120000 });
   if (plan.checks.compile && plan.unitTests.some(path => path.startsWith('qualify/'))) commands.push({ id: 'compile-qualify', command: ['npm', 'exec', '--', 'tsc', '-p', 'tsconfig.test.json'], cwd: 'qualify', timeoutMs: 120000 });
+  if (plan.unitTests.includes('game/tests/chapter-architecture.test.mjs'))
+    commands.push({ id: 'architecture', command: [process.execPath, 'scripts/architecture.mjs'], cwd: 'game', timeoutMs: 60000 });
   for (const cwd of ['.', 'game', 'qualify']) {
     const files = plan.unitTests.filter(path => path.startsWith('game/') ? cwd === 'game' : path.startsWith('qualify/') ? cwd === 'qualify' : cwd === '.').map(path => cwd === '.' ? path : path.slice(cwd.length + 1));
     if (files.length) commands.push({ id: 'unit-' + (cwd === '.' ? 'root' : cwd), command: [process.execPath, '--test', ...files], cwd, timeoutMs: 180000 });
@@ -114,7 +121,7 @@ export function plannedCommands(plan) {
     const probe = 'import {webkit,chromium} from "playwright";for(const name of ' + JSON.stringify(engines) + '){const options={headless:true};if(name==="chromium"&&' + JSON.stringify(plan.chromiumExecutable) + ')options.executablePath=' + JSON.stringify(plan.chromiumExecutable) + ';const b=await(name==="webkit"?webkit:chromium).launch(options);try{console.log(JSON.stringify({engine:name,version:b.version(),executable:options.executablePath||"playwright-default"}))}finally{await b.close()}}';
     commands.push({ id: 'browser-prerequisites', command: [process.execPath, '--input-type=module', '-e', probe], cwd: 'game', timeoutMs: 90000 });
   }
-  for (const suite of plan.browserSuites) for (const script of shards[suite].scripts) commands.push({ id: 'browser-' + suite + '-' + script.replace('.mjs', ''), command: [process.execPath, 'tests/' + script], cwd: 'game', suite, timeoutMs: 900000 });
+  for (const suite of plan.browserSuites) for (const script of (suite === 'resource-ui' ? [...shards[suite].scripts, 'chapter-ui-smoke.mjs'] : shards[suite].scripts)) commands.push({ id: 'browser-' + suite + '-' + script.replace('.mjs', ''), command: [process.execPath, 'tests/' + script], cwd: 'game', suite, timeoutMs: 900000 });
   return commands;
 }
 
@@ -222,6 +229,9 @@ export async function runPlan({ root = scriptRoot, planPath, out }) {
     Object.assign(env, { GAME_SOURCE_SHA: observed.identity.sourceSha, GAME_TEST_TARGET_SHA: observed.identity.sourceSha, GAME_BASE_SHA: observed.identity.baseSha, GAME_BASE_TREE: observed.identity.baseTree,
       GAME_BUILD_CONTEXT: 'codex-check', GAME_BUILD_MODE: 'demo', CODEX_CHECK_SESSION: result.sessionId, CODEX_CHECK_PLAN_SHA256: result.planSha256,
       GAME_BASE_URL: 'http://127.0.0.1:4173/restore-public/game/', LIBGL_ALWAYS_SOFTWARE: '1' });
+    env.RESTORE_HUB_WEBKIT = '1';
+    delete env.RESTORE_UI_EVIDENCE;
+    result.environment.chromiumBackend = env.RESTORE_MESA_GL === '1' ? { name: 'mesa', driver: env.VK_DRIVER_FILES } : { name: 'default' };
     if (plan.chromiumExecutable) env.RESTORE_RESOURCE_BROWSER_PATH = plan.chromiumExecutable; else delete env.RESTORE_RESOURCE_BROWSER_PATH;
     result.environment.browserExecutables = { chromium: plan.chromiumExecutable || 'playwright-default', webkit: 'playwright-default' };
     for (let i = 0; i < result.commands.length; i++) {
