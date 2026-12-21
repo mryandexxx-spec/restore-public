@@ -8,6 +8,7 @@ import * as r from './stats.js';
 
 export const numeral=['','I','II','III','IV','V'];
 export const materials={supplies:'Припасы',skill:'Знания',craft:'Материалы',teaching:'Опыт обучения'};
+export const priceTextIncome=(price:Price)=>Object.entries(price).map(([k,n])=>materials[k as keyof Price]+' × '+n).join(' · ');
 export const priceText=(s:Save,price:Price)=>Object.entries(price).map(([k,n])=>{
  const have=s.balances[k]!;
  return materials[k as keyof Price]+' × '+n+' ('+have+(have<n?' · не хватает '+(n-have):' → '+(have-n))+')';
@@ -34,9 +35,9 @@ export function vital(c:Content,s:Save,id:string,full=false){
 }
 export function passive(c:Content,s:Save,id:string){
  const p=r.passiveFor(getDefinition(c.heroes,id),s);
- return (id==='ivan'?'Следопыт':id==='yaga'?'Хозяйка леса':p.name)+' · '+({
+ return (id==='ivan'?'Ускользающая стрела':id==='yaga'?'Хозяйка леса':p.name)+' · '+({
  vanguard:'входящий урон −'+pct(p.amount),ranger:'интервал автоатак −'+pct(p.amount),warden:'урон автоатак +'+pct(p.amount),
- ivan:'после уклонения от угрозы следующий точный автоудар +'+pct(r.focusFactor(s,id)-1),
+ ivan:'после уклонения от угрозы следующее попадание автоатакой +'+pct(r.focusFactor(s,id)-1),
  yaga:'урон по скованной цели +'+pct(r.slowFactor(s,id)-1),
  dobrynya:'после парирования следующий автоудар +'+pct(p.amount)+' в течение '+r.boostTicks(s,id)/60+' с',
  vasilisa:'после поглощения оберегом следующий автоснаряд +'+pct(p.amount)+' в течение '+r.boostTicks(s,id)/60+' с'

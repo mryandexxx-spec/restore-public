@@ -256,7 +256,7 @@ async function referenceSquad(){
   await page.locator('[data-ui="slot:'+slot+'"]').click();await page.locator('[data-ui="assign:'+hero+'"]').click();await page.locator('#action-confirm').click();
   await until('reference squad '+hero,s=>s.progress.checkpoint.squadIds[slot]===hero);
  }
- await openHero(page,'ivan');await page.locator('[data-ui="go:skills"]').click();assert.match(await page.locator('.hub article').textContent(),/Прицельный выстрел/);assert.match(await page.locator('.hub article').textContent(),/Следопыт/);
+ await openHero(page,'ivan');await page.locator('[data-ui="go:skills"]').click();assert.match(await page.locator('.hub article').textContent(),/Прицельный выстрел/);assert.match(await page.locator('.hub article').textContent(),/Ускользающая стрела/);
  await page.locator('#collection-close').click();await until('reference squad committed',s=>s.phase==='world'&&!s.paused);
 }
 async function swapTo(hero){

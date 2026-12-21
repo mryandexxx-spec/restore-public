@@ -133,3 +133,9 @@
  #app .earth .folio .tiles button{gap:2px;padding:4px 2px}
  #app .earth .folio .emblem{width:28px;height:28px}
 }
+#app .earth .amount input{flex:2;text-align:center;font-size:18px}
+#app .earth .sections button{font-size:14px;padding-inline:1px}
+#app .earth .sections button:nth-child(2){flex:1.55}
+#app .earth .bar{display:block;width:100%;margin:12px 0}
+#app .earth [role=status]{color:var(--ok);font-weight:bold;max-height:68px;overflow:auto}
+@media(prefers-reduced-motion:no-preference){#app .earth [role=status]{animation:rise .24s ease-out}@keyframes rise{from{transform:translateY(4px);opacity:.7}}}
