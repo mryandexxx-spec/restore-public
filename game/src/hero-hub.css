@@ -163,3 +163,18 @@
 @media (orientation:landscape){
  #app .earth .dressing{grid-template-columns:44fr 56fr;grid-template-rows:100%}
 }
+#app #settings-panel.earth{background:rgba(6,20,17,.72);align-items:center;justify-content:center;backdrop-filter:none}
+#app #settings-panel.earth .panel{width:min(94%,690px);height:auto;max-height:96%;border:1px solid var(--line);border-radius:16px;padding:10px 16px 16px}
+#app #settings-panel.earth .panel:before{display:none}
+#app #settings-panel.earth .panel-heading h2{flex:1;text-align:center;font-size:22px}
+#app #settings-panel.earth article{flex:0 1 auto;padding:0 2px}
+#app #settings-panel.earth article :is(button,a){display:block;width:100%;margin-top:7px;text-align:center}
+#app #settings-panel.earth article [data-open]{text-align:left;padding-left:14px}
+#app #settings-panel.earth [data-open]:after{content:"›";float:right}
+#app #settings-panel.earth button[aria-pressed=true]:before{content:"✓ "}
+#app #settings-panel.earth #source-id{display:block;overflow-wrap:anywhere;user-select:text;font:15px/1.5 monospace;padding-block:6px 14px}
+@media (orientation:landscape) and (min-width:560px){
+ #app #settings-panel.earth .preferences{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+}
+#app #settings-panel.earth button[aria-pressed=true]:before,#app #settings-panel.earth [data-open]:after{display:inline;position:static;background:none;opacity:1}
+#app #settings-panel.earth button[aria-pressed=true]:before{color:inherit}

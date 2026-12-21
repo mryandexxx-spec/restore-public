@@ -71,6 +71,18 @@ try{
  await page.locator('[data-ui="go:equipment"]').click();await until('kit ACK',s=>!s.saving&&!!s.progress.items['probe-composite-bow']);await page.locator('[data-ui="pick:probe-composite-bow"]').click();const beforeCancel=await snap();await both('equipment');
  await page.locator('[data-ui="cancel"]').click();assert.deepEqual((await snap()).progress,beforeCancel.progress,'cancel changed save');
  await chooseEquipment(page,'ivan','probe-composite-bow');const equipped=await until('equipment commit',s=>!s.saving&&s.progress.equipment.ivan==='probe-composite-bow');assert.equal(Object.values(equipped.progress.equipment).filter(x=>x==='probe-composite-bow').length,1);
+ await openHero(page,'ivan');await page.locator('[data-ui="go:wardrobe"]').click();
+ const saved=(await snap()).progress;
+ await context.setOffline(true);
+ await page.locator('[data-ui="look:scarlet"]').click();
+ await page.locator('.dressing [data-ready="error"]').waitFor();
+ assert.equal(await page.locator('[data-ui="apply-look"]').isDisabled(),true);
+ assert.deepEqual((await snap()).progress,saved);
+ await context.setOffline(false);await page.locator('[data-ui="retry-look"]').click();
+ await page.locator('.dressing [data-ready="true"][data-outfit="scarlet"]').waitFor();
+ assert.deepEqual((await snap()).progress,saved);
+ await both('wardrobe');await page.locator('#hub-back').click();
+ assert.deepEqual((await snap()).progress,saved);
  await chooseCostume(page,'ivan','scarlet');await until('costume ACK',s=>!s.saving&&s.progress.costumes.ivan==='scarlet');
  await page.waitForFunction(()=>{const n=document.querySelector('.actor-preview.master');return n?.dataset.ready==='true'&&n.dataset.outfit==='scarlet';});
  assert.equal(await model.getAttribute('data-item'),'probe-composite-bow');

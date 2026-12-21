@@ -1,3 +1,4 @@
+import {settingsMenu} from './settings-menu.js';
 import {skillIcon} from './hero-symbols.js';
 import {chapter} from './chapter.js';
 import {heroMaxHp,readiness} from './stats.js';
@@ -72,6 +73,8 @@ const show = (id: string, visible: boolean) => { element(id).hidden = !visible; 
 // may already be newer and must never relabel the old executing application.
 const buildShort = /^[a-f0-9]{40}$/.test(__BUILD_INFO__.sourceSha) ? __BUILD_INFO__.sourceSha.slice(0, 7) : 'dev';
 text('release-label', 'v' + __BUILD_INFO__.appVersion + ' · ' + buildShort);
+const preferences=settingsMenu(element('settings-panel'));
+text('source-id',__BUILD_INFO__.sourceSha);
 text('build-label', 'Версия ' + __BUILD_INFO__.appVersion + ' · сборка ' + buildShort);
 element('release-label').title = 'Версия ' + __BUILD_INFO__.appVersion + ' · сборка ' + __BUILD_INFO__.sourceSha;
 import {availableActivities} from './activities.js';
@@ -733,8 +736,10 @@ function updateUI(): void {
     for (const name of ['fps30','fps60','sound']) button(name).disabled = saving;
     show('direct-clips', !factoryMode);
     text('direct-clips', save.settings.directClips ? 'Персонажи: новые клипы ✓' : 'Персонажи: включить новые клипы');
-    button('direct-clips').disabled = saving || combat || state.phase === 'result';
-    button('mock-grant').disabled = saving || combat || state.phase === 'result';
+    button('direct-clips').disabled = !canAct() || combat || state.phase === 'result' || !!state.practice;
+    button('settings-back').disabled=saving;
+    for(const node of element('settings-panel').querySelectorAll<HTMLButtonElement>('[data-open]'))node.disabled=saving;
+    button('mock-grant').disabled = !canAct() || combat || state.phase === 'result' || !!state.practice;
   }
   syncDialogFocus();
 }
@@ -862,7 +867,7 @@ element('story-body').onclick=event=>{
 };
 button('talk').onclick=()=>readStory('talk');
 button('story-close').onclick=button('story-done').onclick=()=>openModal(null);
-button('settings-open').addEventListener('click', () => openModal('settings'));
+button('settings-open').addEventListener('click', () => {openModal('settings');preferences.reset()});
 button('settings-close').addEventListener('click', () => openModal(null));
 for (const fps of [30, 60] as const) button('fps' + fps).addEventListener('click', () => {
   if (save && save.settings.fps !== fps) perform({ type: 'settings', settings: { ...save.settings, fps } }, result => { applyCommitted(result); renderer?.setFps(fps); });
@@ -873,6 +878,7 @@ button('sound').addEventListener('click', () => {
   perform({ type: 'settings', settings: { ...save.settings, sound: enabled } }, applyCommitted);
 });
 button('direct-clips').addEventListener('click', () => {
+  if(modal!=='settings'||!preferences.testing()||!canAct()||state?.practice)return;
   if (!save || !state || state.phase === 'arena' || state.phase === 'result') return;
   const directClips = !save.settings.directClips;
   perform({ type: 'settings', settings: { ...save.settings, directClips } }, result => {
@@ -880,6 +886,7 @@ button('direct-clips').addEventListener('click', () => {
   });
 });
 button('mock-grant').addEventListener('click', () => {
+  if(modal!=='settings'||!preferences.testing()||!canAct()||state?.practice)return;
   if (!state || state.phase === 'arena' || state.phase === 'result') return;
   perform({ type: 'mock-purchase', offerId: 'demo-supplies' }, result => { applyCommitted(result); notice('Тестовые припасы получены. Денег не списано.'); }, true);
 });

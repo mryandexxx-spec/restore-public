@@ -47,7 +47,7 @@ async function dump(){return page.evaluate(async()=>{
 });}
 try{
  await page.goto(origin);await waitForControlledBoot(page,65000);await page.waitForFunction(()=>restoreGame.snapshot().ready&&!restoreGame.snapshot().saving);
- await page.locator('#settings-open').click();await page.locator('#fps30').click();await page.waitForFunction(()=>!restoreGame.snapshot().saving);await page.locator('#mock-grant').click();await page.waitForFunction(()=>!restoreGame.snapshot().saving);
+ await page.locator('#settings-open').click();await page.locator('#fps30').click();await page.waitForFunction(()=>!restoreGame.snapshot().saving);await page.locator('#about-open').click();await page.locator('#demo-open').click();await page.locator('#mock-grant').click();await page.waitForFunction(()=>!restoreGame.snapshot().saving);
  // Switch only the test installation while no game page is open. IndexedDB is
  // retained; the product never unregisters its worker or clears storage.
  await page.evaluate(async()=>{for(const r of await navigator.serviceWorker.getRegistrations())await r.unregister();});
