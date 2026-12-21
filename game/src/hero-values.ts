@@ -1,6 +1,6 @@
 import {getDefinition,type Content} from './content.js';
 import type {SaveSnapshot as Save} from './progression.js';
-import {definition} from './equipment.js';
+import {definition,type Slot} from './equipment.js';
 import {starCost,styles,type Skill} from './growth.js';
 import {thresholds,type Price} from './rewards.js';
 import {itemProfile} from './party.js';
@@ -97,10 +97,41 @@ const properties:Record<string,string>={
 export function property(id:string,level=1){
  const info=properties[id]!;
  if(definition(id).slot!=='weapon')return info+pct(r.itemBonus(level));
- return (id==='ward-mirror'?'Ёмкость оберега +'+pct(1.15*r.weaponLevelMultiplier(level,true)-1):'Урон автоатаки +'+pct(r.weaponLevelMultiplier(level,true)-1))+' · '+info;
+ return (id==='ward-mirror'?'Усиливает ёмкость оберега':level===1?'Базовая автоатака':'Урон автоатаки +'+pct(r.weaponLevelMultiplier(level,true)-1))+' · '+info;
 }
 export function itemText(s:Save,key?:string){
  if(!key)return 'Пусто';
  const w=s.items[key]!;
  return definition(w.definitionId).name+' '+numeral[w.level]+' · №'+(Object.keys(s.items).indexOf(key)+1)+' · '+property(w.definitionId,w.level);
+}
+
+// Isolated illustration only. Resolve the grip for the prospective wearer, never
+// the previous owner. The temporary ID cannot leave this display projection.
+export function fitting(s:Save,id:string,item:string,level:number):Save{
+ const slot=definition(item).slot,key='@illustration';
+ const picked={...s,items:{...s.items,[key]:{definitionId:item,level}}};
+ if(slot==='weapon')return {...picked,equipment:{...s.equipment,[id]:key}};
+ return {...picked,growth:{...s.growth!,[slot]:{...s.growth![slot],[id]:key}}};
+}
+export function profile(c:Content,s:Save,id:string,slot:Slot){
+ const lines=[vital(c,s,id,true)];
+ if(slot==='armor')lines.push('Защита вблизи '+pct(r.protection(s,id,'melee'))+' · от снарядов и волн '+pct(r.protection(s,id,'shot')));
+ if(slot==='accessory'){
+  const hero=getDefinition(c.heroes,id),first=r.resolveAbility(hero,s,'ability1',true),second=r.resolveAbility(hero,s,'ability2',true);
+  lines.push('Откат первого навыка '+fmt(first.cooldown)+' с · заряд от автоатаки × '+fmt(r.autoCharge(s,id)));
+  if(second.heal)lines.push('Лечение до '+second.heal);
+  else if(s.items[s.growth!.accessory[id]!]?.definitionId==='herbal-amulet')lines.push('Нет собственного лечения');
+  if(id!=='vasilisa'&&id!=='vanguard'&&s.items[s.growth!.accessory[id]!]?.definitionId==='carved-charm')lines.push('Нет своего щита или оберега');
+ }
+ if(slot==='weapon'&&s.equipment[id]){
+  const w=r.autoWeapon(itemProfile(c,s,s.equipment[id]!).weapon,s,id);
+  if(w.projectile)lines.push('Скорость '+fmt(w.projectile.speed)+' ед./с · радиус '+w.projectile.radius);
+  if(w.kind==='blade')lines.push('Сектор '+Math.round(Math.acos(r.autoCone(s,id))*360/Math.PI)+'°');
+  if(id==='vasilisa')lines.push(skillText(c,s,id,'ability2'));
+ }
+ if(slot!=='armor'&&(id==='vasilisa'||id==='vanguard')){
+  const q=r.shieldStats(s,id,id==='vasilisa');
+  lines.push((id==='vasilisa'?'Оберег ':'Щит ')+q.hp+' на '+fmt(q.ticks/60)+' с');
+ }
+ return lines.join('<br>');
 }

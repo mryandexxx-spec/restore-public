@@ -1,3 +1,4 @@
+import {gear,type GearPage} from './hero-gear.js';
 import {abilities} from './hero-skills.js';
 import {growth,teaching,stylesText} from './hero-growth.js';
 import * as ui from './hero-components.js';
@@ -6,18 +7,15 @@ import {factoryOutfit,isFactoryHero} from './factory-content.js';
 import {btn,model,escapeUI as esc,type CollectionContext,type CollectionHost} from './ui-controls.js';
 import {rolesText} from './battle-display.js';
 import {CHAPTER_LEDGER,applyAction,type SaveAction,type SaveSnapshot as Save} from './progression.js';
-import {definition,recipes,craftQuote,forgeOpen,type Slot} from './equipment.js';
+import {definition,forgeOpen,type Slot} from './equipment.js';
 import {pending,growthPrice,starCost,type Skill,skills,slots,type Develop} from './growth.js';
-import {gearCosts,type Price} from './rewards.js';
 import {squadChange} from './party.js';
 import * as v from './hero-values.js';
 import './hero-hub.css';
 
 type Page='growth'|'wardrobe'|'collection'|'squad'|'hero'|'skills'|'equipment'|'claims'|'help'|'join';
 const block=(title:string,text:string,actions='')=>`<section class="leaf"><h3>${title}</h3><div>${text}</div>${actions}</section>`;
-const slotNames={weapon:'Оружие',armor:'Защита',accessory:'Аксессуар'};
 const source=(key:string)=>key==='first-wing'?'Первая освобождённая ветвь':'Победа · '+(['','Околица','Баня','Лесная засека','Заклятая чаща','Двор','Логово'][Number(key.slice(-1))]);
-const affordable=(s:Save,p:Price)=>Object.entries(p).every(([k,n])=>s.balances[k]!>=n);
 const name=(c:Content,id:string)=>esc(getDefinition(c.heroes,id).name);
 const family=(c:Content,s:Save,id:string)=>name(c,id)+' · '+rolesText[id]+' · ур. '+s.heroes[id]!.level;
 const outfit=(c:Content,s:Save,id:string)=>{
@@ -63,8 +61,12 @@ function describe(c:Content,s:Save,op:SaveAction,id:string){
  case 'craft':return definition(d.definition).name+' I · '+v.property(d.definition)+' · в запасе и на героях '+Object.values(s.items).filter(i=>i.definitionId===d.definition).length;
  case 'improve':case 'wear':{
   const slot=d.kind==='wear'?d.slot:definition(s.items[d.item]!.definitionId).slot;
-  const changes=[id,...d.kind==='wear'&&d.from?[d.from]:[]];
-  return (d.kind==='improve'?v.itemText(s,d.item)+'<br>':'')+changes.map(hero=>name(c,hero)+' · '+v.itemText(s,slots(s,slot)[hero])+'<br>'+v.vital(c,s,hero,true)+(hero==='vasilisa'?'<br>'+v.skillText(c,s,hero,'ability1'):'')).join('<br>');
+  if(d.kind==='improve'){
+   const hero=Object.keys(slots(s,slot)).find(h=>slots(s,slot)[h]===d.item);
+   return v.itemText(s,d.item)+'<br>'+(hero?name(c,hero)+' · '+v.profile(c,s,hero,slot):'В запасе · примерка на '+name(c,id)+'<br>'+v.profile(c,v.fitting(s,id,s.items[d.item]!.definitionId,s.items[d.item]!.level),id,slot));
+  }
+  return [id,...d.from?[d.from]:[]].map(hero=>name(c,hero)+' · '+v.itemText(s,slots(s,slot)[hero])+'<br>'+v.profile(c,s,hero,slot)).join('<hr>')+
+   (d.item&&!d.from&&!Object.values(slots(s,slot)).includes(d.item)?'<p>Из запаса · '+v.itemText(s,d.item)+'</p>':'');
  }
  case 'style':return v.styleName(s,id)+' · '+stylesText(c,s,id);
  case 'rank':return v.skillText(c,s,id,d.skill);
@@ -73,31 +75,6 @@ function describe(c:Content,s:Save,op:SaveAction,id:string){
   return ui.xp(s,id)+v.vital(c,s,id,true);
  }
  }
-}
-function gear(c:Content,s:Save,id:string,slot:Slot){
- const open=forgeOpen(s.restoredIds),map=slots(s,slot),worn=map[id],party=s.checkpoint.squadIds;
- const match=(key:string)=>definition(key).slot===slot&&(slot!=='weapon'||getDefinition(c.heroes,id).weaponKinds.includes(getDefinition(c.weapons,key).kind));
- const items=Object.keys(s.items).filter(key=>match(s.items[key]!.definitionId));
- const owner=(key:string)=>Object.keys(map).find(h=>map[h]===key);
- const unlock='Освободите мастерскую, Околицу или засеку';
- const improve=(key:string)=>{
-  const cost=gearCosts[s.items[key]!.level-1];
-  if(!cost)return 'Высший ранг';
-  if(!open)return unlock;
-  return '<p>'+v.priceText(s,cost)+'</p>'+btn('Улучшить до '+v.numeral[s.items[key]!.level+1],'improve:'+key,'secondary',!affordable(s,cost),'id="upgrade-'+key+'"');
- };
- return (Object.keys(slotNames) as Slot[]).map(k=>btn(slotNames[k]+' · '+v.itemText(s,slots(s,k)[id]).split(' · ')[0],'gear:'+k,k===slot?'primary':'secondary')).join('')+
- block('На герое · '+slotNames[slot],v.itemText(s,worn)+'<br>'+v.vital(c,s,id,true),
- worn?improve(worn)+(slot==='weapon'&&party.includes(id)?'Для участника нужна замена':btn('Снять','off','quiet')):
- slot==='armor'&&!open?unlock:slot==='accessory'&&!s.heroes.dobrynya&&!s.heroes.vasilisa?'После освобождения одной из ветвей':'')+
- '<h3>Сменить · совместимые</h3>'+items.filter(k=>k!==worn).sort((a,b)=>Number(!!owner(a))-Number(!!owner(b))).map(key=>{
-   const user=owner(key),locked=!!user&&slot==='weapon'&&party.includes(user);
-   return block(user?family(c,s,user):'Свободно',v.itemText(s,key),btn(locked?'Сначала замените оружие владельца':user?'Передать':'Примерить','pick:'+key,'secondary',locked)+(!user?improve(key):''));
- }).join('')+
- '<h3>Изготовить · новый предмет I</h3>'+recipes.filter(r=>match(r.id)).map(r=>{
-  const q=craftQuote(r.id,s.restoredIds);
-  return block(r.name,v.property(r.id)+'<p>'+v.priceText(s,q.cost)+'</p>',q.available?btn('Изготовить','craft:'+r.id,'secondary',!affordable(s,q.cost)):!open?unlock:q.unlock==='either'?'После первой ветви':q.unlock==='q11-r3'?'После победы над Соловьём':'После освобождения чащи');
- }).join('')+'Материалы дают победы. Проверьте награду в разведке.';
 }
 function claims(c:Content,s:Save){
  return pending(s).map(r=>block(source(r.key),r.fragments?'Личные фрагменты × '+r.fragments:'Новый предмет I',
@@ -109,6 +86,8 @@ export class HeroHub {
  private from:Page='collection';
  private id='';
  private slot:Slot='weapon';
+ private mode:GearPage='wear';
+ private free=false;
  private real=false;
  private gameCards=false;
  private selectedSkill:Skill|'passive'='ability1';
@@ -158,7 +137,7 @@ export class HeroHub {
  }
  invalidate(){this.sig=''}
  open(page:Page,id=''){
-  this.page=page;this.id=id;this.slot='weapon';this.filter=0;this.from='collection';
+  this.page=page;this.mode=page==='equipment'?'improve':'wear';this.free=false;this.id=id;this.slot='weapon';this.filter=0;this.from='collection';
   this.draft=undefined;this.feedback='';this.sig='';this.positions.clear();this.order=[];this.visible=[];this.real=false;this.gameCards=false;
   this.sort='default';this.role=this.rarity=this.selected='';this.options=false;this.target=null;this.caller=page;
   this.amount=undefined;this.section='level';this.selectedSkill='ability1';this.claimBack=undefined;this.direct=!!id||page==='claims';
@@ -217,9 +196,11 @@ export class HeroHub {
   else if(verb==='reset'){this.role=this.rarity='';this.filter=0;this.sort='default';this.positions.delete('collection')}
   else if(verb==='slot'){this.target=Number(key);this.positions.set('squad',this.area().scrollTop)}
   else if(verb==='unselect')this.target=null;
-  else if(verb==='detail'){this.direct=false;this.from=this.page;this.caller=this.page;this.real=false;this.selected=key;this.id=key;this.amount=undefined;this.section='level';this.selectedSkill='ability1';this.slot='weapon';go('hero');this.positions.delete('hero')}
+  else if(verb==='detail'){this.direct=false;this.from=this.page;this.caller=this.page;this.real=false;this.selected=key;this.id=key;this.amount=undefined;this.section='level';this.selectedSkill='ability1';this.slot='weapon';this.mode='wear';this.free=false;go('hero');this.positions.delete('hero')}
   else if(verb==='group'){this.filter=Number(key);this.positions.delete('collection')}
-  else if(verb==='gear'){this.slot=key as Slot;if(this.page!=='equipment')go('equipment');this.positions.set('equipment',0)}
+  else if(verb==='manage'){this.mode=key as GearPage;this.free=false;this.positions.delete('equipment')}
+  else if(verb==='stock'){this.free=key==='free';this.positions.set('equipment',this.area().scrollTop)}
+  else if(verb==='gear'){this.free=false;if(this.page!=='equipment')this.mode='wear';this.slot=key as Slot;if(this.page!=='equipment')go('equipment');this.positions.set('equipment',0)}
   else if(verb==='seen'){try{localStorage.setItem('restore-hint-1-'+key,'1')}catch{}}
   else if(verb==='amount'){
    const input=this.body.querySelector<HTMLInputElement>('#teach')!;
@@ -251,6 +232,7 @@ export class HeroHub {
   this.feedback=op.type==='squad'?'Состав сохранён':op.type==='develop'?this.receipt||'Сохранено':'Сохранено';
   this.amount=undefined;this.receipt='';
   if(op.type==='squad')this.target=null;
+  if(op.type==='develop'&&op.change.kind==='craft'){this.mode='wear';this.free=true;this.positions.delete('equipment')}
   if(this.page==='join')this.page='hero';
   this.sig='';
  }
@@ -285,7 +267,7 @@ export class HeroHub {
    const op=this.draft.op,wear=op.type==='develop'&&op.change.kind==='wear';
    const next=applyAction(s,op,c,CHAPTER_LEDGER).save;
    const cost=op.type==='develop'?(op.change.kind==='star'?'Фрагменты × '+starCost(id):v.priceText(s,growthPrice(s,op.change))):'';
-   set('Подтвердите выбор',(op.type==='develop'?'<h3>'+name(c,'hero' in op.change?op.change.hero:id)+'</h3>':'')+block('Сейчас',describe(c,s,op,id))+block('После',describe(c,next,op,id))+(cost?block('Расход',cost):''),
+   set('Подтвердите выбор',(op.type==='develop'?'<h3>'+name(c,'hero' in op.change?op.change.hero:id)+'</h3>':'')+block('Сейчас',describe(c,s,op,id))+block('После',describe(c,next,op,id)+(op.type==='develop'&&op.change.kind==='wear'&&slots(s,op.change.slot)[id]?'<p>В запас · '+v.itemText(s,slots(s,op.change.slot)[id])+'</p>':''))+(cost?block('Расход',cost):''),
     btn('Отмена','cancel')+btn(wear?'Применить':'Подтвердить','confirm','primary',busy,wear?'id="equip-confirm"':'id="action-confirm"'));
   }else if(page==='collection'){
    this.visible=list.filter(h=>(!this.filter||party.includes(h)===(this.filter===1))&&(!this.role||rolesText[h]===this.role)&&(!this.rarity||v.rarity(h)===this.rarity));
@@ -327,7 +309,7 @@ export class HeroHub {
   }else{
    const tab=(label:string,p:Page)=>ui.tab(label,'go:'+p,p===page);
    this.body.classList.add('hub');
-   const article=page==='hero'?ui.overview(c,s,id):page==='growth'?growth(c,s,id,this.section,this.amount):page==='wardrobe'?outfit(c,s,id):page==='skills'?abilities(c,s,id,this.selectedSkill):gear(c,s,id,this.slot);
+   const article=page==='hero'?ui.overview(c,s,id):page==='growth'?growth(c,s,id,this.section,this.amount):page==='wardrobe'?outfit(c,s,id):page==='skills'?abilities(c,s,id,this.selectedSkill):gear(c,s,id,this.slot,this.mode,this.free);
    const main=party.includes(id)?btn('Отряд','go:squad'):btn(s.equipment[id]?'В отряд':'Нужно оружие','go:join','secondary',!s.equipment[id]);
    set(name(c,id),ui.spotlight(c,s,id,this.real,page!=='hero',this.visible.length>1)+
     '<div class="folio"><nav>'+tab('Обзор','hero')+tab('Развитие','growth')+tab('Навыки','skills')+tab('Экипировка','equipment')+'</nav><article>'+article+'</article>'+(page==='hero'?main:'')+'</div>','');

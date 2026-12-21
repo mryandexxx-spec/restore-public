@@ -19,7 +19,7 @@ export const forgeOpen=(ids:readonly string[])=>['old-forge','q11-r1','q11-r5'].
 export function craftQuote(id:string,ids:readonly string[]){
  const r=definition(id),open=forgeOpen(ids);
  const unlocked=r.unlock==='forge'||(r.unlock==='either'?ids.includes('q11-r3')||ids.includes('q11-r4'):ids.includes(r.unlock));
- return {available:open&&unlocked,cost:r.special?forgeCosts.special:forgeCosts.standard,unlock:r.unlock};
+ return {unlocked,available:open&&unlocked,cost:r.special?forgeCosts.special:forgeCosts.standard,unlock:r.unlock};
 }
 export function equipmentContent(c:Content):Content{
  const blade=getDefinition(c.weapons,'blade'),mirror=getDefinition(c.weapons,'mirror');

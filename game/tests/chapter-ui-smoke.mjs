@@ -58,8 +58,8 @@ for(const reverse of [false,true]){
  await ui('go:skills');if(!reverse)await audit('skills');await ui('rank:ability1');if(!reverse)await audit('rank');await ack();
  await ui('go:equipment');if(!reverse)await audit('gear',true);
  const key=fixture.equipment[id];
- await ui('improve:'+key);await ack();assert.equal((await snap()).progress.items[key].level,2);
- await ui('gear:armor');await ui('craft:padded-coat');await ack();await ui('pick:made-1');await ack();
+ await ui('manage:improve');await ui('improve:'+key);await ack();assert.equal((await snap()).progress.items[key].level,2);
+ await ui('gear:armor');await ui('manage:craft');await ui('craft:padded-coat');await ack();await ui('pick:made-1');await ack();
  await ui('go:growth');await page.locator('#teach').fill('180');await ui('teach');await ack();
  await click('#hub-back');await click('#hub-back');await ui('go:claims');if(!reverse)await audit('claims');
  await ui('claim:shards-q11-first-s1:'+id);await ack();

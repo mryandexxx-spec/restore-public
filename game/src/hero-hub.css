@@ -145,3 +145,9 @@
 #app .earth .seal{display:inline-flex;align-items:center;gap:6px;color:var(--ink);font-weight:600}
 #app .earth .seal svg{width:19px;height:19px}
 #app .ability .ico[viewBox]{fill:none;stroke:currentColor}
+#app .earth .sections {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;margin:6px 0}
+#app .earth .sections button{padding-inline:2px;font-size:15px}
+#app .earth .leaf h3 .emblem{margin-right:8px}
+#app .earth .leaf .leaf{padding:0 6px;border-left:2px solid var(--sun);border-radius:0}
+#app .earth .tiles.abilities:has(button[aria-pressed=true]){grid-template-columns:repeat(2,minmax(0,1fr))}
+#app .earth .abilities:has(button[aria-pressed=true]) button{flex-direction:row;padding:5px}

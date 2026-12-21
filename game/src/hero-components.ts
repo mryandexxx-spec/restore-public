@@ -1,4 +1,4 @@
-import {symbol,skillIcon} from './hero-symbols.js';
+import {symbol,skillIcon,inventory} from './hero-symbols.js';
 import {UI_ART} from './ui-assets.js';
 import {escapeUI as esc,btn,model} from './ui-controls.js';
 import {getDefinition,type Content} from './content.js';
@@ -32,7 +32,7 @@ const paths:Record<string,string>={
  blade:'M5 42L19 28M8 23L25 40M14 28L32 6L43 4L41 16L20 34'
 };
 const roleIcon:Record<string,string>={vanguard:'armor',warden:'hammer',ranger:'bow',ivan:'target',yaga:'ward',dobrynya:'blade',vasilisa:'ward'};
-export const mark=(id:string)=>symbol(paths[id]??paths.ward!);
+export const mark=(id:string)=>symbol(inventory[id]??paths[id]??paths.ward!);
 export const role=(id:string)=>'<span class="role">'+mark(roleIcon[id]!)+rolesText[id]+'</span>';
 export const identity=(s:Save,id:string)=>'<span class="rarity '+(v.rarity(id)==='Эпический'?'epic':'')+'">'+v.rarity(id)+'</span><span class="stars" aria-label="Звёзды · '+s.growth!.book[id]!.star+'">'+v.stars(s,id)+'</span>';
 export function xp(s:Save,id:string){
