@@ -3,7 +3,8 @@ import {abilities} from './hero-skills.js';
 import {growth,teaching,stylesText} from './hero-growth.js';
 import * as ui from './hero-components.js';
 import {getDefinition,type Content} from './content.js';
-import {factoryOutfit,isFactoryHero} from './factory-content.js';
+import {wardrobe,wearing,readyLook} from './hero-wardrobe.js';
+import type {Costume} from './content.js';
 import {btn,model,escapeUI as esc,type CollectionContext,type CollectionHost} from './ui-controls.js';
 import {rolesText} from './battle-display.js';
 import {CHAPTER_LEDGER,applyAction,type SaveAction,type SaveSnapshot as Save} from './progression.js';
@@ -18,10 +19,6 @@ const block=(title:string,text:string,actions='')=>`<section class="leaf"><h3>${
 const source=(key:string)=>key==='first-wing'?'Первая освобождённая ветвь':'Победа · '+(['','Околица','Баня','Лесная засека','Заклятая чаща','Двор','Логово'][Number(key.slice(-1))]);
 const name=(c:Content,id:string)=>esc(getDefinition(c.heroes,id).name);
 const family=(c:Content,s:Save,id:string)=>name(c,id)+' · '+rolesText[id]+' · ур. '+s.heroes[id]!.level;
-const outfit=(c:Content,s:Save,id:string)=>{
- const h=getDefinition(c.heroes,id);
- return (h.costumes?.length??0)>1?`<label>Облик <select id="costume-${id}" data-costume="${id}">${h.costumes!.map(o=>`<option value="${o}" ${o===(s.costumes?.[id]??'forest')?'selected':''}>${isFactoryHero(id)?factoryOutfit(id,o)[1]:o==='forest'?'Лесной':'Алый'}</option>`).join('')}</select></label>`:'';
-};
 const lessonList=(s:Save)=>{
  const owned=Object.keys(s.heroes),book=s.growth!.book;
  return [
@@ -112,12 +109,21 @@ export class HeroHub {
  private visible:string[]=[];
  private direct=false;
  private claimBack?:Page;
+ private lookBack:Page='hero';
+ private fitting?:{look:Costume;revision:number};
+ private syncLook(){
+  const apply=this.foot.querySelector<HTMLButtonElement>('[data-ui="apply-look"]');
+  const retry=this.foot.querySelector<HTMLButtonElement>('[data-ui="retry-look"]');
+  if(apply)apply.disabled=!this.fitting||!readyLook(this.body,this.fitting.look,this.id);
+  if(retry)retry.hidden=!this.body.querySelector('.dressing [data-ready="error"]');
+ }
  private previous=document.createElement('button');
  private sig='';
  private positions=new Map<Page,number>();
  private draft?:{op:SaveAction;revision:number};
  private feedback='';
  constructor(private body:HTMLElement,private foot:HTMLElement,private title:HTMLElement,private host:CollectionHost){
+  this.body.addEventListener('actor-ready',()=>this.syncLook());
   this.previous.className='icon-button';this.previous.id='hub-back';
   this.previous.setAttribute('aria-label','Назад');
   this.previous.textContent='‹';
@@ -140,7 +146,7 @@ export class HeroHub {
   this.page=page;this.mode=page==='equipment'?'improve':'wear';this.free=false;this.id=id;this.slot='weapon';this.filter=0;this.from='collection';
   this.draft=undefined;this.feedback='';this.sig='';this.positions.clear();this.order=[];this.visible=[];this.real=false;this.gameCards=false;
   this.sort='default';this.role=this.rarity=this.selected='';this.options=false;this.target=null;this.caller=page;
-  this.amount=undefined;this.section='level';this.selectedSkill='ability1';this.claimBack=undefined;this.direct=!!id||page==='claims';
+  this.amount=undefined;this.section='level';this.selectedSkill='ability1';this.fitting=undefined;this.claimBack=undefined;this.direct=!!id||page==='claims';
  }
  private area(){return this.body.querySelector('article')??this.body}
  handle(ctx:CollectionContext,action:string){
@@ -168,13 +174,26 @@ export class HeroHub {
    }
    this.feedback='Данные изменились. Сравните ещё раз.';this.draft=undefined;
   }else if(verb==='back'){
-   if(this.page==='claims'&&this.claimBack){go(this.claimBack);this.claimBack=undefined}
+   if(this.page==='wardrobe'){this.fitting=undefined;go(this.lookBack)}
+   else if(this.page==='claims'&&this.claimBack){go(this.claimBack);this.claimBack=undefined}
    else if(this.page==='hero'||this.page==='claims'){
     if(this.direct){this.host.returnToCaller();return true}
     go(this.from);
    }else if(this.page==='help')go('collection');
    else if(this.page==='squad'){this.caller='collection';go('hero')}
    else go('hero');
+  }
+  else if(verb==='look'&&this.page==='wardrobe'){
+   const look=key as Costume;
+   if(getDefinition(ctx.content.heroes,id).costumes?.includes(look))this.fitting={look,revision:s.revision};
+  }
+  else if(verb==='retry-look'&&this.page==='wardrobe'){this.sig=''}
+  else if(verb==='apply-look'&&this.page==='wardrobe'){
+   const f=this.fitting;
+   if(f&&f.revision===s.revision&&f.look!==wearing(s,id)&&readyLook(this.body,f.look,id)){
+    this.host.act({type:'costume',heroId:id,costume:f.look});return true;
+   }
+   this.fitting=undefined;this.feedback='Проверьте выбранный облик ещё раз.';
   }
   else if(verb==='view'){this.real=!this.real;this.positions.set(this.page,this.area().scrollTop)}
   else if(verb==='mode')this.gameCards=!this.gameCards;
@@ -187,6 +206,7 @@ export class HeroHub {
   else if(verb==='develop'){this.section=key;go('growth');this.positions.delete('growth')}
   else if(verb==='skill'){this.selectedSkill=key as Skill|'passive';go('skills');this.positions.delete('skills')}
   else if(verb==='go'){
+   if(key==='wardrobe'){this.lookBack=this.page;this.fitting=undefined}
    if(key==='squad')this.caller=this.page;
    if(key==='claims')this.claimBack=this.page;
    if(key==='collection'){this.direct=false;this.caller='collection'}
@@ -234,6 +254,7 @@ export class HeroHub {
   if(op.type==='squad')this.target=null;
   if(op.type==='develop'&&op.change.kind==='craft'){this.mode='wear';this.free=true;this.positions.delete('equipment')}
   if(this.page==='join')this.page='hero';
+  if(op.type==='costume'){this.fitting=undefined;this.real=true;this.page=this.lookBack;this.feedback='Облик сохранён'}
   this.sig='';
  }
  render(ctx:CollectionContext){
@@ -269,6 +290,11 @@ export class HeroHub {
    const cost=op.type==='develop'?(op.change.kind==='star'?'Фрагменты × '+starCost(id):v.priceText(s,growthPrice(s,op.change))):'';
    set('Подтвердите выбор',(op.type==='develop'?'<h3>'+name(c,'hero' in op.change?op.change.hero:id)+'</h3>':'')+block('Сейчас',describe(c,s,op,id))+block('После',describe(c,next,op,id)+(op.type==='develop'&&op.change.kind==='wear'&&slots(s,op.change.slot)[id]?'<p>В запас · '+v.itemText(s,slots(s,op.change.slot)[id])+'</p>':''))+(cost?block('Расход',cost):''),
     btn('Отмена','cancel')+btn(wear?'Применить':'Подтвердить','confirm','primary',busy,wear?'id="equip-confirm"':'id="action-confirm"'));
+  }else if(page==='wardrobe'){
+   if(this.fitting?.revision!==s.revision)this.fitting=undefined;
+   const w=wardrobe(c,s,id,this.fitting?.look??wearing(s,id));
+   this.body.classList.add('hub');
+   set('Облик · '+name(c,id),w.body,w.foot);
   }else if(page==='collection'){
    this.visible=list.filter(h=>(!this.filter||party.includes(h)===(this.filter===1))&&(!this.role||rolesText[h]===this.role)&&(!this.rarity||v.rarity(h)===this.rarity));
    const collator=new Intl.Collator('ru');
@@ -309,7 +335,7 @@ export class HeroHub {
   }else{
    const tab=(label:string,p:Page)=>ui.tab(label,'go:'+p,p===page);
    this.body.classList.add('hub');
-   const article=page==='hero'?ui.overview(c,s,id):page==='growth'?growth(c,s,id,this.section,this.amount):page==='wardrobe'?outfit(c,s,id):page==='skills'?abilities(c,s,id,this.selectedSkill):gear(c,s,id,this.slot,this.mode,this.free);
+   const article=page==='hero'?ui.overview(c,s,id):page==='growth'?growth(c,s,id,this.section,this.amount):page==='skills'?abilities(c,s,id,this.selectedSkill):gear(c,s,id,this.slot,this.mode,this.free);
    const main=party.includes(id)?btn('Отряд','go:squad'):btn(s.equipment[id]?'В отряд':'Нужно оружие','go:join','secondary',!s.equipment[id]);
    set(name(c,id),ui.spotlight(c,s,id,this.real,page!=='hero',this.visible.length>1)+
     '<div class="folio"><nav>'+tab('Обзор','hero')+tab('Развитие','growth')+tab('Навыки','skills')+tab('Экипировка','equipment')+'</nav><article>'+article+'</article>'+(page==='hero'?main:'')+'</div>','');
@@ -330,6 +356,7 @@ export class HeroHub {
   if(this.area()!==this.body)this.body.scrollTop=0;
   this.area().scrollTop=this.draft?0:this.positions.get(page)??0;
   const restore=Array.from(this.body.querySelectorAll<HTMLButtonElement>('[data-ui]')).find(el=>el.dataset.ui===focus);
+  if(page==='wardrobe')this.syncLook();
   if(!busy)(this.draft?this.foot.querySelector('button'):restore??(page==='collection'?this.body.querySelector<HTMLElement>('.tile.selected'):this.previous))?.focus({preventScroll:true});
   return true;
  }

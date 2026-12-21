@@ -19,18 +19,18 @@ const sourceFile = (key: string) => {
 // These are display projections; preview clocks never advance the simulation.
 function layers(save: SaveSnapshot, content: Content, hero: string, tick = 0): Layer[] {
   const outfit = save.costumes?.[hero] ?? 'forest';
-  const weapon = getDefinition(content.weapons, save.items[save.equipment[hero]!]!.definitionId);
+  const weapon = save.equipment[hero] ? getDefinition(content.weapons, save.items[save.equipment[hero]!]!.definitionId) : undefined;
   const layer = (file: string, rect: Rect, x: number, y: number, scale = 1, angle = 0): Layer => ({file, rect, x, y, scale, angle});
   if (isFactoryHero(hero)) {
     const body = 'factory-' + hero + '-' + factoryOutfit(hero, outfit)[0];
-    const item = 'factory-' + hero + '-' + factoryItems[weapon.id]!.layer;
-    return [body, item].map(key => {
+    const keys=weapon?[body,'factory-'+hero+'-'+factoryItems[weapon.id]!.layer]:[body];
+    return keys.map(key => {
       const frames = factoryFrames[key]!.idle!, [x,y,w,h,fx,fy] = frames[tick % frames.length]!;
       return layer(sourceFile(key), [x!,y!,w!,h!], -fx!, -fy!);
     });
   }
-  if (weapon.kind==='mirror') throw Error('Mirror requires the registered factory actor');
-  const direct = !!getDefinition(content.heroes, hero).costumes && (save.settings.directClips || new URLSearchParams(location.search).get('combat') === 'direct' || weapon.kind === 'bow' || outfit === 'scarlet');
+  if (weapon?.kind==='mirror') throw Error('Mirror requires the registered factory actor');
+  const direct = !!getDefinition(content.heroes, hero).costumes && (save.settings.directClips || new URLSearchParams(location.search).get('combat') === 'direct' || weapon?.kind === 'bow' || outfit === 'scarlet');
   let body: Layer, hand: Layer, hx: number, hy: number, bodyScale: number;
   if (direct) {
     const clip = directClips[`${outfit}-base`], frame = clip.frames[0]!;
@@ -47,6 +47,7 @@ function layers(save: SaveSnapshot, content: Content, hero: string, tick = 0): L
     hx = (frame.hand.x-frame.foot.x)*bodyScale; hy = (frame.hand.y-frame.foot.y)*bodyScale;
     hand = layer(body.file, [crop.x,crop.y,crop.width,crop.height], (crop.x-(r.x-frame.trim.x)-frame.foot.x)*bodyScale, (crop.y-(r.y-frame.trim.y)-frame.foot.y)*bodyScale, bodyScale);
   }
+  if(!weapon)return [body];
   let held: Layer;
   if (weapon.kind === 'bow') {
     const i = weapon.appearance === 'composite' ? 1 : 0, bow = heldBowFrames[i];
@@ -81,6 +82,7 @@ export class ActorPreviews {
     const canvas = node.querySelector('canvas')!;
     canvas.width = canvas.height = 0;
     delete node.dataset.ready;
+    node.dispatchEvent(new Event('actor-ready',{bubbles:true}));
   }
   clear(): void {
     this.observer?.disconnect();
@@ -97,7 +99,11 @@ export class ActorPreviews {
         if (this.jobs.has(node)) continue;
         const control = new AbortController(); this.jobs.set(node, control);
         this.pending = this.pending.catch(()=>{}).then(async()=>{
-          if (!control.signal.aborted) await this.draw(node, save, content, control.signal);
+          if(control.signal.aborted)return;
+          const look=node.dataset.look,hero=node.dataset.actorPreview!;
+          const view=look==='forest'||look==='scarlet'?{...save,costumes:{...save.costumes,[hero]:look}} as SaveSnapshot:save;
+          await this.draw(node,view,content,control.signal);
+          if(!control.signal.aborted)node.dispatchEvent(new Event('actor-ready',{bubbles:true}));
         });
       }
     }, {root, threshold: .01});
@@ -105,13 +111,14 @@ export class ActorPreviews {
     const unused = new Set(this.jobs.keys());
     for (const node of root.querySelectorAll<HTMLElement>('[data-actor-preview]')) {
       const id = node.dataset.actorPreview!, item = save.equipment[id]!;
-      const key = JSON.stringify([id, item, save.items[item]?.definitionId, save.costumes?.[id], save.settings.directClips, node.dataset.animate]);
+      const key = JSON.stringify([id, item, save.items[item]?.definitionId, save.costumes?.[id], save.settings.directClips, node.dataset.animate,node.dataset.look]);
       const reuse = [...unused].find(old => old.dataset.previewKey === key && old.dataset.ready !== 'error');
       if (reuse) {
         unused.delete(reuse);
         node.replaceWith(reuse);
       } else node.dataset.previewKey = key;
       observer.observe(reuse ?? node);
+      if(reuse)reuse.dispatchEvent(new Event('actor-ready',{bubbles:true}));
     }
     for (const node of unused) this.release(node);
   }
@@ -131,7 +138,7 @@ export class ActorPreviews {
         canvas.getContext('2d')!.drawImage(duplicate.querySelector('canvas')!, 0, 0);
         node.dataset.frame = '0'; node.dataset.ready = 'true'; status.hidden = true;
         node.dataset.outfit = save.costumes?.[hero] ?? 'forest';
-        node.dataset.item = save.equipment[hero]!;
+        node.dataset.item = save.equipment[hero]??'';
         return;
       }
       const first = layers(save,content,hero);
@@ -157,7 +164,7 @@ export class ActorPreviews {
         ctx.restore();node.dataset.frame=String(tick);
       };
       paint(0);status.hidden=true;node.dataset.ready='true';
-      node.dataset.outfit=save.costumes?.[hero]??'forest';node.dataset.item=save.equipment[hero]!;
+      node.dataset.outfit=save.costumes?.[hero]??'forest';node.dataset.item=save.equipment[hero]??'';
       if(animate){
         // Let subsequent static cards finish; only the hero detail owns a timer.
         let tick=0;

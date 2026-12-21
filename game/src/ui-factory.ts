@@ -62,7 +62,7 @@ export class CollectionUI {
     title.closest('.bookhead')!.addEventListener('hub-refresh',()=>{this.signature='';this.host.changed()});
     footer.addEventListener('hub-back',()=>this.handle('back'));
     body.addEventListener('click',click);footer.addEventListener('click',click);
-    body.addEventListener('change',event=>{const target=event.target as HTMLSelectElement;if(target.dataset.costume&&this.context&&!this.context.busy)this.host.act({type:'costume',heroId:target.dataset.costume,costume:target.value as 'forest'|'scarlet'});});
+    body.addEventListener('change',event=>{const target=event.target as HTMLSelectElement;if(target.dataset.costume&&this.context&&!this.context.save.growth&&!this.context.busy)this.host.act({type:'costume',heroId:target.dataset.costume,costume:target.value as 'forest'|'scarlet'});});
   }
   open(screen: CollectionScreen|'claims',id=''): void {this.hub.open(screen,id);this.screen=screen==='claims'?'collection':screen;this.pick='';this.signature='';}
   private go(screen: CollectionScreen): void {this.open(screen);this.body.scrollTop=0;this.host.changed();requestAnimationFrame(()=>this.body.querySelector<HTMLElement>('button,select')?.focus({preventScroll:true}));}

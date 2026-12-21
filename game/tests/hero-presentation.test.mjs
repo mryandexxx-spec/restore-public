@@ -26,7 +26,7 @@ test('All owned kits, tactical active ranks and 43 distinct line drawings',()=>{
  assert.deepEqual(s,before);
 });
 test('Level-local XP and pre-contact totals. A fitting uses the recipient grip without taking ownership',()=>{
- const s=clear(act(fresh(),{type:'squad',squadIds:['ivan','yaga','warden'],activeHeroId:'yaga'}),'first-crossing');
+ const s=clear(act(fresh(),{type:'squad',squadIds:['ivan','yaga','warden'],activeHeroId:'yaga'}),'crossing');
  const before=structuredClone(s);
  assert.deepEqual(progress(s,'ivan'),{level:2,total:40,local:0,span:60,remaining:60});
  assert.match(skillText(c,s,'ivan','ability1'),/база 28.*Метка 5 с/);

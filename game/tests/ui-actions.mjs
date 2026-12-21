@@ -9,7 +9,14 @@ export async function openHero(page,hero) {
   await page.locator(`[data-ui="detail:${hero}"]`).click();
 }
 export async function chooseCostume(page,hero,costume) {
-  await openHero(page,hero);await page.locator('#costume-'+hero).selectOption(costume);
+  await openHero(page,hero);
+  if(await page.locator('#costume-'+hero).count()){
+    await page.locator('#costume-'+hero).selectOption(costume);return;
+  }
+  await page.locator('[data-ui="go:wardrobe"]').click();
+  await page.locator('[data-ui="look:'+costume+'"]').click();
+  if(await page.locator('[data-ui="apply-look"]').count())await page.locator('[data-ui="apply-look"]').click();
+  else await page.locator('#hub-back').click();
 }
 export async function chooseEquipment(page,hero,item) {
   await openHero(page,hero);await page.locator('[data-ui="go:equipment"]').click();

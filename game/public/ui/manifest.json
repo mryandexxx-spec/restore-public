@@ -81,6 +81,86 @@
       "height": 480,
       "source": "art-masters/ui/valley.mjs",
       "license": "RESTORE original"
+    },
+    "ui/outfits-4ca8b7d695d8.webp": {
+      "sha256": "4ca8b7d695d842a593c24f020e6edc727e22cb5771096ef0df54a5c67aec07d9",
+      "bytes": 17768,
+      "width": 640,
+      "height": 88,
+      "source": "art-masters/ui/outfits.mjs",
+      "inputs": [
+        [
+          "actors/factory-ivan-prince-fc64e6d64791fd89.webp",
+          1,
+          1,
+          52,
+          119
+        ],
+        [
+          "actors/factory-ivan-travel-e0e7d5ebcaeb170f.webp",
+          1,
+          1,
+          52,
+          119
+        ],
+        [
+          "actors/factory-yaga-forest-ae0490f9ef1b6c9b.webp",
+          1,
+          1,
+          45,
+          105
+        ],
+        [
+          "actors/factory-yaga-winter-6a90aba67ffad2b3.webp",
+          1,
+          1,
+          45,
+          105
+        ],
+        [
+          "actors/factory-dobrynya-mail-8c5d90816b9cab7e.webp",
+          1,
+          1,
+          47,
+          114
+        ],
+        [
+          "actors/factory-vasilisa-jade-9f02570a08676392.webp",
+          1,
+          1,
+          51,
+          113
+        ],
+        [
+          "actors/direct-forest-base.webp",
+          0,
+          0,
+          280,
+          280
+        ],
+        [
+          "actors/direct-scarlet-base.webp",
+          0,
+          0,
+          280,
+          280
+        ],
+        [
+          "actors/guardian.webp",
+          108,
+          22,
+          204,
+          382
+        ],
+        [
+          "actors/guardian-variant.webp",
+          98,
+          20,
+          218,
+          386
+        ]
+      ],
+      "license": "RESTORE original"
     }
   }
 }
