@@ -138,13 +138,17 @@ async function returnWorld(){
  const hero=won.result.firstClear&&({'q11-s3':'dobrynya','q11-s4':'vasilisa'})[won.result.encounterId];
  if(hero){
   await page.locator('#meet').click();
+  assert.equal(await page.locator('.scene img.likeness').count(),1);
+  await page.locator('[data-ui="view"]').click();
   await page.waitForFunction(hero=>document.querySelector('.actor-preview.master')?.dataset.actorPreview===hero&&document.querySelector('.actor-preview.master')?.dataset.ready==='true',hero,{timeout:15000});
   const opened=await snap();assert.equal(opened.phase,'world');
   assert.equal(opened.progress.heroes[hero].level,4);
   assert.deepEqual(opened.progress.rewardedIds,won.progress.rewardedIds);
   assert.deepEqual(opened.progress.checkpoint,won.progress.checkpoint);
   assert.deepEqual(opened.progress.balances,won.progress.balances);
-  await page.locator('#collection-close').click();
+  await page.locator('#hub-back').click();await page.locator('#result-panel').waitFor();
+  assert.deepEqual((await snap()).progress,opened.progress);
+  await page.locator('#return').click();
   await until('hero closed',s=>s.phase==='world'&&!s.paused);await record('confirmed recruit '+hero);return;
  }
  await page.locator('#return').waitFor({state:'visible'});const t=Date.now();await page.locator('#return').click();await until('world returned',s=>s.phase==='world'&&s.renderer.activeScene==='game-world');await record('return world',{transitionMs:Date.now()-t});}

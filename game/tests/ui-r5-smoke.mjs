@@ -57,9 +57,13 @@ try{
  assert.ok(compact.hero<=52);assert.ok(compact.explore.width>=200&&compact.explore.height>=56);assert.ok(compact.goal.height<=46);
  report.checks.push({name:'compact HUD, collapsed goal and broad scout target',...compact});
  await page.locator('#collection-open').click();await both('collection');
- assert.equal(await page.locator('#collection-body .roster-portrait').count(),0,'collection still uses identity portraits');
+ assert.equal(await page.locator('#roster .likeness').count(),Object.keys(initial.progress.heroes).length);
+ await page.locator('[data-ui="options"]').click();await page.locator('[data-ui="mode"]').click();
+ assert.equal(await page.locator('#roster img').count(),0,'game view substituted a portrait');
+ assert.equal(await page.locator('#roster [data-actor-preview]').count(),Object.keys(initial.progress.heroes).length);
+ await both('collection-actors');
  const residencyBefore=(await snap()).renderer.art.residency;
- await openHero(page,'ivan');await both('hero');
+ await openHero(page,'ivan');await both('hero');await page.locator('[data-ui="view"]').click();await both('hero-actor');
  const model=page.locator('.actor-preview.master');
  await page.waitForFunction(()=>document.querySelector('.actor-preview.master')?.dataset.ready==='true');
  const initialModel=await model.locator('canvas').evaluate(canvas=>canvas.toDataURL());

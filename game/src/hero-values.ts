@@ -27,10 +27,10 @@ export function xpText(s:Save,id:string){
 const pct=(n:number)=>Math.round(n*100)+'%';
 const fmt=(n:number)=>Number(n.toFixed(2)).toLocaleString('ru');
 export function vital(c:Content,s:Save,id:string,full=false){
- const hp='ОЗ '+r.heroMaxHp(c,s,id);
+ const hp='Здоровье '+r.heroMaxHp(c,s,id);
  if(!s.equipment[id])return hp+' · Без оружия';
  const w=r.autoWeapon(itemProfile(c,s,s.equipment[id]!).weapon,s,id),a=r.autoNumbers(c,s,id,w,true);
- return hp+' · Удар '+a.damage+(full?' / '+fmt(a.interval)+' с · дальность '+w.range:'');
+ return hp+' · Автоатака '+a.damage+(full?' / '+fmt(a.interval)+' с · дальность '+w.range+' ед. поля':'');
 }
 export function passive(c:Content,s:Save,id:string){
  const p=r.passiveFor(getDefinition(c.heroes,id),s);

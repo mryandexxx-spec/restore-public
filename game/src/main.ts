@@ -80,7 +80,7 @@ const id = () => 'op-' + crypto.randomUUID();
 const runId='run-'+crypto.randomUUID();
 
 const clock = new FixedClock(), sound = new SoundPort(new URLSearchParams(location.search).get('sensory') === 'before'), combatCues = new CombatCues();
-type Modal = 'practice' | 'collection' | 'workshop' | 'settings' | 'map' | 'guide' | 'story' | null;
+type Modal = 'receipt' | 'practice' | 'collection' | 'workshop' | 'settings' | 'map' | 'guide' | 'story' | null;
 type Pending = { operation: Operation; after(result: CommitResult): void; purchase: boolean };
 let state: GameState | null = null, save: SaveSnapshot | null = null, store: GameStore | null = null;
 let renderer: RendererHandle | null = null, platform: PlatformHandle | null = null, commerce: CommercePort | null = null;
@@ -94,10 +94,11 @@ let queuedEncounterId: string | null = null;
 let queuedModalClose: Exclude<Modal,null> | null = null;
 let lastCommit: { id: string; outcome: string; duplicate: boolean } | null = null;
 let lastUI = 0, upgradeSignature = '', squadSignature = '';
+let returnReceipt=false;
 let modalCaller: HTMLElement | null = null;
 const collectionUI = new CollectionUI(element('collection-body'), element('collection-footer'), element('collection-title'), {
   act(action) { if (state && getView(state).canEquip && canAct()) perform(action,committed=>{applyCommitted(committed);collectionUI.ack(action)}); },
-  active: swap, close: () => openModal(null), changed: updateUI
+  returnToCaller(){openModal(returnReceipt?'receipt':null)},active: swap, close: () => openModal(null), changed: updateUI
 });
 let startupNotice = '';
 let noticeTimer: ReturnType<typeof setTimeout> | null = null;
@@ -134,6 +135,7 @@ function openModal(next: Modal): void {
   const readingMap=(next==='map'||next===null&&modal==='map')&&canReadMap();
   if (!ready || saving&&!readingMap || error) return;
   queuedModalClose=null;
+  if(!next)returnReceipt=false;
   if (next && !modal) modalCaller = document.activeElement as HTMLElement;
   modal = next; resetInputs(); syncAudio(); if (!paused() && save?.settings.sound) void sound.setEnabled(true);
   upgradeSignature = ''; updateUI();
@@ -636,7 +638,11 @@ function updateUI(): void {
     text('enter',needsTarget&&!recipient.value?'Выберите героя':wait||(repeat?outingName(encounter):'Войти')+' · '+cost);
     button('enter').disabled = needsTarget&&!recipient.value||!(canAct()||canQueueScout())||!!quote&&quote.available<quote.cost; button('decline').disabled = !(canAct()||canQueueScout()||preparingEncounter); button('scout-prepare').disabled = !canAct();
   }
-  show('result-panel', !state.practice&&state.phase === 'result' && performance.now() >= resultRevealAt && !currentError && !modal && !userPaused);
+  show('result-panel', modal==='receipt'&&!currentError||!state.practice&&state.phase === 'result' && performance.now() >= resultRevealAt && !currentError && !modal && !userPaused);
+  if(modal==='receipt'){
+   show('arrival',false);show('claim-result',!!save.growth&&!!unclaimed(save).length);
+   button('return').disabled=!canAct();
+  }
   if(!state.result&&element('arrival').childElementCount){newArrival.clear();element('arrival').replaceChildren()}
   if (state.result&&!state.practice) {
     const result = state.result, restored = getDefinition(gameContent.restorations, result.restorationId);
@@ -798,14 +804,15 @@ function retryPaid(edit:boolean){
 button('retry-paid').onclick=()=>retryPaid(false);
 button('retry-team').onclick=()=>retryPaid(true);
 for(const id of ['meet','claim-result'])button(id).onclick=async()=>{
- if(!state?.result?.committed||!canAct()||state.practice||!save?.growth)return;
+ if(!state||(!state.result?.committed&&modal!=='receipt')||!canAct()||state.practice||!save?.growth)return;
  const hero=button(id).dataset.hero;
+ if(modal==='receipt'){collectionUI.open(hero?'hero':'claims',hero);openModal('collection');return}
  returnToWorld();await commitTask;
  if(canAct()&&state.phase==='world'&&getView(state).canEquip&&!modal&&!userPaused){
-  collectionUI.open(hero?'hero':'claims',hero);openModal('collection');
+  returnReceipt=true;collectionUI.open(hero?'hero':'claims',hero);openModal('collection');
  }
 };
-button('return').addEventListener('click', returnToWorld);
+button('return').addEventListener('click', ()=>modal==='receipt'?openModal(null):returnToWorld());
 button('retreat').addEventListener('click', () => { if (canRetreat() && state && command(state, { type: 'retreat' })) { resetInputs(); finishEncounter(); updateUI(); } });
 button('cancel-aim').addEventListener('click', () => controls.cancelAim());
 button('collection-open').addEventListener('click', () => { if (state && getView(state).canEquip) { collectionUI.open('collection'); openModal('collection'); } });

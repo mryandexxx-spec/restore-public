@@ -49,6 +49,7 @@ for(const reverse of [false,true]){
  const id=reverse?'dobrynya':'vasilisa';
  await click('#collection-open');if(!reverse)await audit('gallery',true);
  await ui('detail:'+id);
+ await ui('view');
  await page.waitForFunction(()=>document.querySelector('.actor-preview.master')?.dataset.ready==='true');
  await audit(id,!reverse);
  await ui('go:join');await ui('join:1');await ui('cancel');

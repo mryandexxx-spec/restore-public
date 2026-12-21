@@ -59,6 +59,7 @@ export class CollectionUI {
     this.hub=new HeroHub(body,footer,title,host);
     window.addEventListener('pagehide',()=>this.setVisible(false));
     const click = (event: Event) => {const target = (event.target as Element).closest<HTMLButtonElement>('[data-ui]');if(target&&!target.disabled)this.handle(target.dataset.ui!);};
+    title.closest('.bookhead')!.addEventListener('hub-refresh',()=>{this.signature='';this.host.changed()});
     footer.addEventListener('hub-back',()=>this.handle('back'));
     body.addEventListener('click',click);footer.addEventListener('click',click);
     body.addEventListener('change',event=>{const target=event.target as HTMLSelectElement;if(target.dataset.costume&&this.context&&!this.context.busy)this.host.act({type:'costume',heroId:target.dataset.costume,costume:target.value as 'forest'|'scarlet'});});
@@ -100,7 +101,7 @@ export class CollectionUI {
       footer(btn('Коллекция','go:collection')+btn('Готово','close','primary',!context.canClose));
     };
     if(s.growth){
-      if(this.hub.render(context,party))this.previews.mount(this.body,s,c);
+      if(this.hub.render(context))this.previews.mount(this.body,s,c);
       return;
     }
     if(this.screen==='collection') {
@@ -137,7 +138,7 @@ export class CollectionUI {
     const ctx=this.context;if(!ctx)return;const s=ctx.save,[verb,value]=action.split(':');
     if(verb==='close'){if(ctx.canClose)this.host.close();return;}
     if(ctx.busy)return;
-    if(s.growth){this.signature='';this.hub.invalidate();if(this.hub.handle(ctx,action,this.slot))return;}
+    if(s.growth){this.signature='';this.hub.invalidate();if(this.hub.handle(ctx,action))return;}
     if(verb==='go'){this.go(value as CollectionScreen);return;}
     if(verb==='detail'){this.from=this.screen;this.hero=value!;this.go('hero');return;}
     if(verb==='slot'){this.slot=Number(value);this.signature='';this.host.changed();return;}

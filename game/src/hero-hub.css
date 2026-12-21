@@ -18,7 +18,7 @@
 #app .earth h2,#app .earth h3{margin:0;text-shadow:0 2px 3px #12251e;color:var(--ink);font:700 24px/1.12 Georgia,serif}
 #app .earth h3{font-size:19px;margin:8px 0;color:var(--sun)}
 #app .earth p,#app .earth details{margin:8px 0;color:inherit;font-size:16px;line-height:1.4}
-#app .earth small,#app .earth .tiny{display:block;color:var(--dim);font:normal 14px/1.25 inherit;font-size:14px;line-height:1.25;font-weight:400}
+#app .earth small,#app .earth .tiny{display:block;color:var(--dim);font-size:14px;line-height:1.25;font-weight:400}
 #app .earth :is(button,input,select,summary,a){
  border:1px solid var(--line);border-radius:9px;min-width:44px;min-height:44px;
  padding:6px 8px;margin:0;height:auto;white-space:normal;overflow-wrap:anywhere;line-height:1.2;
@@ -105,3 +105,31 @@
 #practice-goal{min-height:44px;width:100%;margin:4px 0}
 #practice-team select:nth-child(3){grid-column:1/-1}
 
+
+#app .earth .options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;align-items:end;padding:8px 0}
+#app .earth .options label{min-width:0}
+#app .earth .tile.selected{outline:2px solid var(--sun);outline-offset:-3px}
+#app .earth .new{color:var(--ok);background:var(--pine);padding:3px}
+#app .earth .places{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-block:8px}
+#app .earth .place{display:flex;flex-direction:column;gap:4px;text-align:center;min-width:0}
+#app .earth .fighter{display:flex;flex:1;flex-direction:column;gap:4px;align-items:center;padding:4px 1px}
+#app .earth .bench{display:grid;grid-template-columns:1fr minmax(100px,32%);gap:4px;margin:6px 0}
+#app .earth .bench button:first-child{display:flex;gap:6px;align-items:center;text-align:left}
+#app .earth .bench img{width:48px;height:56px;object-fit:contain}
+#app .earth .scene .likeness{width:auto;max-width:100%;margin:auto;mask-image:linear-gradient(to right,transparent,#000 22%,#000 77%,transparent),linear-gradient(to bottom,#000 80%,transparent);mask-composite:intersect}
+#app .earth .tile img{mask-image:linear-gradient(transparent,#000 33%,#000 78%,transparent)}
+#app .earth .scene{background-color:#1d382b}
+#app .earth small{font-size:14px!important}
+#app .earth .tile .role{font-size:14px}
+#app .earth .folio details{border:none;padding:0}
+#app .earth summary::marker{font-size:0}
+#app .earth summary:before{content:'＋ ';color:var(--sun)}
+#app .earth details[open]>summary:before{content:'− '}
+@media(orientation:landscape){
+ #app .earth .party-layout{display:grid;grid-template-columns:53fr 47fr;gap:12px}
+ #app .earth .scene{height:47dvh}
+ #app .earth .training{padding:6px 10px}
+ #app .earth .folio h3{margin:4px 0}
+ #app .earth .folio .tiles button{gap:2px;padding:4px 2px}
+ #app .earth .folio .emblem{width:28px;height:28px}
+}
