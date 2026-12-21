@@ -185,3 +185,41 @@ test('build adoption, rollback and claim replay use a single transaction',async 
  await assert.rejects(prior.execute(request,1000),{code:'stale-build'});
  assert.deepEqual(await store.load(1000),done.save);
 });
+
+test('pre-activity zero supplies are not deducted, including through window change',async()=>{
+ const {grayboxContent}=await import('../test-build/graybox-content.js');
+ const {unifiedContent}=await import('../test-build/factory-content.js');
+ const {DEFAULT_CONTENT}=await import('../test-build/content.js');
+ const {chapterArenas}=await import('../test-build/chapter-arenas.js');
+ const {chapterAdventure}=await import('../test-build/thicket.js');
+ const {initialSave,applyAction}=await import('../test-build/progression.js');
+ const prior=chapterAdventure(chapterArenas(grayboxContent(unifiedContent(DEFAULT_CONTENT))));
+ assert.equal(prior.configVersion,7);
+ const s=initialSave(prior,old,1000);
+ for(const id of ['q11-s1','q11-s2','q11-s5']){
+  const e=prior.encounters.find(e=>e.id===id);
+  assert.equal(prior.rewards.find(r=>r.id===e.rewardId).resources.supplies,0);
+  s.restoredIds.push(e.restorationId);s.rewardedIds.push(e.rewardId);
+ }
+ assert.equal(migrate(s).save.balances.supplies,36);
+ const e=prior.encounters.find(e=>e.id==='q11-s3');
+ const active=applyAction(s,{type:'begin-encounter',checkpoint:{...s.checkpoint,point:{x:e.x,y:e.y},regionId:e.regionId},
+  encounterId:e.id,runId:'owner',sessionId:'prior'},prior,old).save;
+ const resumed=act(migrate(active).save,{type:'resume-encounter',sessionId:'prior',runId:'new-owner'});
+ assert.equal(play(migrate(resumed).save).balances.supplies,51);
+});
+test('unknown or inconsistent battle editions never release an energy reservation',async t=>{
+ const dbName='test-'+crypto.randomUUID();
+ const store=await openPersistence({dbName,buildId:'new',workerProof:{controllerBuildId:'new',activeBuildId:'new'},config:rules,content:c});
+ await store.load(1000);
+ const db=await openDB(dbName);
+ t.after(async()=>{store.close();db.close();await deleteDB(dbName)});
+ for(const edition of [4,undefined]){
+  const raw=begin(fresh(),'q11-s1');
+  raw.session.attempt.resume.edition=edition;
+  await db.put('state',raw,'current');
+  await assert.rejects(store.load(1000));
+  assert.deepEqual(await db.get('state','current'),raw);
+  assert.equal(await db.count('receipts'),0);
+ }
+});

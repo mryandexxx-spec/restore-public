@@ -34,3 +34,11 @@ export function validateRates(c:Content){
  for(const id of Object.keys(event))if(!getDefinition(c.encounters,id).activity)throw Error('Expected event');
  for(const e of c.encounters)if(e.id!=='watch')awardQuote(e,[]);
 }
+/** The v8 activities pack introduced first supplies at these three sites.
+ * A later v8+ rewrite has no per-clear price history. Subtract the maximum
+ * possible prior amount in that case, never infer spend from a balance. */
+export function historicalAwards(c:Content,version:number):Content{
+ if(version>=8)return c;
+ const unpaid=['q11-first-s1','q11-first-s2','q11-first-s5'];
+ return {...c,rewards:c.rewards.map(r=>unpaid.includes(r.id)?{...r,resources:{supplies:0}}:r)};
+}

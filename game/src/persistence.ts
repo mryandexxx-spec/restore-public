@@ -50,6 +50,10 @@ function invalidBattleRecovery(raw: unknown, content: Content, config: LedgerCon
   if (!config.attempts || !record(raw) || raw.schema !== 2 || raw.contentVersion !== content.configVersion || raw.configVersion !== config.version || !record(raw.session) || !record(raw.session.attempt)) return null;
   const resume = raw.session.attempt.resume;
   if (!record(resume) || resume.version !== BATTLE_RESUME_VERSION || resume.outcome !== null) return null;
+  if(resume.edition!==undefined&&resume.edition!==3)return null;
+  if(!record(raw.attemptLedger)||typeof raw.session.id!=='string')return null;
+  const lock=raw.attemptLedger[raw.session.id];
+  if(!record(lock)||lock.edition!==resume.edition)return null;
   let save: SaveSnapshot;
   try {
     if (canonical(resume).length > 131072) return null;

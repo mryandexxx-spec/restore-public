@@ -2,7 +2,7 @@ import {ProgressionError,fail,record,integer,own} from './validation.js';
 export * from './validation.js';
 import {initializeGrowth,registerHero,grantVictory,develop,validateGrowth,type Develop,type Growth} from './growth.js';
 import {recipes} from './equipment.js';
-import {RULE_VERSION,thresholds,validateRates,firstAward} from './rewards.js';
+import {RULE_VERSION,historicalAwards,thresholds,validateRates,firstAward} from './rewards.js';
 import {activityMode} from './chapter.js';
 import {canRecord,observations,scenes} from './story.js';
 import {activityAt,availableActivities,pool} from './activities.js';
@@ -24,7 +24,7 @@ export interface AttemptRecord { edition?:3; encounterId:string; cost:number; de
 // Set only at reservation. Before 0.1.14, attempts had no reward table tag.
 // Neither a new checkpoint nor a change of window can reprice a reserved battle.
 export interface AttemptState { runId:string; resume:BattleResume; rewardTable?:2|3 }
-export interface EncounterSession { target?:string; id: string; encounterId: string; checkpoint: Checkpoint; attempt?:AttemptState }
+export interface EncounterSession { beforeActivities?:true; target?:string; id: string; encounterId: string; checkpoint: Checkpoint; attempt?:AttemptState }
 export interface AttemptPolicy { resourceId:string; capacity:number; startingGrant:number; recoveryMs:number; cost:number; defeatCost:number }
 /** Reserved contracts for later systems: no summon or expedition settlement action in this build. */
 export interface TargetCounter { targetId: string; count: number }
@@ -203,6 +203,7 @@ export function validateSave(value: unknown, content: Content = DEFAULT_CONTENT,
     validateCheckpoint(session.checkpoint, content, save);
     if (session.checkpoint.regionId !== encounter.regionId || canonical(session.checkpoint) !== canonical(save.checkpoint)) fail('corrupt', 'Encounter return point and world checkpoint disagree');
     readySquad(save);
+    if(own(session,'beforeActivities')&&(session.beforeActivities!==true||save.growth||encounter.activity||save.contentVersion<8))fail('corrupt','Unexpected prior award marker');
     if(save.growth&&encounter.activity){
       if(!validId(session.target)||!own(save.heroes,session.target))fail('corrupt','Missing fragment recipient');
     }else if(own(session,'target'))fail('corrupt','Unexpected fragment recipient');
@@ -329,11 +330,14 @@ export function migrateSave(value:unknown,content:Content=DEFAULT_CONTENT,config
   if(record(value.items)&&Object.values(value.items).some(item=>record(item)&&['heavy-blade','ward-mirror'].includes(String(item.definitionId))))fail('corrupt','Unknown legacy weapon');
   if(own(value,'growth'))fail('corrupt','Ambiguous migration');
   const old=migrateSave(value,content,Q2_LEDGER);
-  if(old.save.session)return old;
+  if(old.save.session){
+   if(Number(value.contentVersion)<8&&old.save.contentVersion>=8)old.save.session.beforeActivities=true;
+   return old;
+  }
   const save=structuredClone(old.save);
   for(const id of save.rewardedIds)recruitFor(save,content,id);
   for(const r of config.resources)if(!own(save.balances,r.id))save.balances[r.id]=0;
-  initializeGrowth(save,content);
+  initializeGrowth(save,historicalAwards(content,Number(value.contentVersion)));
   save.configVersion=RULE_VERSION;
   save.contentVersion=content.configVersion;
   if(!old.migrated)save.revision++;
@@ -402,9 +406,11 @@ export function applyAction(current: SaveSnapshot, action: SaveAction, content: 
   if (!record(action) || typeof action.type !== 'string') fail('invalid', 'Unknown progression action');
   if(config.chapter&&!current.growth){
     if(!current.session)fail('conflict','Load and migrate before writing');
-    const result=applyAction(current,action,content,Q2_LEDGER,mockAllowed,now);
+    const history=historicalAwards(content,current.session.beforeActivities?7:current.contentVersion);
+    const result=applyAction(current,action,history,Q2_LEDGER,mockAllowed,now);
+    if(history!==content&&result.save.session)result.save.session.beforeActivities=true;
     if(!result.save.session){
-      const migrated=migrateSave(result.save,content,config);
+      const migrated=migrateSave(result.save,history,config);
       migrated.save.revision=current.revision; // outer transaction owns the single revision
       result.save=migrated.save;
     }
