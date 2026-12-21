@@ -73,4 +73,3 @@ export function growth(c:Content,s:Save,id:string,section:string,requested?:numb
     '<p>'+stylesText(c,after,id)+'</p>',btn(current?'Выбрано':locked?'С уровня '+styleLevel:'Выбрать','style:'+style,'secondary',current||locked));
   }).join('');
 }
-

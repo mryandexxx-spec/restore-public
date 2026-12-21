@@ -64,4 +64,3 @@ export function spotlight(c:Content,s:Save,id:string,real:boolean,compact:boolea
  return '<section class="identity'+(compact?' compact':'')+'"><div class="scene">'+figure+'<div class="badges">'+identity(s,id)+'</div>'+arrow(-1)+arrow(1)+'<div class="view-actions">'+btn(real?'Портрет':'Игровой вид','view')+btn('Облик','go:wardrobe')+'</div></div>'+
  '<div class="summary"><div class="spread">'+(main?'<div class="profile-role">'+role(id)+status(s,id)+'</div>'+main:role(id)+status(s,id))+'</div>'+xp(s,id)+'<div class="vital">'+v.vital(c,s,id)+'</div><small>'+esc(teamText[id]??v.passive(c,s,id))+'</small></div></section>';
 }
-
