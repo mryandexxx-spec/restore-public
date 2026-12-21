@@ -10,7 +10,7 @@ const frames=[],inputs=[];
 function add(key,[x,y,w,h]){
  const {file}= [...factoryCatalog,...directAssets,...ACTOR_TEXTURE_ASSETS].find(a=>a.key===key);
  inputs.push([file,x,y,w,h]);
- frames.push('(','public/'+file,'-crop',w+'x'+h+'+'+x+'+'+y,'+repage','-trim','+repage','-resize','64x88','-background','none','-gravity','center','-extent','64x88',')');
+ frames.push('(','public/'+file,'-gravity','NorthWest','-crop',w+'x'+h+'+'+x+'+'+y,'+repage','-trim','+repage','-resize','64x88','-background','none','-gravity','center','-extent','64x88',')');
 }
 for(const key of ['ivan-prince','ivan-travel','yaga-forest','yaga-winter','dobrynya-mail','vasilisa-jade']){
  const k='factory-'+key;

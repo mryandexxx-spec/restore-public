@@ -82,9 +82,9 @@
       "source": "art-masters/ui/valley.mjs",
       "license": "RESTORE original"
     },
-    "ui/outfits-4ca8b7d695d8.webp": {
-      "sha256": "4ca8b7d695d842a593c24f020e6edc727e22cb5771096ef0df54a5c67aec07d9",
-      "bytes": 17768,
+    "ui/outfits-108bc3db64bf.webp": {
+      "sha256": "108bc3db64bfcb7903ac4fa8ebed1100958d6fe86362ec28555fde62161c95b0",
+      "bytes": 19566,
       "width": 640,
       "height": 88,
       "source": "art-masters/ui/outfits.mjs",
