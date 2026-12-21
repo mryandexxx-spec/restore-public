@@ -10,9 +10,10 @@ export const symbols={
  shield:['Щит','личное поглощение',0x8fffc1,'6,1 11,3 10,8 6,11 2,8 1,3 6,1'],
  ward:['Оберег','поглощение от Василисы',0x86fff9,'6,10 1,5 3,2 6,5 9,2 11,5 6,10|6,5 6,10'],
  parry:['Парирование','защита от удара, ответ вблизи',0xffce68,'1,1 10,10|2,10 11,1|1,7 5,11|7,11 11,7'],
- focus:['Прицел','следующий выпуск автострелы +25%',0xffed9b,'2,1 6,6 2,11|1,6 11,6 9,4|11,6 9,8'],
+ focus:['Прицел','усиление автострелы',0xffed9b,'2,1 6,6 2,11|1,6 11,6 9,4|11,6 9,8'],
  boost:['Усиление','следующее автопопадание',0xffb565,'7,1 2,7 6,7 5,11 10,5 6,5 7,1'],
- feast:['Пир','усиление следующего автопопадания',0x99ecff,'1,2 11,2 9,6 6,7 3,6 1,2|6,7 6,11|3,11 9,11'],
+ wide:['Размах','следующая волна шире',0xffda73,'1,1 9,6 1,11|4,1 11,6 4,11'],
+ feast:['Дар','усиление следующего автопопадания',0x99ecff,'1,2 11,2 9,6 6,7 3,6 1,2|6,7 6,11|3,11 9,11'],
  snared:['Путы','скорость −25%',0xffb1b8,'1,2 9,2 11,6 9,10 1,10 4,6 11,6'],
  curse:['Сглаз','усилит подходящий удар другого врага',0xff90d1,'1,6 4,3 8,3 11,6 8,9 4,9 1,6|6,5 6,7'],
  evade:['Уклонение','защита от урона',0xffffff,'2,1 6,6 2,11|7,1 11,6 7,11'],
@@ -34,7 +35,7 @@ export function heroSigns(s:GameState,id:string):Badge[]{
  };
  if(h.shield&&h.shield.hp>0)add(h.shield.source?'ward':'shield',h.shield.until,h.shield.source,h.shield.hp);
  add('parry',h.parryUntil);add('curse',h.curse?.until,h.curse?.owner);add('snared',h.snared?.until);
- add('focus',h.focusUntil);add('boost',h.boostUntil);add('feast',h.feastUntil);
+ add('wide',h.wideUntil);add('focus',h.focusUntil);add('boost',h.boostUntil);add('feast',h.feastUntil);
  return out;
 }
 export function enemySigns(s:GameState,e:Enemy):Badge[]{

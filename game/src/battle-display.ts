@@ -73,6 +73,7 @@ export function displayBattle(s:GameState,auto:string|null,enabled:boolean,pick:
   }
   roles.forEach((role,i)=>{
    const e=s.enemies.find(e=>roleOf(e)===role),b=heads.children[i] as HTMLButtonElement;
+   b.textContent=['Огонь','Дыхание','Выпад'][i]+' · '+Math.ceil(e?.hp??0);
    b.dataset.id=e?.id??'';b.disabled=!enabled||!e?.hp;
    b.setAttribute('aria-pressed',String(!!e?.hp&&e.id===s.targetId));
    b.classList.toggle('automatic',!!e?.hp&&auto===e.id);
@@ -80,6 +81,7 @@ export function displayBattle(s:GameState,auto:string|null,enabled:boolean,pick:
  }
  const desc:string[]=[];
  const name=(e:Enemy)=>getDefinition(s.content.enemies,e.definitionId).name;
+ const short=(e:Enemy)=>e.art==='dragon'?name(e).split(' · ').at(-1):name(e);
  function describe(owner:string,list:Badge[]){
   for(const b of list){
    const source=s.enemies.find(a=>a.id===b.source);
@@ -99,7 +101,7 @@ export function displayBattle(s:GameState,auto:string|null,enabled:boolean,pick:
  const e=s.enemies.find(e=>e.hp&&e.id===(s.targetId??auto));
  const list=e?enemySigns(s,e):[];
  const label=byId('priority');
- label.textContent=battle&&e?(s.targetId?'Выбор · ':'Авто · ')+name(e)+(auto&&auto!==e.id?' / авто → '+name(s.enemies.find(a=>a.id===auto)!):''):'';
+ label.textContent=battle&&e?(s.targetId?'Выбор · ':'Авто · ')+short(e)+(auto&&auto!==e.id?' / авто → '+short(s.enemies.find(a=>a.id===auto)!):''):'';
  for(const other of s.enemies)describe(name(other),enemySigns(s,other));
  const zones=areas(s);describe('Зона',zones);
  strip(byId('foe-signs'),[...list,...zones]);

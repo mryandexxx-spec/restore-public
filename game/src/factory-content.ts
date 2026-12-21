@@ -23,6 +23,9 @@ export const factoryItems: Record<string, FactoryItem> = {
   staff: { layer: 'staff', name: 'Посох', socket: [334.432, 136.737], release: 33, frames: 54, fps: 30 },
   'fire-staff': { layer: 'broom', name: 'Метла', socket: [349.103, 132.976], release: 33, frames: 54, fps: 30 },
 };
+// Shared grips and contact frames, different combat definitions.
+factoryItems['heavy-blade']={...factoryItems.blade!,name:'Тяжёлый клинок'};
+factoryItems['ward-mirror']={...factoryItems.mirror!,name:'Обережное зеркальце'};
 export function factoryWeapon(base: WeaponDef): WeaponDef {
   const item = factoryItems[base.id];
   if (!item) return base;

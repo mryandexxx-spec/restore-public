@@ -173,7 +173,15 @@ test('PWA and HTML entry changes need runtime scope; build-only changes still re
   plan.scope.coverage.push({ path, rationale, checks: ['unit:game/tests/a.test.mjs'] });
   assert.throws(() => validatePlan(plan, observed), /normal build/);
   plan.checks.build = true; assert.throws(() => validatePlan(plan, observed), /normal-build equivalence/);
-  plan.scope.coverage.at(-1).checks.push('build'); validatePlan(plan, observed);
+  plan.scope.coverage.at(-1).checks.push('build');
+  assert.throws(() => validatePlan(plan, observed), /Architecture fixtures/);
+  const guard = 'game/tests/chapter-architecture.test.mjs';
+  observed.availableUnitTests.push(guard); plan.availableUnitTests = observed.availableUnitTests;
+  plan.unitTests.push(guard);
+  assert.throws(() => validatePlan(plan, observed), /fresh checked sources/);
+  plan.checks.compile = plan.checks.typecheck = true;
+  validatePlan(plan, observed);
+  assert.deepEqual(plannedCommands(plan).filter(c => c.id === 'architecture').map(c=>c.command), [[process.execPath,'scripts/architecture.mjs']]);
 });
 
 test('PWA variants require real scoped Codex GAME/QUALIFY context; ordinary release and fake Actions IDs do not authorize them', () => {

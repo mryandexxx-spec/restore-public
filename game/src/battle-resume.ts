@@ -1,3 +1,5 @@
+import {spawnHp} from './rhythm.js';
+import * as rules from './stats.js';
 import {THICKET,SEAL,SOURCE,echo,pulse} from './thicket.js';
 import {LAIR,roleOf} from './gorynych.js';
 import {ECHO_DELAY} from './elite.js';
@@ -94,11 +96,13 @@ export function restoreBattle(content:Content,progress:ProgressView,raw:unknown,
   const h=b.heroCombat[id]!;
   assert(rec(h)&&rec(h.cooldowns)&&['auto','ability1','ability2'].every(k=>num(h.cooldowns[k as keyof typeof h.cooldowns],0,3600))&&num(h.ultimate,0,content.combat.ultimateMax),'hero combat');
   if(h.wardBudget!==undefined)assert(id==='vasilisa'&&num(h.wardBudget,0,content.combat.ultimateGainPerHit),'ward budget');
-  if(h.parryUntil!==undefined)assert(id==='dobrynya'&&id===b.activeHeroId&&int(h.parryUntil,0,b.tick+36),'parry');
-  if(h.boostUntil!==undefined)assert(['dobrynya','vasilisa'].includes(id)&&int(h.boostUntil,0,b.tick+(id==='dobrynya'?240:300)),'personal boost');
-  if(h.feastUntil!==undefined)assert(squad.includes('vasilisa')&&int(h.feastUntil,0,b.tick+420),'feast');
-  if(h.shield?.source!==undefined)assert(h.shield.source==='vasilisa'&&squad.includes('vasilisa')&&b.heroCombat.vasilisa?.wardBudget!==undefined&&num(h.shield.hp,0,24)&&int(h.shield.until,0,b.tick+360)&&h.shield.chargeLeft===0,'ward');
-  else if(h.shield)assert(id==='vanguard'&&num(h.shield.hp,0,30)&&int(h.shield.until,0,b.tick+180)&&num(h.shield.chargeLeft,0,content.combat.ultimateGainPerHit),'personal shield');
+  if(h.parryUntil!==undefined)assert(id==='dobrynya'&&id===b.activeHeroId&&int(h.parryUntil,0,b.tick+rules.parryTicks(progress,id)),'parry');
+  if(h.boostUntil!==undefined)assert(['dobrynya','vasilisa'].includes(id)&&int(h.boostUntil,0,b.tick+rules.boostTicks(progress,id)),'personal boost');
+  if(h.feastUntil!==undefined)assert(squad.includes('vasilisa')&&int(h.feastUntil,0,b.tick+rules.feastTicks(progress,'vasilisa')),'feast');
+  if(h.shield?.source!==undefined)assert(h.shield.source==='vasilisa'&&squad.includes('vasilisa')&&b.heroCombat.vasilisa?.wardBudget!==undefined&&num(h.shield.hp,0,rules.shieldStats(progress,h.shield.source,true).hp)&&int(h.shield.until,0,b.tick+rules.shieldStats(progress,h.shield.source,true).ticks)&&h.shield.chargeLeft===0,'ward');
+  else if(h.shield)assert(id==='vanguard'&&num(h.shield.hp,0,rules.shieldStats(progress,id,false).hp)&&int(h.shield.until,0,b.tick+rules.shieldStats(progress,id,false).ticks)&&num(h.shield.chargeLeft,0,content.combat.ultimateGainPerHit),'personal shield');
+  if(h.wideUntil!==undefined)assert(id==='vanguard'&&rules.mastery(progress,id,'ability2')&&int(h.wideUntil,0,b.tick+240),'shield response');
+  if(h.shield?.triggered!==undefined)assert(h.shield.triggered===true&&rules.mastery(progress,h.shield.source??id,h.shield.source?'ability1':'ability2'),'consumed shield response');
   if(h.focusUntil!==undefined)assert(id==='ivan'&&int(h.focusUntil,0,b.tick+240),'focus');
  }
  const weapon=progress.items[progress.equipment[b.activeHeroId]!]!.definitionId;
@@ -115,7 +119,7 @@ export function restoreBattle(content:Content,progress:ProgressView,raw:unknown,
   // is not checkpoint corruption and must never trigger a technical-fault refund.
   // Accept the exact old tuple only; mixed or otherwise edited stats still fail.
   const legacyWolf=!encounter.edition&&def.id==='volkolak'&&def.art==='wolf'&&e.radius===34&&e.maxHp===144&&e.damage===16;
-  const currentStats=e.radius===def.radius&&e.maxHp===def.maxHp&&e.damage===def.damage;
+  const currentStats=e.radius===def.radius&&e.maxHp===spawnHp(def.maxHp,!!progress.growth,encounter.id,spawnId)&&e.damage===def.damage;
   assert(e.definitionId===def.id&&e.kind===def.kind&&e.art===def.art&&(currentStats||legacyWolf)&&e.color===def.color&&num(e.attackCooldown,0,3600),'enemy identity');
   if(def.art==='bestiary'){
    const cycle=e.cycle;
@@ -195,15 +199,20 @@ export function restoreBattle(content:Content,progress:ProgressView,raw:unknown,
  assert(new Set(b.projectiles.map(p=>p.id)).size===b.projectiles.length,'projectile IDs');
  for(const p of b.projectiles){
   projectileSpec(p.spec);
+  if(p.pierced!==undefined){
+   const item=rules.weaponOf(progress,p.heroId);
+   assert(progress.growth&&item.definitionId==='composite-bow'&&item.level===5&&p.tacticalTier==='auto'&&!p.contactTag&&p.charge===0&&
+     b.enemies.some(e=>e.id===p.pierced&&e.kind!=='object'&&e.art!=='dragon'),'pierced target');
+  }
   if(p.tacticalTier!==undefined)assert(['auto','skill','ultimate'].includes(p.tacticalTier),'projectile tier');
   assert(int(p.id,1,b.projectileSerial)&&int(p.attackId,1,b.attackSerial)&&squad.includes(p.heroId)&&vec(p)&&dir(p.direction)&&num(p.damage,0)&&num(p.charge,0,content.combat.ultimateGainPerHit)&&num(p.maximum,1,5000)&&num(p.travelled,0,p.maximum+.000001)&&vec(p.emitter)&&int(p.color,0,0xffffff)&&(!p.contactTag||tags.includes(p.contactTag))&&(p.visualSpan===undefined||num(p.visualSpan,1,p.maximum+.000001)),'released projectile');
  }
  assert(int(b.dodgeCharges,0,content.combat.dodgeCharges)&&num(b.dodgeRechargeRemaining,0,content.combat.dodgeRechargeSeconds)&&num(b.dodgeRemaining,0,.16)&&num(b.invulnerableFor,0,.2)&&num(b.swapCooldown,0,content.combat.swapCooldown)&&dir(b.dodgeDirection),'dodge and swap');
  assert(rec(b.tactics)&&Array.isArray(b.tactics.zones)&&b.tactics.zones.length<=1,'tactical zones');
- for(const z of b.tactics.zones)assert(z.owner==='yaga'&&squad.includes(z.owner)&&vec(z)&&z.radius===CHARM_RADIUS&&num(z.damage,0)&&int(z.pulses,0,3)&&int(z.nextTick,b.tick+1,b.tick+30)&&canStand(z,6,zone.walls,zone.bounds),'charm state');
+ for(const z of b.tactics.zones)assert(z.owner==='yaga'&&squad.includes(z.owner)&&vec(z)&&z.radius===rules.charmRadius(progress,z.owner)&&(z.bound===undefined||z.bound===true&&rules.mastery(progress,z.owner,'ability2'))&&num(z.damage,0)&&int(z.pulses,0,3)&&int(z.nextTick,b.tick+1,b.tick+30)&&canStand(z,6,zone.walls,zone.bounds),'charm state');
  for(const h of Object.values(b.heroCombat))if(h.snared!==undefined)
    assert(rec(h.snared)&&b.enemies.some(e=>e.definitionId==='kikimora')&&int(h.snared.until,0,b.tick+105)
-     &&h.snared.lockUntil===h.snared.until+120&&h.snared.lockUntil>b.tick,'thread timer');
+     &&(h.snared.lockUntil===h.snared.until+120||h===b.heroCombat.ranger&&rules.mastery(progress,'ranger','ability2')&&h.snared.until<=b.tick&&int(h.snared.lockUntil,h.snared.until+120,h.snared.until+225))&&h.snared.lockUntil>b.tick,'thread timer');
  for(const h of Object.values(b.heroCombat))if(h.curse!==undefined)
    assert(rec(h.curse)&&b.enemies.some(e=>e.id===h.curse!.owner&&e.definitionId==='zlyden'&&e.hp>0)&&int(h.curse.until,0,b.tick+240),'curse');
  const {fields=[],incoming=[],dragon}=b.tactics;
@@ -227,7 +236,7 @@ export function restoreBattle(content:Content,progress:ProgressView,raw:unknown,
      Math.hypot(shot.x-shot.end.x,shot.y-shot.end.y)<=span+.001,'hostile trajectory');
  }
  const evade=b.tactics.evade;
- if(evade)assert(evade.heroId==='ivan'&&b.activeHeroId==='ivan'&&int(evade.until,b.tick,b.tick+42)&&Array.isArray(evade.threats)&&evade.threats.length<=b.enemies.length&&evade.threats.every(t=>b.enemies.some(e=>e.id===t.enemyId)&&int(t.issuedTick,0,b.tick)),'evade state');
+ if(evade)assert((!!progress.growth||evade.heroId==='ivan')&&b.activeHeroId===evade.heroId&&int(evade.until,b.tick,b.tick+42)&&Array.isArray(evade.threats)&&evade.threats.length<=b.enemies.length&&evade.threats.every(t=>b.enemies.some(e=>e.id===t.enemyId)&&int(t.issuedTick,0,b.tick)),'evade state');
  const copy=structuredClone(b);
  Object.assign(s,{tick:copy.tick,time:copy.tick*FIXED_DT,player:copy.player,enemies:copy.enemies,activeHeroId:copy.activeHeroId,selectedWeaponId:copy.selectedWeaponId,
   heroHp:copy.heroHp,heroCombat:copy.heroCombat,targetId:copy.targetId,pendingHits:copy.pendingHits,projectiles:copy.projectiles,projectileSerial:copy.projectileSerial,attackSerial:copy.attackSerial,

@@ -41,3 +41,18 @@ Preserve failures and finish independent work when one check is blocked.
 The former Actions CI routing/admission records and `ci-parallel.md` describe
 historical deliveries. They do not authorize a new Actions run or require a
 fabricated GitHub run/attempt ID for local work.
+
+## Runtime changes
+
+Read [runtime architecture](game/docs/architecture.md) first. Identify the
+owner and existing extension point. Reuse typed mechanics and projections.
+No second ledger, parallel formulas, new shared-engine ID switches, cyclic
+imports or platform dependencies in domain code. Preserve fixed ticks,
+snapshot compatibility, locked awards, worker fencing and residency limits.
+Version changes explicitly. Require migration and negative tests. No silent
+reset, assertion weakening, arbitrary refactor or unapproved dependency.
+
+The architecture command and its fixtures are mandatory in the affected
+Codex plan. Review the semantics separately. Reconcile older branches with
+this contract before opening or updating a PR. This rule supersedes older
+instructions for shared runtime ownership.

@@ -35,3 +35,13 @@ export function combatOpening(s:GameState){
  const resting=s.enemies.find(a=>a.hp&&a.cycle?.memory&&a.cycle.recovery&&a.attackCooldown>(a.cycle.recovery==='blight'?2:.1));
  if(resting)return resting.definitionId==='likho'?'Лихо отдыхает':'Соловей переводит дух';
 }
+
+// Chapter growth v1, encounter-specific exposure to the existing second
+// warning. A shared bestiary definition and every prior reservation stay intact.
+const durability:Readonly<Record<string,Readonly<Record<string,number>>>>={
+ 'q11-s3':{guardian:1.35},
+ 'q11-s5':{guardian:1.2}
+};
+export function spawnHp(base:number,chapter:boolean,encounter:string,spawn:string){
+ return chapter?Math.round(base*(durability[encounter]?.[spawn]??1)):base;
+}

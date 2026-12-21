@@ -1,3 +1,4 @@
+import {chromiumOptions} from './chromium-options.mjs';
 import assert from 'node:assert/strict';
 import {readFileSync,writeFileSync,mkdirSync} from 'node:fs';
 import {chromium} from 'playwright';
@@ -20,7 +21,7 @@ const reportPath='evidence/q11-graybox'+(selectedOrder?'-'+selectedOrder.toLower
 const build=JSON.parse(readFileSync('public/build-info.json'));
 const content=grayboxContent(DEFAULT_CONTENT),rows=[],errors=[],swapEvidence=[],readinessEvidence=[],started=Date.now();
 let checkpointProbe=null;
-const browser=await chromium.launch(process.env.RESTORE_RESOURCE_BROWSER_PATH?{executablePath:process.env.RESTORE_RESOURCE_BROWSER_PATH,args:['--use-angle=swiftshader','--enable-unsafe-swiftshader']}:{});
+const browser=await chromium.launch(chromiumOptions(process.env.RESTORE_RESOURCE_BROWSER_PATH?['--use-angle=swiftshader','--enable-unsafe-swiftshader']:[]));
 let page,context,last,tacticalProbed=false,faultInjected=false,allowTacticalProbe=true;
 // Keep the original route budget intact. The added boss journey includes a
 // separate cold resume and full three-phase battle on software WebGL.
@@ -31,6 +32,21 @@ async function record(name,extra={}){const s=await snap();rows.push({name,elapse
 async function capture(name){
  const layout=await page.evaluate(()=>({viewport:[innerWidth,innerHeight],root:[document.documentElement.scrollWidth,document.documentElement.scrollHeight]}));assert.deepEqual(layout.root,layout.viewport,'Root scroll '+name);
  if((await snap()).phase==='arena'&&!(await page.locator('#map-panel').isVisible())){
+  const overlaps=await page.evaluate(()=>{
+   const rect=id=>document.getElementById(id).getBoundingClientRect();
+   const issues=[];
+   for(const action of ['retreat','route-compass','mini-dock','head-choice']){
+    const a=rect(action);
+    if(!a.width)continue;
+    if(a.height<43.5||a.width<43.5||a.right>innerWidth+.5||a.left<-.5)issues.push([action,a.toJSON()]);
+    for(const text of ['practice-mark','battle-name','combat-note','priority','foe-signs']){
+     const b=rect(text);
+     if(b.width&&Math.min(a.right,b.right)>Math.max(a.left,b.left)+.5&&Math.min(a.bottom,b.bottom)>Math.max(a.top,b.top)+.5)issues.push([action,text,a.toJSON(),b.toJSON()]);
+    }
+   }
+   return issues;
+  });
+  assert.deepEqual(overlaps,[],name+' combat labels');
   const hit=await page.locator('#retreat').evaluate(el=>{const r=el.getBoundingClientRect();return el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));});assert.ok(hit,'Navigation covers retreat '+name);
  }
 
@@ -117,11 +133,25 @@ async function fight(source=false){
  }throw Error('Combat deadline');
 }
 const wolfCaptures=new Set();
-async function returnWorld(){await until('result committed',s=>s.result?.committed);await page.locator('#return').waitFor({state:'visible'});const t=Date.now();await page.locator('#return').click();await until('world returned',s=>s.phase==='world'&&s.renderer.activeScene==='game-world');await record('return world',{transitionMs:Date.now()-t});}
+async function returnWorld(){
+ const won=await until('result committed',s=>s.result?.committed);
+ const hero=won.result.firstClear&&({'q11-s3':'dobrynya','q11-s4':'vasilisa'})[won.result.encounterId];
+ if(hero){
+  await page.locator('#meet').click();
+  await page.waitForFunction(hero=>document.querySelector('.actor-preview.master')?.dataset.actorPreview===hero&&document.querySelector('.actor-preview.master')?.dataset.ready==='true',hero,{timeout:15000});
+  const opened=await snap();assert.equal(opened.phase,'world');
+  assert.equal(opened.progress.heroes[hero].level,4);
+  assert.deepEqual(opened.progress.rewardedIds,won.progress.rewardedIds);
+  assert.deepEqual(opened.progress.checkpoint,won.progress.checkpoint);
+  assert.deepEqual(opened.progress.balances,won.progress.balances);
+  await page.locator('#collection-close').click();
+  await until('hero closed',s=>s.phase==='world'&&!s.paused);await record('confirmed recruit '+hero);return;
+ }
+ await page.locator('#return').waitFor({state:'visible'});const t=Date.now();await page.locator('#return').click();await until('world returned',s=>s.phase==='world'&&s.renderer.activeScene==='game-world');await record('return world',{transitionMs:Date.now()-t});}
 async function repeat(place,id,gain,card='activity'){
  await goWorld(place);
  const before=await until('ready for another outing',s=>s.phase==='world'&&s.view.canScout);
- const site=before.view.encounter.id,mode=id.startsWith('watch')?'Дозор':'Охота';
+ const cycle=performance.now(),site=before.view.encounter.id,mode=id.startsWith('watch')?'Дозор':'Охота';
  assert.equal(await page.locator('#explore').textContent(),'Разведать · '+mode);
  await page.locator('#explore').click();
  await until('default activity preview',s=>s.phase==='scout'&&s.view.encounter.id===(card==='alternative'?'watch-forest':id));
@@ -130,11 +160,11 @@ async function repeat(place,id,gain,card='activity'){
    await until('chosen alternate task',s=>s.phase==='scout'&&s.view.encounter.id===id);
  }
  assert.equal(await page.locator('#'+card).getAttribute('aria-pressed'),'true');
- assert.equal(await page.locator('#'+card).textContent(),({'hunt-woods':'Одноглазое','hunt-river':'Пересвист','hunt-trail':'Звериная тропа','watch-night':'Ночной налёт','watch-smoke':'Дым над дорогой'})[id]+' · 2 энергии · +'+gain+' прип.');
+ assert.equal(await page.locator('#'+card).textContent(),({'hunt-woods':'Одноглазое','hunt-river':'Пересвист','hunt-trail':'Звериная тропа','watch-forest':'Лесная напасть','watch-night':'Ночной налёт','watch-smoke':'Дым над дорогой'})[id]+' · 2 энергии · +'+gain+' прип.');
  await page.locator('#ordinary-repeat').click();
  await until('ordinary preview',s=>s.phase==='scout'&&s.view.encounter.id===site);
  assert.equal(await page.locator('#ordinary-repeat').getAttribute('aria-pressed'),'true');
- assert.equal(await page.locator('#enter').textContent(),'Повтор · 2 энергии');
+ assert.equal(await page.locator('#enter').textContent(),'Исследовать повторно · 2 энергии');
  assert.match(await page.locator('#scout-reward').textContent(),/без награды/);
  if(id==='hunt-woods'){
    await context.setOffline(true);
@@ -147,24 +177,34 @@ async function repeat(place,id,gain,card='activity'){
    await context.setOffline(false);
  }else await page.locator('#'+card).click();
  await until('repeat preview',s=>s.phase==='scout'&&s.view.encounter.id===id);
+ assert.ok(await page.locator('#enter').isDisabled());
+ const selectedAt=performance.now();
+ await page.locator('#recipient').selectOption('vasilisa');
  assert.equal(await page.locator('#enter').textContent(),mode+' · 2 энергии');
- assert.equal(await page.locator('#scout-reward').textContent(),'За победу · +'+gain+' припаса');
- await capture(id);
+ const watch=id.startsWith('watch'),material=watch?'обучение +15 · знания +2 · материалы +1':'обучение +20 · знания +1 · материалы +2';
+ const preview=await page.locator('#scout-reward').textContent();
+ assert.equal(preview,'За победу · +'+gain+(watch?' припаса':' припасов')+' · '+material+' · каждому в отряде +'+(watch?25:35)+' опыта · '+(watch?2:3)+' фрагм. выбранному герою.');
+ await capture(id);const sentAt=performance.now();
  await page.locator('#enter').click();
- await until('new outing',s=>s.phase==='arena'&&s.progress.session?.encounterId===id);
+ const started=await until('new outing',s=>s.phase==='arena'&&s.progress.session?.encounterId===id);assert.equal(started.progress.session.target,'vasilisa');
  await fight();
- await until('committed outing',s=>s.result?.committed);
+ const paid=await until('committed outing',s=>s.result?.committed);
+ const resultAt=performance.now();
  const receipt=await page.locator('#result-reward').textContent();
  const next=await page.locator('#result-next').textContent();
- assert.equal(receipt,'Получено сейчас · '+gain+' припаса · Потрачено энергии 2');
- assert.equal(next,'Доступно дальше · '+({'hunt-woods':'Охота · Пересвист','hunt-river':'Охота · Звериная тропа','hunt-trail':'Охота · Одноглазое','watch-night':'Дозор · Лесная напасть','watch-smoke':'Дозор · Лесная напасть'})[id]);
+ assert.ok(receipt.startsWith('Получено сейчас · '+gain+(watch?' припаса':' припасов')+' · '+material+' · '),receipt);
+ assert.ok(receipt.includes('Василиса +'+(watch?2:3)+' фрагм. · Потрачено энергии 2'),receipt);
+ assert.equal(next,'Доступно дальше · '+({'hunt-woods':'Охота · Пересвист','hunt-river':'Охота · Звериная тропа','hunt-trail':'Охота · Одноглазое','watch-forest':'Дозор · Ночной налёт','watch-night':'Дозор · Лесная напасть','watch-smoke':'Дозор · Лесная напасть'})[id]);
  await returnWorld();
  const after=await snap();
  assert.equal(after.progress.balances.supplies,before.progress.balances.supplies+gain);
+ assert.equal(after.progress.growth.book.vasilisa.fragments,before.progress.growth.book.vasilisa.fragments+(watch?2:3));
  assert.deepEqual(after.progress.restoredIds,before.progress.restoredIds);
  assert.deepEqual(after.progress.rewardedIds,before.progress.rewardedIds);
  assert.deepEqual(after.progress.items,before.progress.items);
- await record('activity settled '+id,{audio:after.audio,receipt,next});
+ await record('activity settled '+id,{audio:after.audio,receipt,next,
+  cycleMs:performance.now()-cycle,scoutAndDecisionMs:selectedAt-cycle,recipientAndCaptureMs:sentAt-selectedAt,entryThroughAckMs:resultAt-sentAt,
+  simulatedTicks:paid.tick,cancelReopen:id==='hunt-woods',spent:paid.progress.attemptLedger[started.progress.session.id].spent});
 }
 async function yard(){
  await goWorld('yard');
@@ -173,7 +213,7 @@ async function yard(){
  await openParty(page);
  for(const [slot,hero] of [[1,'dobrynya'],[2,'vasilisa']]){
   await page.locator('[data-ui="slot:'+slot+'"]').click();
-  await page.locator('[data-ui="assign:'+hero+'"]').click();
+  await page.locator('[data-ui="assign:'+hero+'"]').click();await page.locator('#action-confirm').click();
   await until('earned hero '+hero,s=>s.progress.checkpoint.squadIds[slot]===hero);
  }
  await page.locator('#collection-close').click();
@@ -183,7 +223,7 @@ async function yard(){
  await capture('yard-battle');await fight();
  const won=await until('smith rescued',s=>s.result?.committed);
  assert.equal(won.result.kind,'victory');
- assert.equal(won.progress.balances.supplies,before.progress.balances.supplies+3);
+ assert.equal(won.progress.balances.supplies,before.progress.balances.supplies+10);
  assert.equal(won.progress.rewardedIds.filter(x=>x==='q11-first-s5').length,1);
  assert.ok(won.enemies.some(e=>e.definitionId==='likho'&&!e.hp));
  await returnWorld();
@@ -191,10 +231,11 @@ async function yard(){
  await page.locator('#workshop-open').click();
  const id=won.progress.equipment.vanguard;
  await capture('workshop');
- await page.locator('#upgrade-'+id).click();
+ await page.locator('#upgrade-'+id).click();await page.locator('#action-confirm').click();
  const paid=await until('upgrade saved',s=>s.progress.items[id].level===2);
- assert.equal(paid.progress.balances.supplies,won.progress.balances.supplies-3);
- await page.locator('#workshop-close').click();
+ assert.equal(paid.progress.balances.supplies,won.progress.balances.supplies-4);
+ assert.equal(paid.progress.balances.craft,won.progress.balances.craft-2);
+ await page.locator('#collection-close').click();
  await page.locator('#map-open').click();
  assert.match(await page.locator('#map-hint').textContent(),/6\/6/);
  assert.match(await page.locator('#map-places [data-place=yard]').textContent(),/Мастерская открыта/);
@@ -208,10 +249,10 @@ async function yard(){
 async function referenceSquad(){
  await openParty(page);
  for(const [slot,hero] of [[1,'ivan'],[2,'yaga']]){
-  await page.locator('[data-ui="slot:'+slot+'"]').click();await page.locator('[data-ui="assign:'+hero+'"]').click();
+  await page.locator('[data-ui="slot:'+slot+'"]').click();await page.locator('[data-ui="assign:'+hero+'"]').click();await page.locator('#action-confirm').click();
   await until('reference squad '+hero,s=>s.progress.checkpoint.squadIds[slot]===hero);
  }
- await openHero(page,'ivan');assert.match(await page.locator('.skill-list').textContent(),/Прицельный выстрел/);assert.match(await page.locator('.hero-attributes').textContent(),/Следопыт/);
+ await openHero(page,'ivan');await page.locator('[data-ui="go:skills"]').click();assert.match(await page.locator('.hub article').textContent(),/Прицельный выстрел/);assert.match(await page.locator('.hub article').textContent(),/Следопыт/);
  await page.locator('#collection-close').click();await until('reference squad committed',s=>s.phase==='world'&&!s.paused);
 }
 async function swapTo(hero){
@@ -262,7 +303,17 @@ async function probeRealCheckpointSwapGate(){
 }
 async function referenceRetreat(){
  const before=await snap(),session=before.progress.session.id;
- await page.locator('#retreat').click();
+ const hold=before.player.heroId==='ivan';
+ if(hold)await page.evaluate(()=>{window.__holdMapCheckpoint=true;});
+ try{
+  if(hold)await page.waitForFunction(()=>window.__mapCheckpointHeld&&window.restoreGame.snapshot().saving,null,{timeout:10000});
+  await page.locator('#retreat').click();
+  if(hold){
+   const intent=await snap();
+   assert.ok(intent.saving&&intent.result?.kind==='retreat'&&!intent.result.committed);
+   assert.equal(intent.progress.session.id,session);
+  }
+ }finally{if(hold)await page.evaluate(()=>{window.__holdMapCheckpoint=false;window.__mapCheckpointHeld=false;});}
  const done=await until('reference retreat committed',s=>s.result?.kind==='retreat'&&s.result.committed);
  assert.equal(done.progress.attemptLedger[session].spent,done.progress.attemptLedger[session].cost);
  assert.deepEqual(done.progress.restoredIds,before.progress.restoredIds);assert.deepEqual(done.progress.rewardedIds,before.progress.rewardedIds);
@@ -274,17 +325,37 @@ async function probeKits(){
  await referenceRetreat();await lead('ivan');await enter('q11-s1');
  // Start at the real spawn, at ranged distance. Do not walk into the enemy's
  // strike before testing a released projectile; interruptions retain their tests.
- await page.locator('#ability1').click();
+ // Preflight both centres before starting the combo. One native press each,
+ // without waiting for layout stability during a live interrupt window.
+ const points=await page.evaluate(()=>['ability1','ability2'].map(id=>{
+  const button=document.getElementById(id),r=button.getBoundingClientRect();
+  const x=r.left+r.width/2,y=r.top+r.height/2;
+  if(button.disabled||!button.contains(document.elementFromPoint(x,y)))throw Error('Unavailable skill '+id);
+  return [x,y];
+ }));
+ await page.mouse.click(...points[0]);
  const marked=await until('released arrows actually mark',s=>s.enemies.some(e=>e.hp>0&&e.status?.markUntil>s.tick));
  const victim=marked.enemies.find(e=>e.hp>0&&e.status?.markUntil>marked.tick);
- await page.locator('#ability2').click();
+ assert.equal(marked.player.heroId,'ivan');
+ assert.ok(marked.view.canAbility2);
+ await page.mouse.click(...points[1]);
  await until('precision consumes existing mark at contact',s=>s.enemies.some(e=>e.id===victim.id&&e.hp<victim.hp&&e.status?.markUntil===0));
  await record('Ivan real mark and precision reaction');
  await referenceRetreat();await lead('yaga');await enter('q11-s1');
  await probeRealCheckpointSwapGate();
- await page.locator('#ability2').click();await until('real placed circle',s=>s.tactics.zones.some(z=>z.owner==='yaga'));
+ // The ACK can arrive inside the first claw wind-up. Cast once during
+ // recovery, when the same gesture isn't interrupted by that contact.
+ const ready=await until('upyr recovery for circle',s=>s.player.heroId==='yaga'&&s.view.canAbility2&&
+  s.enemies.some(e=>e.hp>0&&e.definitionId==='upyr'&&e.cycle.recovery&&!e.telegraph&&e.attackCooldown>.55));
+ const point=await page.locator('#ability2').evaluate(button=>{
+  const r=button.getBoundingClientRect(),x=r.left+r.width/2,y=r.top+r.height/2;
+  if(button.disabled||!button.contains(document.elementFromPoint(x,y)))throw Error('Circle unavailable');
+  return [x,y];
+ });
+ await page.mouse.click(...point);
+ await until('real placed circle',s=>s.tactics.zones.some(z=>z.owner==='yaga'));
  await swapTo('vanguard');await until('circle survives real swap',s=>s.tactics.zones.some(z=>z.owner==='yaga'));
- await record('Yaga real circle retains original owner after swap');tacticalProbed=true;
+ await record('Yaga real circle retains original owner after swap',{preCastTick:ready.tick});tacticalProbed=true;
 }
 async function shortStage(stage,place){await goWorld(place);await enter('q11-'+stage);if(stage==='s1'){const entry=await snap();assert.equal(entry.view.wave.current,1);assert.equal(entry.renderer.art.creatureResidency.resident.length,3);}if(stage==='s1'&&allowTacticalProbe&&!tacticalProbed&&last.progress.checkpoint.squadIds.includes('ivan'))await probeKits();await move({x:630,y:380},true);await fight();if(stage==='s1'){const complete=await snap();assert.equal(complete.view.wave.current,2);assert.ok(complete.enemies.some(e=>e.definitionId==='volkolak'&&e.hp===0));}await returnWorld();await until('encounter packs released',s=>!s.renderer.art.creatureResidency?.resident.length);}
 async function mapDuringCheckpoint(){
@@ -352,6 +423,9 @@ async function lair(order){
  assert.equal(won.audio.status,'running');
  assert.ok(['fireball','breath','lunge'].some(move=>won.audio.counts[move]>0),'Missing live dragon warning');
  assert.ok(won.audio.peakEffects<=6);
+ assert.equal(await page.locator('#result-title').textContent(),'Лесоречье свободно');
+ assert.match(await page.locator('#resident').textContent(),/Степан/);
+ assert.match(await page.locator('#result-reward').textContent(),/24 припаса.*обучение \+80.*знания \+5.*материалы \+6/);
  await record('S6 offline victory '+order,{session,audio:won.audio});
  await returnWorld();await until('lair packs released',v=>!v.renderer.art.creatureResidency?.resident.length);
  await page.reload();await waitForControlledBoot(page,65000);
@@ -448,12 +522,13 @@ try{
   }
   if(order==='S4-S3'){
    await context.setOffline(false);
-   await repeat('barricade','hunt-woods',2);
-   await repeat('barricade','hunt-river',2);
-   await repeat('barricade','hunt-trail',3);
-   await repeat('outskirts','watch-night',2);
+   await repeat('barricade','hunt-woods',5);
+   await repeat('barricade','hunt-river',5);
+   await repeat('barricade','hunt-trail',6);
+   await repeat('outskirts','watch-night',4);
    // The optional bath was skipped. Meet Bannik through the newly rotated card.
-   await repeat('outskirts','watch-smoke',2,'alternative');
+   await repeat('outskirts','watch-smoke',4,'alternative');
+   await repeat('outskirts','watch-forest',4);
    await context.setOffline(true);
    await page.reload();await waitForControlledBoot(page,65000);
    const completed=await until('activities persist offline',s=>s.phase==='world');

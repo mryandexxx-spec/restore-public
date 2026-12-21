@@ -64,7 +64,10 @@ export function availableActivities(content:Content,save:SaveSnapshot,site:strin
  const choices=pool(content,site);
  if(!choices.some(e=>e.edition))return [activityAt(content,save,site)].filter((e):e is EncounterDef=>!!e);
  if(!save.restoredIds.includes(choices[0]!.restorationId))return [];
- const old=activityAt(content,save,site),i=Math.max(0,choices.findIndex(e=>e===old));
- const ids=save.offers?.[site]??[choices[i]!.id,choices[(i+1)%choices.length]!.id];
+ let ids=save.offers?.[site];
+ if(!ids){
+  const old=activityAt(content,save,site),i=Math.max(0,choices.findIndex(e=>e===old));
+  ids=[choices[i]!.id,choices[(i+1)%choices.length]!.id];
+ }
  return ids.map(id=>getDefinition(choices,id));
 }

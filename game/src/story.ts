@@ -54,12 +54,12 @@ export function roadReport(done:readonly string[]){
  return timber&&forest?'Дорога свободна от Соловья и чар. Следы обоза ведут к логову.':
    (timber?'Засека открыта. ':'Соловей держит засеку. ')+(forest?'Чары сняты.':'В чаще ещё действуют чары.');
 }
-export function storyLine(id:string,won:boolean,done:readonly string[]){
+export function storyLine(id:string,won:boolean,done:readonly string[],party:readonly string[]=[]){
  const end=done.includes('q11-r6');
  if(id==='workshop'&&won&&end)return 'От перевала снова идут обозы. Скоро во всей долине зазвенят мои подковы!';
  if(id==='crossing'&&!won&&done.includes('old-forge'))return 'Слышишь молот за рекой? Кузня уже работает. Осталось прогнать стража с моста.';
  if(id==='q11-s1'&&won&&(done.includes('q11-r3')||done.includes('q11-r4')))return 'Жители вернулись в свои дома. '+roadReport(done);
- if(id==='q11-s3'&&won&&end)return 'Добрыня провожает караван. «Теперь тут только ветер свистит».';
+ if(id==='q11-s6'&&won&&!party.includes('vasilisa'))return scenes[id].after.split(' Василиса')[0]+' У дальней дороги знак остался таким же.';
  return won?scenes[id].after:scenes[id].before;
 }
 export function testimony(id:string,done:readonly string[]){

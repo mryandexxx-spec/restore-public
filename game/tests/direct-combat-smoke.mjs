@@ -1,3 +1,4 @@
+import {legacyLoadout} from './legacy-loadout.mjs';
 import { openHero, chooseEquipment, chooseCostume, openParty, receiveKit } from './ui-actions.mjs';
 import {assertReleaseLabel} from './release-check.mjs';
 import { waitForControlledBoot } from './controlled-boot.mjs';
@@ -54,10 +55,12 @@ async function picture(name) {
 }
 async function loadout(weapon, costume) {
   await click('#collection-open');
-  await chooseEquipment(page, 'vanguard', weapon === 'staff' ? 'spare-staff' : 'probe-' + weapon);
-  await wait('equipment ACK', v => !v.saving && v.progress.equipment.vanguard === (weapon === 'staff' ? 'spare-staff' : 'probe-' + weapon));
-  await chooseCostume(page, 'vanguard', costume);
-  await wait('costume ACK', v => !v.saving && v.progress.costumes?.vanguard === costume);
+  const wanted=weapon === 'staff' ? 'spare-staff' : 'probe-' + weapon;
+  // A costume-only change keeps the already equipped item out of the replacement list.
+  if ((await snapshot()).progress.equipment.ranger !== wanted) await chooseEquipment(page, 'ranger', wanted);
+  await wait('equipment ACK', v => !v.saving && v.progress.equipment.ranger === (weapon === 'staff' ? 'spare-staff' : 'probe-' + weapon));
+  await chooseCostume(page, 'ranger', costume);
+  await wait('costume ACK', v => !v.saving && v.progress.costumes?.ranger === costume);
   await click('#collection-close'); await settled();
 }
 async function enter() {
@@ -77,12 +80,12 @@ async function retreat() {
 try {
   await page.goto(url.href, { waitUntil: 'domcontentloaded' });
   await waitForControlledBoot(page, 30000); await settled();await assertReleaseLabel(page,source);
-  await receiveKit(page);
-  await wait('explicit durable kit', v=>!v.saving && v.progress.items['probe-bow'] && v.progress.items['probe-composite-bow'] && v.progress.items['probe-fire-staff']);
-  await click('#collection-close'); await settled();
+  await legacyLoadout(page);
+  await wait('preserved v2 loadout', v=>!v.saving && v.progress.items['probe-bow'] && v.progress.items['probe-composite-bow'] && v.progress.items['probe-fire-staff']);
+  await settled();
   await moveTo({x:400,y:380}); await settled();
   const checkpointRevision=(await snapshot()).progress.revision;
-  await click('#hero-vanguard');
+  await click('#hero-ranger');
   await wait('real world checkpoint ACK before reload',v=>!v.saving && v.progress.revision>checkpointRevision && v.progress.checkpoint.point.x>350);
   for (const [i,[weapon,costume]] of [
     ['bow','forest'],['bow','scarlet'],['composite-bow','forest'],['composite-bow','scarlet'],
@@ -92,7 +95,7 @@ try {
     await loadout(weapon,costume);
     const saved = (await snapshot()).progress;
     await page.reload({waitUntil:'domcontentloaded'}); await settled();
-    const reopened = await snapshot(); assert.equal(reopened.progress.equipment.vanguard,saved.equipment.vanguard); assert.deepEqual(reopened.progress.costumes,saved.costumes);
+    const reopened = await snapshot(); assert.equal(reopened.progress.equipment.ranger,saved.equipment.ranger); assert.deepEqual(reopened.progress.costumes,saved.costumes);
     assert.equal(directPlayer(reopened).direct.costume,costume);
     await enter();
     if (i===3) video=await beginMotionVideo(page,{name:'direct-combat-motion',size:{width:956,height:956}});
@@ -134,7 +137,7 @@ try {
   assert.deepEqual(final.progress.rewardedIds,victory.progress.rewardedIds); assert.deepEqual(final.progress.balances,victory.progress.balances);
   const plainURL=new URL(url.href); plainURL.search=''; await page.goto(plainURL.href,{waitUntil:'domcontentloaded'}); const installed=await settled();
   assert.equal(installed.progress.settings.directClips,true); assert.equal(installed.renderer.art.mode,'pilot'); assert.ok(directPlayer(installed).direct);
-  assert.equal(final.progress.costumes.vanguard,'scarlet'); assert.equal(final.progress.equipment.vanguard,'probe-bow'); assert.deepEqual(report.errors,[]);
+  assert.equal(final.progress.costumes.ranger,'scarlet'); assert.equal(final.progress.equipment.ranger,'probe-bow'); assert.deepEqual(report.errors,[]);
   report.status='passed'; console.log('PASS direct clips, 8 loadouts, two orientations, auto/double flights, old progress and real reward');
 } catch(e) { report.status='failed'; report.failure=String(e.stack||e); report.lastSnapshot=last; await picture('failure').catch(()=>{}); throw e; }
 finally { if(video)report.motion=await finishMotionVideo(video).catch(e=>({error:String(e)})); writeFileSync('evidence/direct-combat.json',JSON.stringify(report,null,2)+'\n'); await context.close(); await browser.close(); }

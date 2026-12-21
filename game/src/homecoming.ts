@@ -15,7 +15,7 @@ export const pages:Record<string,Page>={
   'q11-r3':{effect:'Путь к холму станет короче.',title:'Засека разобрана',before:'logs',after:'oak',voice:'«Видишь холм? Больше в обход идти не придётся». — Путник'},
   'q11-r4':{effect:'Чары спадут. Для пути к логову нужна и свободная засека.',title:'Чаща отпустила путников',before:'briar',after:'arch',voice:'«Столько дней ходили кругами. А за аркой — наша тропа!» — путница'},
   'q11-r5':{effect:'Откроется местная мастерская.',title:'Двор наполнился звоном',before:'forge-ruined',after:'forge-ready',voice:'«Больше не надо идти в долину за починкой!» — кузнец'},
-  'q11-r6':{effect:'Пленники вернутся домой.',title:'Горыныч повержен',before:'briar',after:'arch',voice:'«Смотри, огни у перевала! Нас дома ждут». — Спасённая путница'}
+  'q11-r6':{effect:'Пленники вернутся домой.',title:'Лесоречье свободно',before:'briar',after:'arch',voice:'«Смотри, огни у перевала! Нас дома ждут». — Спасённая путница'}
 };
 
 // Compose from already resident textures. Both states remain visible on

@@ -1,3 +1,4 @@
+import {chromiumOptions} from './chromium-options.mjs';
 import { openHero, chooseEquipment, chooseCostume, openParty, receiveKit } from './ui-actions.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -8,7 +9,7 @@ const url = new URL(process.env.GAME_BASE_URL || 'http://127.0.0.1:4173/restore-
 url.searchParams.set('combat', 'factory');
 const buildId = JSON.parse(readFileSync('public/build-info.json')).pwaBuildId;
 // Optional local path points to the same pinned Chromium, not an engine fallback.
-const browser = await chromium.launch(process.env.RESTORE_RESOURCE_BROWSER_PATH ? {executablePath:process.env.RESTORE_RESOURCE_BROWSER_PATH} : {});
+const browser = await chromium.launch(chromiumOptions());
 const context = await browser.newContext({viewport:{width:956,height:540},isMobile:true,hasTouch:true});
 const page = await context.newPage(), errors = [], cases = [];
 page.on('pageerror', error => errors.push(error.message));
