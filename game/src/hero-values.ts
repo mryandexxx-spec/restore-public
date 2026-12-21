@@ -66,6 +66,7 @@ export function skillText(c:Content,s:Save,id:string,key:Skill){
  const idx=key==='ability1'?0:key==='ability2'?1:2;
  const rank=s.growth!.book[id]!.ranks[key],ward=id==='vasilisa'&&!idx;
  const lines=[k.name+' '+numeral[rank]];
+ if(id==='yaga'&&!idx)lines.push('Скованность '+(rank===3?'3,5':'3')+' с, босс 1,5 с');
  if(k.damage){
   lines.push('база '+Math.round(k.damage*r.ownedDamageScale(c,s,id)));
   if(s.equipment[id])lines.push('дальность '+fmt(r.skillReach(id,itemProfile(c,s,s.equipment[id]!).weapon,key,k,true)));
@@ -80,7 +81,8 @@ export function skillText(c:Content,s:Save,id:string,key:Skill){
  if(id==='warden'&&!idx)lines.push('сектор '+Math.round(Math.acos(r.sector(s,id,key,r.firstCone('blade'),false))*360/Math.PI)+'°');
  if(id==='vasilisa'&&idx===2)lines.push('усиление '+fmt(r.feastTicks(s,id)/60)+' с');
  if(id==='vasilisa'&&idx===1||id==='ivan'&&!idx)lines.push('Метка '+r.markTicks(s,id)/60+' с');
- if(k.cooldown)lines.push('откат '+fmt(k.cooldown)+' с');
+ if(key==='ultimate')lines.push('полный заряд · '+c.combat.ultimateMax);
+ else if(k.cooldown)lines.push('откат '+fmt(k.cooldown)+' с');
  lines.push((rank===3?'III · ':'На III · ')+(third[id]?.[idx]??'Больше дальность'));
  return lines.join(' · ');
 }

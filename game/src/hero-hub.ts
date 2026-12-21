@@ -1,13 +1,14 @@
+import {abilities} from './hero-skills.js';
 import {growth,teaching,stylesText} from './hero-growth.js';
 import * as ui from './hero-components.js';
 import {getDefinition,type Content} from './content.js';
 import {factoryOutfit,isFactoryHero} from './factory-content.js';
 import {btn,model,escapeUI as esc,type CollectionContext,type CollectionHost} from './ui-controls.js';
-import {rolesText,teamText} from './battle-display.js';
+import {rolesText} from './battle-display.js';
 import {CHAPTER_LEDGER,applyAction,type SaveAction,type SaveSnapshot as Save} from './progression.js';
 import {definition,recipes,craftQuote,forgeOpen,type Slot} from './equipment.js';
-import {pending,growthPrice,starCost,styles,skills,slots,type Develop} from './growth.js';
-import {gearCosts,rankCosts,thresholds,type Price} from './rewards.js';
+import {pending,growthPrice,starCost,type Skill,skills,slots,type Develop} from './growth.js';
+import {gearCosts,type Price} from './rewards.js';
 import {squadChange} from './party.js';
 import * as v from './hero-values.js';
 import './hero-hub.css';
@@ -73,14 +74,6 @@ function describe(c:Content,s:Save,op:SaveAction,id:string){
  }
  }
 }
-function abilities(c:Content,s:Save,id:string){
- const t=s.growth!.book[id]!;
- return skills.map((key,i)=>{
-  const rank=t.ranks[key],required=rank===1?3:5,price=rankCosts[rank-1],locked=s.heroes[id]!.level<required;
-  return block(['Первый навык','Второй навык','Особый приём'][i]!,v.skillText(c,s,id,key),
-   price?'<p>'+v.priceText(s,price)+'</p>'+btn(locked?'С уровня '+required:'Повысить до '+v.numeral[rank+1],'rank:'+key,'secondary',locked||!affordable(s,price)):'Высший ранг');
- }).join('')+block('Особенность · '+v.stars(s,id),v.passive(c,s,id),btn('К возвышению','go:hero','quiet'));
-}
 function gear(c:Content,s:Save,id:string,slot:Slot){
  const open=forgeOpen(s.restoredIds),map=slots(s,slot),worn=map[id],party=s.checkpoint.squadIds;
  const match=(key:string)=>definition(key).slot===slot&&(slot!=='weapon'||getDefinition(c.heroes,id).weaponKinds.includes(getDefinition(c.weapons,key).kind));
@@ -118,7 +111,7 @@ export class HeroHub {
  private slot:Slot='weapon';
  private real=false;
  private gameCards=false;
- private selectedSkill='ability1';
+ private selectedSkill:Skill|'passive'='ability1';
  private amount?:number;
  private receipt='';
  private section='level';
@@ -139,6 +132,7 @@ export class HeroHub {
  private order:string[]=[];
  private visible:string[]=[];
  private direct=false;
+ private claimBack?:Page;
  private previous=document.createElement('button');
  private sig='';
  private positions=new Map<Page,number>();
@@ -167,7 +161,7 @@ export class HeroHub {
   this.page=page;this.id=id;this.slot='weapon';this.filter=0;this.from='collection';
   this.draft=undefined;this.feedback='';this.sig='';this.positions.clear();this.order=[];this.visible=[];this.real=false;this.gameCards=false;
   this.sort='default';this.role=this.rarity=this.selected='';this.options=false;this.target=null;this.caller=page;
-  this.amount=undefined;this.section='level';this.selectedSkill='ability1';this.direct=!!id||page==='claims';
+  this.amount=undefined;this.section='level';this.selectedSkill='ability1';this.claimBack=undefined;this.direct=!!id||page==='claims';
  }
  private area(){return this.body.querySelector('article')??this.body}
  handle(ctx:CollectionContext,action:string){
@@ -195,7 +189,8 @@ export class HeroHub {
    }
    this.feedback='Данные изменились. Сравните ещё раз.';this.draft=undefined;
   }else if(verb==='back'){
-   if(this.page==='hero'||this.page==='claims'){
+   if(this.page==='claims'&&this.claimBack){go(this.claimBack);this.claimBack=undefined}
+   else if(this.page==='hero'||this.page==='claims'){
     if(this.direct){this.host.returnToCaller();return true}
     go(this.from);
    }else if(this.page==='help')go('collection');
@@ -211,9 +206,10 @@ export class HeroHub {
    this.positions.delete(this.page);
   }
   else if(verb==='develop'){this.section=key;go('growth');this.positions.delete('growth')}
-  else if(verb==='skill'){this.selectedSkill=key;go('skills')}
+  else if(verb==='skill'){this.selectedSkill=key as Skill|'passive';go('skills');this.positions.delete('skills')}
   else if(verb==='go'){
-   if(key==='squad'||key==='claims'){this.caller=this.page;if(key==='claims')this.from=this.page}
+   if(key==='squad')this.caller=this.page;
+   if(key==='claims')this.claimBack=this.page;
    if(key==='collection'){this.direct=false;this.caller='collection'}
    go(key as Page);
   }
@@ -331,7 +327,7 @@ export class HeroHub {
   }else{
    const tab=(label:string,p:Page)=>ui.tab(label,'go:'+p,p===page);
    this.body.classList.add('hub');
-   const article=page==='hero'?ui.overview(c,s,id):page==='growth'?growth(c,s,id,this.section,this.amount):page==='wardrobe'?outfit(c,s,id):page==='skills'?abilities(c,s,id):gear(c,s,id,this.slot);
+   const article=page==='hero'?ui.overview(c,s,id):page==='growth'?growth(c,s,id,this.section,this.amount):page==='wardrobe'?outfit(c,s,id):page==='skills'?abilities(c,s,id,this.selectedSkill):gear(c,s,id,this.slot);
    const main=party.includes(id)?btn('Отряд','go:squad'):btn(s.equipment[id]?'В отряд':'Нужно оружие','go:join','secondary',!s.equipment[id]);
    set(name(c,id),ui.spotlight(c,s,id,this.real,page!=='hero',this.visible.length>1)+
     '<div class="folio"><nav>'+tab('Обзор','hero')+tab('Развитие','growth')+tab('Навыки','skills')+tab('Экипировка','equipment')+'</nav><article>'+article+'</article>'+(page==='hero'?main:'')+'</div>','');

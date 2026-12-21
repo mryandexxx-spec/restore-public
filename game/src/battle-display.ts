@@ -32,7 +32,7 @@ export function drawSigns(g:Phaser.GameObjects.Graphics,s:GameState,zoom:number)
 }
 const byId=(id:string)=>document.getElementById(id)!;
 const time=(b:Badge)=>b.ticks===undefined?'':Math.ceil(b.ticks/6)/10+'с';
-function glyph({id}:Badge){
+export function glyph({id}:Badge){
  return `<svg aria-hidden="true" viewBox="0 0 12 12" fill="none" stroke="#${symbols[id][2].toString(16)}" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round">${symbols[id][3].split('|').map(p=>'<polyline points="'+p+'"/>').join('')}</svg>`;
 }
 function strip(el:HTMLElement,list:Badge[],compact=false){
@@ -42,7 +42,7 @@ function strip(el:HTMLElement,list:Badge[],compact=false){
  el.innerHTML=list.map(b=>`<i data-sign="${b.id}">${glyph(b)}${compact?'':symbols[b.id][0]+' '}${b.hp?b.hp+(compact?'':' · '):''}${compact&&b.hp?'':time(b)}</i>`).join('');
  el.hidden=!list.length;
 }
-const combos:Record<string,['mark'|'slow','ability1'|'ability2'|'ultimate'][]>={
+export const combos:Record<string,['mark'|'slow','ability1'|'ability2'|'ultimate'][]>={
  ivan:[['mark','ability2']],dobrynya:[['mark','ability2'],['slow','ultimate']],vanguard:[['slow','ability1']]
 };
 export const rolesText:Record<string,string>={

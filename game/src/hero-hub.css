@@ -139,3 +139,9 @@
 #app .earth .bar{display:block;width:100%;margin:12px 0}
 #app .earth [role=status]{color:var(--ok);font-weight:bold;max-height:68px;overflow:auto}
 @media(prefers-reduced-motion:no-preference){#app .earth [role=status]{animation:rise .24s ease-out}@keyframes rise{from{transform:translateY(4px);opacity:.7}}}
+#app .earth .tiles small{width:100%;overflow-wrap:anywhere;white-space:normal}
+#app .earth .tiles button[aria-pressed=true]{border:2px solid var(--sun);background:#314b32;color:#fff4d8}
+#app .earth .tiles button[aria-pressed=true] small{color:#fff4d8}
+#app .earth .seal{display:inline-flex;align-items:center;gap:6px;color:var(--ink);font-weight:600}
+#app .earth .seal svg{width:19px;height:19px}
+#app .ability .ico[viewBox]{fill:none;stroke:currentColor}

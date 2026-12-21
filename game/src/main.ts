@@ -1,3 +1,4 @@
+import {skillIcon} from './hero-symbols.js';
 import {chapter} from './chapter.js';
 import {heroMaxHp,readiness} from './stats.js';
 import {conversation,storyPage} from './story-ui.js';
@@ -535,8 +536,16 @@ function updateUI(): void {
   button('ability1').disabled = !view.canAbility1 || paused(); button('ability2').disabled = !view.canAbility2 || paused(); button('ultimate').disabled = !view.canUltimate || paused(); button('dodge').disabled = !combat || state.dodgeCharges <= 0 || paused();
   for (const [j,key] of (['ability1','ability2','ultimate'] as const).entries()) {
     const control=button(key),name=skillIcons[view.hero.id]![j]!;
-    const use=control.querySelector('use')!,href=artURL('symbols')+'#'+(['wave','ward','bulwark','charms','circlecharm','vortex','doublearrow'].includes(name)?'r5-':'')+name;
-    if(use.getAttribute('href')!==href)use.setAttribute('href',href);
+    if(save.growth){
+      if(control.dataset.kit!==view.hero.id){
+        control.querySelector('svg')!.outerHTML=skillIcon(view.hero.id,j,'ico');
+        control.dataset.kit=view.hero.id;
+      }
+    }else{
+      if(control.dataset.kit){control.querySelector('svg')!.outerHTML=icon(name);delete control.dataset.kit}
+      const use=control.querySelector('use')!,href=artURL('symbols')+'#'+(['wave','ward','bulwark','charms','circlecharm','vortex','doublearrow'].includes(name)?'r5-':'')+name;
+      if(use.getAttribute('href')!==href)use.setAttribute('href',href);
+    }
     const ability=getAbility(state,key);
     const progress=key==='ultimate'?view.ultimate/view.ultimateMax:readiness(view.cooldowns[key],ability);
     const fill=Math.max(0,Math.min(1,progress))*100+'%';if(control.style.getPropertyValue('--progress')!==fill)control.style.setProperty('--progress',fill);

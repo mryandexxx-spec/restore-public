@@ -1,3 +1,4 @@
+import {symbol,skillIcon} from './hero-symbols.js';
 import {UI_ART} from './ui-assets.js';
 import {escapeUI as esc,btn,model} from './ui-controls.js';
 import {getDefinition,type Content} from './content.js';
@@ -20,7 +21,6 @@ export function face(c:Content,id:string,big=false){
  const key=((big&&['vanguard','ivan','yaga'].includes(id)?'detail-':'portrait-')+id) as keyof typeof UI_ART;
  return '<img class="likeness" alt="Портрет · '+esc(getDefinition(c.heroes,id).name)+'" src="'+import.meta.env.BASE_URL+UI_ART[key]+'" decoding="async" loading="lazy" draggable="false">';
 }
-export const symbol=(path:string)=>'<svg viewBox="0 0 48 48" class="emblem" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="'+path+'"/></svg>';
 const bow='M6 4Q10 10 18 10Q38 10 38 30Q38 39 44 42L6 4M8 41L37 12M28 13L38 10L35 20';
 const defender='M6 10L24 4L42 10Q42 35 24 44Q6 35 6 10ZM24 5V38';
 const paths:Record<string,string>={
@@ -49,8 +49,8 @@ export function skillRow(c:Content,s:Save,id:string,chosen?:string){
  const hero=getDefinition(c.heroes,id);
  return '<div class="tiles abilities">'+[...skills,'passive' as const].map((key,i)=>{
   const label=key==='passive'?v.passive(c,s,id).split(' · ')[0]!:resolveAbility(hero,s,key,true).name;
-  const rank=key==='passive'?'Особенность':v.numeral[s.growth!.book[id]!.ranks[key]];
-  return btn(mark(['arrows','target','blade','ward'][i]!)+'<small>'+(chosen?esc(label)+'<br>':'')+rank+'</small>','skill:'+key,'segment',false,'aria-label="'+esc(label)+' · '+rank+'" aria-pressed="'+(key===chosen)+'"');
+  const rank=key==='passive'?'Пассив.':v.numeral[s.growth!.book[id]!.ranks[key]];
+  return btn(skillIcon(id,i)+'<small>'+(chosen?esc(label)+'<br>':'')+rank+'</small>','skill:'+key,'segment',false,'aria-label="'+esc(label)+' · '+rank+'" aria-pressed="'+(key===chosen)+'"');
  }).join('')+'</div>';
 }
 export function overview(c:Content,s:Save,id:string){
