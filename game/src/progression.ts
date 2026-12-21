@@ -1,3 +1,4 @@
+import {activityMode} from './chapter.js';
 import {canRecord,observations,scenes} from './story.js';
 import {activityAt,availableActivities,pool} from './activities.js';
 import {guide,observeBattle,type Species} from './field-guide.js';
@@ -424,7 +425,7 @@ export function applyAction(current: SaveSnapshot, action: SaveAction, content: 
       if (!canApproachEncounter(action.checkpoint.point, encounter)) fail('session', 'Move to the encounter before entering');
       save.checkpoint = copyCheckpoint(action.checkpoint); readySquad(save);
       save.session = { id: action.sessionId, encounterId: encounter.id, checkpoint: copyCheckpoint(save.checkpoint) };
-      if(config.attempts&&encounter.tacticalRules==='reference-v1'){
+      if(config.attempts&&activityMode(encounter)!=='prologue'){
         const p=config.attempts;checkId(action.runId);
         if(own(save.attemptLedger!,action.sessionId))fail('session','Attempt ID already used');
         if(save.balances[p.resourceId]!<p.cost)fail('balance','Insufficient attempt energy');

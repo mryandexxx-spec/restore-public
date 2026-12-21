@@ -15,6 +15,7 @@
   },
   "include": [
     "src/content.ts",
+    "src/rewards.ts",
     "src/party.ts",
     "src/scout.ts",
     "src/homecoming.ts",

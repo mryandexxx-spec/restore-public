@@ -1,3 +1,5 @@
+import {chapter} from './chapter.js';
+import {heroMaxHp} from './stats.js';
 import {conversation,storyPage} from './story-ui.js';
 import {displayBattle} from './battle-display.js';
 import {chapterGuide,worldDestination} from './map-navigation.js';
@@ -46,9 +48,9 @@ const trialParam=new URLSearchParams(location.search).get('bestiary');
 const trial=labMode&&trialParam&&Object.hasOwn(trials,trialParam)?trialParam:null;
 import { chapterArenas } from './chapter-arenas.js';
 import {chapterAdventure,THICKET,SOURCE,CACHE} from './thicket.js';
-import {rhythm,combatOpening} from './rhythm.js';
-import {approaches,scenes,storyLine} from './story.js';
-const gameContent = regionMode?chapterAdventure(chapterArenas(bestiaryRegion(heroLab(ordinary)))):trial?bestiaryTrial(heroLab(ordinary),trial):labMode ? heroLab(ordinary) : factoryMode ? ordinary : rhythm(approaches(livingEvents(withActivities(chapterAdventure(chapterArenas(ordinary))))));
+import {combatOpening} from './rhythm.js';
+import {scenes,storyLine} from './story.js';
+const gameContent = regionMode?chapterAdventure(chapterArenas(bestiaryRegion(heroLab(ordinary)))):trial?bestiaryTrial(heroLab(ordinary),trial):labMode ? heroLab(ordinary) : factoryMode ? ordinary : chapter(ordinary);
 
 const element = <T extends HTMLElement = HTMLElement>(id: string): T => {
   const found = document.getElementById(id); if (!found) throw new Error('Missing UI element: ' + id); return found as T;
@@ -62,7 +64,7 @@ const buildShort = /^[a-f0-9]{40}$/.test(__BUILD_INFO__.sourceSha) ? __BUILD_INF
 text('release-label', 'v' + __BUILD_INFO__.appVersion + ' · ' + buildShort);
 text('build-label', 'Версия ' + __BUILD_INFO__.appVersion + ' · сборка ' + buildShort);
 element('release-label').title = 'Версия ' + __BUILD_INFO__.appVersion + ' · сборка ' + __BUILD_INFO__.sourceSha;
-import {withActivities,availableActivities,livingEvents} from './activities.js';
+import {availableActivities} from './activities.js';
 import {renderGuide} from './guide-ui.js';
 element('creature-samples').hidden=!(regionMode||factoryMode||labMode);
 const id = () => 'op-' + crypto.randomUUID();
@@ -392,7 +394,7 @@ function updateSquad(): void {
   }
   for (const heroId of state.progress.squad) {
     const b = button('hero-' + heroId), hp = state.heroHp[heroId] ?? 0;
-    const max = Math.round(getDefinition(gameContent.heroes, heroId).maxHp * (1 + 0.08 * (save.heroes[heroId]!.level - 1)));
+    const max = heroMaxHp(gameContent,save,heroId);
     b.classList.toggle('wounded', hp>0&&hp<max*.35);
     b.setAttribute('aria-label', heroNameLabel(heroId, hp, max));
     b.classList.toggle('active', state.activeHeroId === heroId); b.classList.toggle('dead', hp <= 0);

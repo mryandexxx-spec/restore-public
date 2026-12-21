@@ -1,3 +1,5 @@
+import {heroMaxHp,ownedDamageScale,referenceAbility,skillReach} from './stats.js';
+export {ownedDamageScale,weaponLevelMultiplier,referenceAbility,skillReach} from './stats.js';
 import {THICKET,SEAL,SOURCE,echo,pulse,pursuit,engage,type Watch} from './thicket.js';
 import {observe,ECHO_DELAY} from './elite.js';
 import {advanceHazards,dangerBusy,clearSource,release,threatened,warning as makeWarning,type Field,type HostileShot} from './hostile.js';
@@ -113,16 +115,6 @@ function validateProgress(content: Content, progress: ProgressView): void {
   for (const id of progress.rewardedIds) getDefinition(content.rewards, id);
   if (!canStand(progress.point, 18, getWorldZone(content, progress.regionId, progress.restoredIds).walls, region.zone.bounds)) throw new Error('Invalid checkpoint position');
 }
-function heroMaxHp(content: Content, progress: ProgressView, id: string): number {
-  const hp = Math.round(getDefinition(content.heroes, id).maxHp * (1 + 0.08 * (progress.heroes[id]!.level - 1)));
-  if (!Number.isSafeInteger(hp) || hp < 1) throw new Error('Derived hero HP must be a positive safe integer');
-  return hp;
-}
-export const weaponLevelMultiplier = (level: number) => 1 + 0.12 * (level - 1);
-export function ownedDamageScale(content: Content, progress: Pick<ProgressView,'heroes'|'items'|'equipment'>, heroId: string): number {
-  const hero = getDefinition(content.heroes, heroId), item = progress.items[progress.equipment[heroId]!]!;
-  return hero.damageScale * (1 + 0.08 * (progress.heroes[heroId]!.level - 1)) * weaponLevelMultiplier(item.level);
-}
 export function createState(content: Content, progress: ProgressView): GameState {
   validateContent(content); validateProgress(content, progress);
   const c = structuredClone(content), p = structuredClone(progress), hero = getDefinition(c.heroes, p.activeHeroId);
@@ -149,25 +141,9 @@ export function getAbility(s: GameState, which: AimSkill): SkillDef {
   if (!tacticalEnabled(s)) return base;
   return referenceAbility(hero,which);
 }
-/** Shared ability identity for scouting/collection and the actual reference battle. */
-export function referenceAbility(hero: HeroDef, which: AimSkill): SkillDef {
-  const base=hero.skills[which];
-  if (hero.id === 'vanguard' && which === 'ability2') return {...base, damage:0, heal:0, name:'Круг защиты'};
-  if (hero.id === 'ivan' && which === 'ability2') return {...base, damage:36, heal:0, range:400, name:'Прицельный выстрел'};
-  if (hero.id === 'yaga' && which === 'ability2') return {...base, damage:32, heal:0, range:250, name:'Ведьмин круг'};
-  return base;
-}
 export function canAimSecond(s: GameState): boolean { return tacticalEnabled(s) && ['ivan','yaga','dobrynya','vasilisa'].includes(s.activeHeroId); }
 export function getSkillRange(s: GameState, which: AimSkill): number {
   return skillReach(s.activeHeroId, getWeapon(s), which, getAbility(s,which), tacticalEnabled(s));
-}
-export function skillReach(heroId: string, weapon: WeaponDef, which: AimSkill, skill: SkillDef, tactical: boolean): number {
-  if (tactical) {
-    if (heroId === 'vanguard' || heroId === 'yaga' && which === 'ability2') return skill.range;
-    if (heroId === 'ivan' && which === 'ability2') return Math.max(skill.range,weapon.range);
-  }
-  const range = skill.range + (weapon.kind === 'staff' && which === 'ability1' ? 70 : 0);
-  return range * (which !== 'ability2' && weapon.kind !== 'blade' ? weapon.skillRangeMultiplier ?? 1 : 1);
 }
 /** The preview and committed cast use the same bounded, collision-safe placement. */
 export function charmPlacement(s: GameState, direction: Vec2, fraction = 1): Vec2 {
