@@ -1,0 +1,235 @@
+import {getDefinition,type Content} from './content.js';
+import {factoryOutfit,isFactoryHero} from './factory-content.js';
+import {btn,model,escapeUI as esc,type CollectionContext,type CollectionHost} from './ui-controls.js';
+import {rolesText,teamText} from './battle-display.js';
+import {CHAPTER_LEDGER,applyAction,type SaveAction,type SaveSnapshot as Save} from './progression.js';
+import {definition,recipes,craftQuote,forgeOpen,type Slot} from './equipment.js';
+import {pending,growthPrice,starCost,styles,skills,slots,type Develop} from './growth.js';
+import {gearCosts,rankCosts,thresholds,type Price} from './rewards.js';
+import {squadChange} from './party.js';
+import * as v from './hero-values.js';
+import './hero-hub.css';
+
+type Page='collection'|'squad'|'hero'|'skills'|'equipment'|'claims'|'help'|'join';
+const block=(title:string,text:string,actions='')=>`<section class="leaf"><h3>${title}</h3><div>${text}</div>${actions}</section>`;
+const slotNames={weapon:'Оружие',armor:'Защита',accessory:'Аксессуар'};
+const source=(key:string)=>key==='first-wing'?'Первая освобождённая ветвь':'Победа · S'+key.slice(-1);
+const affordable=(s:Save,p:Price)=>Object.entries(p).every(([k,n])=>s.balances[k]!>=n);
+const name=(c:Content,id:string)=>esc(getDefinition(c.heroes,id).name);
+const family=(c:Content,s:Save,id:string)=>name(c,id)+' · '+rolesText[id]+' · ур. '+s.heroes[id]!.level;
+const outfit=(c:Content,s:Save,id:string)=>{
+ const h=getDefinition(c.heroes,id);
+ return (h.costumes?.length??0)>1?`<label>Облик <select id="costume-${id}" data-costume="${id}">${h.costumes!.map(o=>`<option value="${o}" ${o===(s.costumes?.[id]??'forest')?'selected':''}>${isFactoryHero(id)?factoryOutfit(id,o)[1]:o==='forest'?'Лесной':'Алый'}</option>`).join('')}</select></label>`:'';
+};
+const lessonList=(s:Save)=>{
+ const owned=Object.keys(s.heroes),book=s.growth!.book;
+ return [
+ [owned.some(id=>book[id]!.xp),'Опыт','Опыт за победу получает каждый участник. Опыт обучения можно передать любому герою.'],
+ [forgeOpen(s.restoredIds),'Мастерская','В Экипировке можно надеть защиту. Улучшение сохраняет предмет, изготовление создаёт новый.'],
+ [owned.some(id=>s.heroes[id]!.level>=3),'Ранг II','Откройте Способности. Выберите один навык и сравните эффект до траты знаний.'],
+ [pending(s).some(r=>r.fragments),'Фрагменты','В Наградах на выбор укажите героя или оставьте награду до встречи с новым союзником.'],
+ [s.heroes.dobrynya||s.heroes.vasilisa,'Новые союзники','Доступны аксессуары. Добавьте героя в свободное место или явно выберите замену.'],
+ [owned.some(id=>s.heroes[id]!.level>=5),'Ранг III','Третий ранг меняет приём. Испытайте его в тренировке на освобождённом месте.'],
+ [owned.some(id=>book[id]!.star===1&&book[id]!.fragments>=starCost(id)),'Возвышение','Вторая звезда усиливает особенность героя. Фрагменты списываются по подтверждению.'],
+ [owned.some(id=>s.heroes[id]!.level>=6),'Специализация','Сравните два стиля. Сменить стиль или вернуться к исходному можно бесплатно.']
+ ] as const;
+};
+function lesson(s:Save,help=false){
+ const rows=lessonList(s).filter(([ready])=>ready);
+ if(help)return rows.map(([,title,text])=>block(title,text)).join('')||'Выберите героя. Опыт и материалы дают победы, тренировка бесплатна и не даёт наград.';
+ try{
+  const row=rows.reverse().find(([,title])=>!localStorage.getItem('restore-hint-1-'+title));
+  if(row)return block(row[1],row[2],btn('Понятно','seen:'+row[1],'quiet'));
+ }catch{/* Optional hints. */}
+ return '';
+}
+function detail(c:Content,s:Save,id:string){
+ const key=s.equipment[id];
+ return family(c,s,id)+' · '+(key?definition(s.items[key]!.definitionId).name:'нужно оружие');
+}
+function describe(c:Content,s:Save,op:SaveAction,id:string){
+ if(op.type==='squad')return s.checkpoint.squadIds.map(h=>detail(c,s,h)+(h===s.checkpoint.activeHeroId?' · ведущий':'')).join('<br>');
+ if(op.type!=='develop')return '';
+ const d=op.change;
+ switch(d.kind){
+ case 'claim':{
+  const key='choice-'+d.key;
+  if(s.heroes[d.choice])return name(c,d.choice)+' · фрагменты '+s.growth!.book[d.choice]!.fragments+' / '+starCost(d.choice)+' · '+v.passive(c,s,d.choice);
+  return s.items[key]?v.itemText(s,key):source(d.key)+' · Один предмет на выбор';
+ }
+ case 'craft':return definition(d.definition).name+' I · '+v.property(d.definition)+' · в запасе и на героях '+Object.values(s.items).filter(i=>i.definitionId===d.definition).length;
+ case 'improve':case 'wear':{
+  const slot=d.kind==='wear'?d.slot:definition(s.items[d.item]!.definitionId).slot;
+  const changes=[id,...d.kind==='wear'&&d.from?[d.from]:[]];
+  return (d.kind==='improve'?v.itemText(s,d.item)+'<br>':'')+changes.map(hero=>name(c,hero)+' · '+v.itemText(s,slots(s,slot)[hero])+'<br>'+v.vital(c,s,hero,true)+(hero==='vasilisa'?'<br>'+v.skillText(c,s,hero,'ability1'):'')).join('<br>');
+ }
+ case 'style':return v.styleName(s,id)+' · '+v.vital(c,s,id,true)+'<br>'+skills.slice(0,2).map(key=>v.skillText(c,s,id,key)).join('<br>');
+ case 'rank':return v.skillText(c,s,id,d.skill);
+ case 'star':return v.stars(s,id)+' · '+s.growth!.book[id]!.fragments+' фр. · '+v.passive(c,s,id);
+ case 'teach':{
+  const level=s.heroes[id]!.level;
+  return v.xpText(s,id)+' · '+v.vital(c,s,id,true)+' · '+(level>=5?'Ранг III':level>=3?'Ранг II':'Ранг I')+(level>=6?' · специализация':'');
+ }
+ }
+}
+function growth(c:Content,s:Save,id:string){
+ const t=s.growth!.book[id]!,level=s.heroes[id]!.level;
+ const max=Math.min(s.balances.teaching!,thresholds.at(-1)!-t.xp),next=Math.min(max,(thresholds[level]??t.xp)-t.xp);
+ const cost=starCost(id);
+ return block('Обучение',v.xpText(s,id)+' · в запасе '+s.balances.teaching,
+  max?`<label>Опыт <input id="teach" inputmode="numeric" type="number" min="1" max="${max}" value="${next}"></label>`+btn('Обучить','teach'):level===10?'Достигнут предел уровня':'Опыт обучения дают победы')+
+ block('Возвышение · '+v.stars(s,id),v.passive(c,s,id)+'<br>Фрагменты '+t.fragments+(t.star===1?' / '+cost:' · предел главы'),
+ t.star===2?'':btn('Возвысить','star','secondary',t.fragments<cost)+(t.fragments<cost?'Награды на выбор'+(s.restoredIds.includes('q11-r1')?' и Дозор':' после разведки')+ (s.restoredIds.includes('q11-r5')?', Охота':''):''))+
+ block('Специализация',v.styleName(s,id)+(level<6?' · с уровня 6':' · смена бесплатна'),
+ ['Без специализации',...styles[id]!].map((label,i)=>btn((i===t.style?'✓ ':'')+label+(i?' · '+v.trade[id]![i-1]:''),'style:'+i,'secondary',level<6||t.style===i)).join(''))+outfit(c,s,id);
+}
+function abilities(c:Content,s:Save,id:string){
+ const t=s.growth!.book[id]!;
+ return skills.map((key,i)=>{
+  const rank=t.ranks[key],required=rank===1?3:5,price=rankCosts[rank-1],locked=s.heroes[id]!.level<required;
+  return block(['Первый навык','Второй навык','Особый приём'][i]!,v.skillText(c,s,id,key),
+   price?'<p>'+v.priceText(s,price)+'</p>'+btn(locked?'С уровня '+required:'Повысить до '+v.numeral[rank+1],'rank:'+key,'secondary',locked||!affordable(s,price)):'Высший ранг');
+ }).join('')+block('Особенность · '+v.stars(s,id),v.passive(c,s,id),btn('К возвышению','go:hero','quiet'));
+}
+function gear(c:Content,s:Save,id:string,slot:Slot){
+ const open=forgeOpen(s.restoredIds),map=slots(s,slot),worn=map[id],party=s.checkpoint.squadIds;
+ const match=(key:string)=>definition(key).slot===slot&&(slot!=='weapon'||getDefinition(c.heroes,id).weaponKinds.includes(getDefinition(c.weapons,key).kind));
+ const items=Object.keys(s.items).filter(key=>match(s.items[key]!.definitionId));
+ const owner=(key:string)=>Object.keys(map).find(h=>map[h]===key);
+ const unlock='Освободите мастерскую, Околицу или засеку';
+ const improve=(key:string)=>{
+  const cost=gearCosts[s.items[key]!.level-1];
+  if(!cost)return 'Высший ранг';
+  if(!open)return unlock;
+  return '<p>'+v.priceText(s,cost)+'</p>'+btn('Улучшить до '+v.numeral[s.items[key]!.level+1],'improve:'+key,'secondary',!affordable(s,cost),'id="upgrade-'+key+'"');
+ };
+ return (Object.keys(slotNames) as Slot[]).map(k=>btn(slotNames[k]+' · '+v.itemText(s,slots(s,k)[id]).split(' · ')[0],'gear:'+k,k===slot?'primary':'secondary')).join('')+
+ block('На герое · '+slotNames[slot],v.itemText(s,worn)+'<br>'+v.vital(c,s,id,true),
+ worn?improve(worn)+(slot==='weapon'&&party.includes(id)?'Для участника нужна замена':btn('Снять','off','quiet')):
+ slot==='armor'&&!open?unlock:slot==='accessory'&&!s.heroes.dobrynya&&!s.heroes.vasilisa?'После освобождения одной из ветвей':'')+
+ '<h3>Сменить · совместимые</h3>'+items.filter(k=>k!==worn).sort((a,b)=>Number(!!owner(a))-Number(!!owner(b))).map(key=>{
+   const user=owner(key),locked=!!user&&slot==='weapon'&&party.includes(user);
+   return block(user?family(c,s,user):'Свободно',v.itemText(s,key),btn(locked?'Сначала замените оружие владельца':user?'Передать':'Примерить','pick:'+key,'secondary',locked)+(!user?improve(key):''));
+ }).join('')+
+ '<h3>Изготовить · новый предмет I</h3>'+recipes.filter(r=>match(r.id)).map(r=>{
+  const q=craftQuote(r.id,s.restoredIds);
+  return block(r.name,v.property(r.id)+'<p>'+v.priceText(s,q.cost)+'</p>',q.available?btn('Изготовить','craft:'+r.id,'secondary',!affordable(s,q.cost)):!open?unlock:q.unlock==='either'?'После первой ветви':q.unlock==='q11-r3'?'После победы над Соловьём':'После освобождения чащи');
+ }).join('')+'Материалы дают победы. Проверьте награду в разведке.';
+}
+function claims(c:Content,s:Save){
+ return pending(s).map(r=>block(source(r.key),r.fragments?'Личные фрагменты × '+r.fragments:'Новый предмет I',
+ r.options.map(key=>btn(r.fragments?name(c,key)+' · '+s.growth!.book[key]!.fragments+' / '+starCost(key):definition(key).name+' · '+v.property(key),'claim:'+r.key+':'+key)).join(''))).join('')||'Все награды получены.';
+}
+
+export class HeroHub {
+ private page:Page='collection';
+ private from:Page='collection';
+ private id='';
+ private slot:Slot='weapon';
+ private filter=0;
+ private sig='';
+ private positions=new Map<Page,number>();
+ private draft?:{op:SaveAction;revision:number};
+ private feedback='';
+ constructor(private body:HTMLElement,private foot:HTMLElement,private title:HTMLElement,private host:CollectionHost){}
+ invalidate(){this.sig=''}
+ open(page:Page,id=''){
+  this.page=page;this.id=id;this.slot='weapon';this.filter=0;this.from='collection';
+  this.draft=undefined;this.feedback='';this.sig='';this.positions.clear();
+ }
+ private area(){return this.body.querySelector('article')??this.body}
+ handle(ctx:CollectionContext,action:string,slot:number){
+  const [verb,key,choice]=action.split(':'),s=ctx.save,id=this.id;
+  const go=(page:Page)=>{this.positions.set(this.page,this.area().scrollTop);this.page=page};
+  const propose=(op:SaveAction)=>{
+   this.positions.set(this.page,this.area().scrollTop);
+   this.draft={op,revision:s.revision};
+  };
+  const change=(d:Develop)=>propose({type:'develop',change:d});
+  this.feedback='';
+  if(verb==='cancel')this.draft=undefined;
+  else if(this.draft){
+   if(verb==='confirm'&&this.draft.revision===s.revision){
+    const op=this.draft.op;this.draft=undefined;this.sig='';this.host.act(op);return true;
+   }
+   this.feedback='Данные изменились. Сравните ещё раз.';this.draft=undefined;
+  }else if(verb==='back')go(this.from);
+  else if(verb==='go')go(key as Page);
+  else if(verb==='detail'){this.from=this.page;this.id=key;this.slot='weapon';go('hero');this.positions.delete('hero')}
+  else if(verb==='group')this.filter=Number(key);
+  else if(verb==='gear'){this.slot=key as Slot;this.positions.set('equipment',0)}
+  else if(verb==='seen'){try{localStorage.setItem('restore-hint-1-'+key,'1')}catch{}}
+  else if(verb==='teach'){
+   const input=this.body.querySelector<HTMLInputElement>('#teach')!;
+   if(!input.value||!input.reportValidity()){input.focus();return true}
+   change({kind:'teach',hero:id,amount:input.valueAsNumber});
+  }else if(verb==='rank')change({kind:'rank',skill:key as typeof skills[number],hero:id});
+  else if(verb==='style')change({kind:'style',hero:id,style:Number(key) as 0|1|2});
+  else if(verb==='star')change({kind:'star',hero:id});
+  else if(verb==='claim')change({kind:'claim',key,choice});
+  else if(verb==='craft')change({kind:'craft',definition:key});
+  else if(verb==='improve')change({kind:'improve',item:key});
+  else if(verb==='off'||verb==='pick'){
+   const map=slots(s,this.slot),item=key??null;
+   change({kind:'wear',slot:this.slot,hero:id,item,from:Object.keys(map).find(h=>map[h]===item)??null});
+  }else if(verb==='active')propose({type:'squad',squadIds:s.checkpoint.squadIds,activeHeroId:key});
+  else if(verb==='remove'||verb==='member'||verb==='assign'||verb==='join'){
+   const op=squadChange(s,ctx.content.combat.defaultSquadSize,verb==='join'?Number(key):slot,verb==='join'?'assign':verb,verb==='join'?id:key);
+   if(op)propose(op);
+  }else return false;
+  this.sig='';this.host.changed();return true;
+ }
+ ack(op:SaveAction){
+  this.feedback=op.type==='squad'?'Состав сохранён':op.type==='develop'&&op.change.kind==='craft'?'Предмет изготовлен и лежит в запасе':'Сохранено';
+  if(this.page==='join')this.page='hero';
+  this.sig='';
+ }
+ render(ctx:CollectionContext,renderParty:()=>void){
+  const {save:s,content:c,busy}=ctx,party=s.checkpoint.squadIds,leader=s.checkpoint.activeHeroId;
+  if(!s.heroes[this.id])this.id=leader;
+  const id=this.id,page=this.page;
+  const signature=JSON.stringify([s.revision,busy,page,id,ctx.canClose]);
+  if(signature===this.sig&&page!=='squad')return false;
+  if(this.draft&&this.draft.revision!==s.revision){this.draft=undefined;this.feedback='Данные изменились. Сравните ещё раз.'}
+  if(this.sig&&!this.draft)this.positions.set(page,this.area().scrollTop);
+  this.sig=signature;
+  const focus=(document.activeElement as HTMLElement)?.dataset.ui;
+  const art=(h:string,animate=false)=>s.equipment[h]?model(h,name(c,h),animate):'<span>Без оружия</span>';
+  const list=[...party,...Object.keys(s.heroes).filter(h=>!party.includes(h))];
+  const set=(title:string,body:string,foot:string)=>{
+   this.title.textContent=title;this.body.innerHTML=body;this.foot.innerHTML=foot;
+  };
+  const back=btn('Назад','go:collection'),owed=pending(s).length;
+  this.body.classList.remove('hub');
+  if(this.draft){
+   const op=this.draft.op,wear=op.type==='develop'&&op.change.kind==='wear';
+   const next=applyAction(s,op,c,CHAPTER_LEDGER).save;
+   const cost=op.type==='develop'?v.priceText(s,growthPrice(s,op.change)):'';
+   set('Подтвердите выбор',block('Сейчас',describe(c,s,op,id))+block('После',describe(c,next,op,id))+(cost?block('Расход',cost):''),
+    btn('Отмена','cancel')+btn(wear?'Применить':'Подтвердить','confirm','primary',busy,wear?'id="equip-confirm"':'id="action-confirm"'));
+  }else if(page==='collection'){
+   const group=['Все','В отряде','В резерве'].map((l,i)=>btn(l,'group:'+i,this.filter===i?'primary':'secondary')).join('');
+   const cards=list.filter(h=>!this.filter||party.includes(h)===(this.filter===1)).map(h=>btn(art(h)+`<strong>${name(c,h)}</strong><small>${rolesText[h]}<br>${v.rarity(h)} ${v.stars(s,h)}<br>Ур. ${s.heroes[h]!.level} · ${leader===h?'Ведущий':party.includes(h)?'Отряд':'Резерв'}</small>`,'detail:'+h,'gallerycard roster-card'+(leader===h?' is-active':''),busy,'data-hero="'+h+'"')).join('');
+   set('Герои сказания',(owed?btn('Награды на выбор · '+owed,'go:claims','primary'):'')+'<div class="group">'+group+'</div><div class="gallery" id="roster">'+cards+'</div>'+lesson(s),
+    btn('Помощь','go:help')+btn('Отряд','go:squad')+btn('Готово','close','primary',!ctx.canClose));
+  }else if(page==='claims')set('Награды на выбор',claims(c,s),back+btn('Позже','close','primary'));
+  else if(page==='help')set('Развитие героев',lesson(s,true),back);
+  else if(page==='squad')renderParty();
+  else if(page==='join'){
+   const picks=party.map((h,i)=>btn('Вместо '+detail(c,s,h),'join:'+i)).join('');
+   set('В отряд · '+name(c,id),block('Выберите место',detail(c,s,id),(party.length<c.combat.defaultSquadSize?btn('Свободное место','join:'+party.length,'primary'):'')+picks),btn('Назад','go:hero'));
+  }else{
+   const tab=(label:string,p:Page)=>btn(label,'go:'+p,p===page?'primary':'secondary',false,'aria-pressed="'+(page===p)+'"');
+   this.body.classList.add('hub');
+   const article=page==='hero'?growth(c,s,id):page==='skills'?abilities(c,s,id):gear(c,s,id,this.slot);
+   const main=party.includes(id)?btn('Отряд','go:squad','primary'):btn(s.equipment[id]?'В отряд':'Нужно оружие','go:join','primary',!s.equipment[id]);
+   set(name(c,id),`<div class="identity">${art(id,true)}<div>${rolesText[id]} · ${v.rarity(id)} ${v.stars(s,id)}<br>${v.xpText(s,id)}<br>${v.vital(c,s,id)}</div></div><div class="folio"><nav>${tab('Развитие','hero')+tab('Способности','skills')+tab('Экипировка','equipment')}</nav><article>${teamText[id]&&page==='skills'?teamText[id]:''}${article}</article></div>`,btn('Назад','back')+main);
+  }
+  if(this.feedback)this.title.textContent+=' · '+this.feedback;
+  this.body.inert=busy;this.foot.inert=busy&&!ctx.canClose;
+  this.area().scrollTop=this.draft?0:this.positions.get(page)??0;
+  const restore=Array.from(this.body.querySelectorAll<HTMLButtonElement>('[data-ui]')).find(el=>el.dataset.ui===focus);
+  if(!busy)(this.draft?this.foot.querySelector('button'):restore)?.focus({preventScroll:true});
+  return true;
+ }
+}

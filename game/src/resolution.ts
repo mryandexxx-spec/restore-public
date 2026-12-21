@@ -16,3 +16,8 @@ export function resolved(s:GameState,kind:Result,source:string,target:string,amo
  if(log.events.length>32)log.events.shift();
  log.counts[kind]=(log.counts[kind]??0)+amount;
 }
+export function startLog(s:GameState){recent.delete(s)}
+export function summary(s:GameState){
+ const q=resolutions(s),n=q.counts;
+ return 'За видимый отрезок · урон '+(n.hit??0)+' · лечение '+(n.heal??0)+' · поглощено '+(n.absorb??0)+' · уклонения '+(n.dodge??0)+' · Раскол '+(n.break??0)+' · расход Метки '+(n.consume??0);
+}

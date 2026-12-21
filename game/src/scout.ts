@@ -1,5 +1,7 @@
 import {getDefinition,type Content,type EncounterDef} from './content.js';
 import type {SaveSnapshot} from './progression.js';
+import {pending} from './growth.js';
+import {definition} from './equipment.js';
 import {CACHE,THICKET} from './thicket.js';
 
 export function outingName(encounter:EncounterDef){
@@ -47,7 +49,22 @@ export function receiptText(content:Content,before:SaveSnapshot,after:SaveSnapsh
     (spent<attempt!.cost?' (возвращено '+(attempt!.cost-spent)+')':'');
   const found=after.rewardedIds.includes(CACHE)&&!before.rewardedIds.includes(CACHE);
   const amount=(after.balances.supplies??0)-(before.balances.supplies??0);
-  const earned=[supplies(amount)+(found?' из тайника':'')];
+  const earned=[supplies(amount)+(found?(before.growth?' (включая тайник)':' из тайника'):'')];
+  if(before.growth&&after.growth){
+    for(const [key,label] of Object.entries({teaching:'обучение',skill:'знания',craft:'материалы'})){
+      const n=after.balances[key]!-before.balances[key]!;
+      if(n)earned.push(label+' +'+n);
+    }
+    for(const [id,h] of Object.entries(before.growth.book)){
+      const next=after.growth.book[id]!,from=before.heroes[id]!.level,to=after.heroes[id]!.level;
+      const name=getDefinition(content.heroes,id).name;
+      if(next.xp>h.xp)earned.push(name+' +'+(next.xp-h.xp)+' опыта'+(to>from?' (ур. '+from+' → '+to+')':''));
+      if(next.fragments>h.fragments)earned.push(name+' +'+(next.fragments-h.fragments)+' фрагм.');
+    }
+    for(const [key,item] of Object.entries(after.items))if(!before.items[key]&&key.startsWith('gift-'))earned.push(definition(item.definitionId).name+' I');
+    const owed=pending(after).length-pending(before).length;
+    if(owed)earned.push('Осталось выбрать новых наград · '+owed);
+  }else if(!before.growth&&after.growth)earned.push('Старый бой завершён. Учтён перенос развития и прошлых наград.');
   for(const id of Object.keys(after.heroes)){
     if(before.heroes[id])continue;
     const item=after.items[after.equipment[id]!]!;

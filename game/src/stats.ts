@@ -43,9 +43,10 @@ export const focusFactor=(p:Loadout,id:string)=>starred(p,id)?1.35:1.25;
 export const slowFactor=(p:Loadout,id:string)=>starred(p,id)?1.18:1.12;
 export const charmRadius=(p:Loadout,id:string)=>CHARM_RADIUS+style(p,id)*16;
 export const markTicks=(p:Loadout,id:string)=>300+((id==='ivan'&&mastery(p,id,'ability1')||id==='vasilisa'&&mastery(p,id,'ability2'))?60:0);
+export const itemBonus=(level:number)=>.10+.02*(level-1);
 function bonus(p:Loadout,id:string,slot:'armor'|'accessory',key:string){
  const item=p.growth&&p.items[p.growth[slot][id]!];
- return item?.definitionId===key?.10+.02*(item.level-1):0;
+ return item?.definitionId===key?itemBonus(item.level):0;
 }
 export function protection(p:Loadout,id:string,kind?:string){
  if(kind==='melee')return bonus(p,id,'armor','chainmail');
@@ -56,7 +57,7 @@ export function autoCharge(p:Loadout,id:string){return 1+bonus(p,id,'accessory',
 export function shieldStats(p:Loadout,id:string,ward:boolean){
  const item=weaponOf(p,id),t=trained(p,id);
  const rank=t?.ranks[ward?'ability1':'ability2']??1;
- const primary=ward&&item.definitionId==='ward-mirror'?1.15*weaponLevelMultiplier(item.level,true):1;
+ const primary=ward&&item?.definitionId==='ward-mirror'?1.15*weaponLevelMultiplier(item.level,true):1;
  const hp=Math.round((ward?24:30)*(rank>1?1.2:1)*primary*(ward?1:1+.16*style(p,id)));
  const time=1+bonus(p,id,'accessory','carved-charm')+(ward?.15*style(p,id):0);
  return {hp,ticks:Math.round((ward?360:180)*Math.min(time,1.3))};
@@ -117,9 +118,17 @@ export function resolveAbility(hero:HeroDef,p:Loadout,key:AimSkill,tactical:bool
   if(id==='ivan'||id==='yaga'||id==='dobrynya')damage*=1-.15*stance;
   if(id==='vasilisa'){
    cooldown*=1+.14*stance;
-   if(item.definitionId==='mirror')range*=1+.06*tier(item.level);
+   if(item?.definitionId==='mirror')range*=1+.06*tier(item.level);
   }
  }
  heal*=1+bonus(p,id,'accessory','herbal-amulet');
  return {...base,damage,range:Math.round(range),heal:Math.round(heal),cooldown};
+}
+
+export function autoNumbers(c:Content,p:Loadout,id:string,weapon:WeaponDef,tactical:boolean){
+ const passive=passiveFor(getDefinition(c.heroes,id),p);
+ const damage=Math.round(weapon.damage*autoDamageScale(c,p,id)*(passive.kind==='power'?1+passive.amount:1));
+ const interval=Math.max(p.growth?weapon.gestureDuration??weapon.windup*2:0,
+   weapon.cooldown*(passive.kind==='haste'&&(!tactical||id!=='ivan')?1-passive.amount:1));
+ return {damage,interval};
 }

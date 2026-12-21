@@ -94,7 +94,7 @@ export function grantVictory(s:SaveSnapshot,c:Content){
  if(e.activity)s.growth!.book[session.target!]!.fragments+=a.fragments;
  else gift(s,e.rewardId);
 }
-function slots(s:SaveSnapshot,slot:Slot){
+export function slots(s:SaveSnapshot,slot:Slot){
  if(slot==='weapon')return s.equipment;
  if(slot==='armor'||slot==='accessory')return s.growth![slot];
  return fail('invalid','Unknown slot');

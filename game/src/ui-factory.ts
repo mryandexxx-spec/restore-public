@@ -1,3 +1,6 @@
+import {escapeUI,btn,model,type CollectionContext,type CollectionHost} from './ui-controls.js';
+export {escapeUI} from './ui-controls.js';
+import {HeroHub} from './hero-hub.js';
 import {heroMaxHp} from './stats.js';
 import {rolesText,teamText} from './battle-display.js';
 import { UI_ART } from './ui-assets.js';
@@ -17,7 +20,7 @@ const referenceInfo:Record<string,{passive:string;skills:string[]}>= {
 };
 
 // Presentation only. The host owns validation, preflight, transactions and ACK.
-export const escapeUI = (value: unknown) => String(value).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]!));
+
 export const artURL = (key: keyof typeof UI_ART) => import.meta.env.BASE_URL + UI_ART[key];
 const marks = new Set(['wave','ward','bulwark','charms','circlecharm','vortex','doublearrow']);
 export const icon = (name: string, cls = 'ico') => `<svg class="${cls}" aria-hidden="true"><use href="${artURL('symbols')}#${marks.has(name) ? 'r5-' : ''}${name}"/></svg>`;
@@ -40,23 +43,26 @@ export function installUIFactory(): void {
   try { expand(localStorage.getItem('restore-ui-objective-expanded') === 'true'); } catch { expand(false); }
   toggle.addEventListener('click', () => { const expanded = toggle.getAttribute('aria-expanded') !== 'true'; expand(expanded); try { localStorage.setItem('restore-ui-objective-expanded', String(expanded)); } catch { /* UI preference is optional; gameplay storage keeps its own contract. */ } });
 }
-const btn = (label: string, action: string, cls = 'secondary', disabled = false, extra = '') => `<button class="${cls}" data-ui="${action}" ${disabled?'disabled':''} ${extra}>${label}</button>`;
+
 export type CollectionScreen = 'collection'|'squad'|'hero'|'equipment';
-interface CollectionContext { save: SaveSnapshot; content: Content; busy: boolean; canClose: boolean; factoryMode: boolean }
-interface CollectionHost { act(action: SaveAction): void; active(hero: string): void; close(): void; changed(): void }
+
+
 export class CollectionUI {
   screen: CollectionScreen = 'collection';
   private hero = ''; private slot = 0; private pick = ''; private all = false; private from: CollectionScreen = 'collection';
   private signature = ''; private context: CollectionContext | null = null;
+  private hub:HeroHub;
+  ack(op:SaveAction){this.hub.ack(op);this.signature=''}
   private previews = new ActorPreviews();
-  setVisible(visible: boolean): void { if (!visible) { this.previews.clear(); this.signature=''; } }
+  setVisible(visible: boolean): void { if (!visible) { this.previews.clear();this.hub.invalidate(); this.signature=''; } }
   constructor(private body: HTMLElement, private footer: HTMLElement, private title: HTMLElement, private host: CollectionHost) {
+    this.hub=new HeroHub(body,footer,title,host);
     window.addEventListener('pagehide',()=>this.setVisible(false));
     const click = (event: Event) => {const target = (event.target as Element).closest<HTMLButtonElement>('[data-ui]');if(target&&!target.disabled)this.handle(target.dataset.ui!);};
     body.addEventListener('click',click);footer.addEventListener('click',click);
     body.addEventListener('change',event=>{const target=event.target as HTMLSelectElement;if(target.dataset.costume&&this.context&&!this.context.busy)this.host.act({type:'costume',heroId:target.dataset.costume,costume:target.value as 'forest'|'scarlet'});});
   }
-  open(screen: CollectionScreen): void {this.screen=screen;this.pick='';this.signature='';}
+  open(screen: CollectionScreen|'claims',id=''): void {this.hub.open(screen,id);this.screen=screen==='claims'?'collection':screen;this.pick='';this.signature='';}
   private go(screen: CollectionScreen): void {this.open(screen);this.body.scrollTop=0;this.host.changed();requestAnimationFrame(()=>this.body.querySelector<HTMLElement>('button,select')?.focus({preventScroll:true}));}
   render(context: CollectionContext): void {
     this.context=context;const {save:s,content:c,busy}=context;
@@ -70,12 +76,8 @@ export class CollectionUI {
     const owner=(itemId:string)=>itemProfile(c,s,itemId).owner?.id;
     const compatible=(itemId:string)=>h.weaponKinds.includes(weapon(itemId).kind);
     const footer=(content:string)=>{this.footer.innerHTML=content;};
-    const model=(id:string,name:string,detail=false)=>`<span class="actor-preview${detail?' master':''}" data-actor-preview="${id}" ${detail?'data-animate="true"':''} role="img" aria-label="${escapeUI(name)} · игровой облик"><canvas width="0" height="0" aria-hidden="true"></canvas><span class="preview-status">Загрузка…</span></span>`;
-    if(this.screen==='collection') {
-      this.title.textContent='Герои сказания';
-      this.body.innerHTML=`<p class="sectionlead">Коллекция · ${heroes.length} героев. Выберите героя, чтобы увидеть умения, облик и оружие.</p><div class="gallery" id="roster">${heroes.map(hero=>btn(model(hero.id,hero.name)+`<strong>${escapeUI(hero.name)}</strong><small>Ур. ${s.heroes[hero.id]!.level} · ${active===hero.id?'Ведущий':squad.includes(hero.id)?'В отряде':'В резерве'}</small>`,'detail:'+hero.id,'gallerycard roster-card'+(active===hero.id?' is-active':''),busy,`data-hero="${hero.id}" aria-label="Открыть героя ${escapeUI(hero.name)}"`)).join('')}</div>`;
-      footer(btn('В отряд','go:squad')+btn('Вернуться','close','primary',!context.canClose));
-    } else if(this.screen==='squad') {
+
+    const party=()=>{
       this.title.textContent='Походная дружина';
       const capacity = c.combat.defaultSquadSize;
       this.slot = Math.min(this.slot, squad.length, capacity - 1);
@@ -85,16 +87,27 @@ export class CollectionUI {
       const referenceRegion=c.encounters.some(e=>e.regionId===s.checkpoint.regionId&&e.tacticalRules==='reference-v1');
       const candidates = heroes.map(hero => {
         const member = squad.includes(hero.id), name = escapeUI(hero.name);
-        const label = member ? 'В отряде ✓' : full ? destination : 'Взять в отряд';
+        const label = member ? 'Убрать' : full ? destination : 'Взять в отряд';
         const disabled = busy || (member ? squad.length === 1 : !s.equipment[hero.id]);
         const info=[rolesText[hero.id],hero.weaponKinds.map(k=>names[k]).join(' / '),referenceRegion&&teamText[hero.id]].filter(Boolean).join(' · ');
         return `<div class="candidate roster-card" data-hero="${hero.id}">${btn(
-          model(hero.id,hero.name)+`<b>${name}</b>`, 'assign:'+hero.id,'candidate-pick',disabled||member,
+          (s.equipment[hero.id]?model(hero.id,hero.name):'Без оружия')+`<b>${name}</b>`, 'assign:'+hero.id,'candidate-pick',disabled||member,
           `aria-label="${name} · ${member?'В отряде':destination}"`)}<small class="team-role">${escapeUI(info)}</small>${btn(
-          label,'member:'+hero.id,'quiet',disabled, member ? `title="Убрать из отряда · ${name}"` : '')}</div>`;
+          label,'member:'+hero.id,'quiet',disabled, member ? `title="Убрать из отряда · ${name}"` : '')}${s.growth?btn('Подробнее','detail:'+hero.id,'quiet'):''}</div>`;
       }).join('');
-      this.body.innerHTML=`<div class="exp-split"><section><h3>Состав · ${squad.length}/${c.combat.defaultSquadSize}</h3><p class="sectionlead">Выберите место и коснитесь героя из резерва. Изменение сохранится сразу.</p><div class="slots">${Array.from({length:c.combat.defaultSquadSize},(_,j)=>{const id=squad[j],hero=id?getDefinition(c.heroes,id):null;return `<div class="slotbox">${btn(hero?model(id!,hero.name)+`<b>${escapeUI(hero.name)}</b><small>${id===active?'Ведущий':'В отряде'}</small>`:'<span class="empty-slot">+</span><b>Добавить</b>','slot:'+j,'slotpick'+(this.slot===j?' selected':''),busy||j>squad.length,`aria-pressed="${this.slot===j}"`)}${id?btn('Вести','active:'+id,'slot-action',busy||active===id)+btn('Убрать','remove:'+id,'slot-action',busy||squad.length===1):''}</div>`;}).join('')}</div><p class="tiny">Последнего участника нельзя убрать.</p></section><section><h3>${selected?'Смена · '+place:'Свободное место'}</h3><div class="candidategrid">${candidates}</div></section></div>`;
+      this.body.innerHTML=`<div class="exp-split"><section><h3>Состав · ${squad.length}/${c.combat.defaultSquadSize}</h3><p class="sectionlead">Выберите место и коснитесь героя из резерва. ${s.growth?'Проверьте замену и подтвердите.':'Изменение сохранится сразу.'}</p><div class="slots">${Array.from({length:c.combat.defaultSquadSize},(_,j)=>{const id=squad[j],hero=id?getDefinition(c.heroes,id):null;return `<div class="slotbox">${btn(hero?model(id!,hero.name)+`<b>${escapeUI(hero.name)}</b><small>${id===active?'Ведущий':'В отряде'}</small>`:'<span class="empty-slot">+</span><b>Добавить</b>','slot:'+j,'slotpick'+(this.slot===j?' selected':''),busy||j>squad.length,`aria-pressed="${this.slot===j}"`)}${id?btn('Вести','active:'+id,'slot-action',busy||active===id)+btn('Убрать','remove:'+id,'slot-action',busy||squad.length===1):''}</div>`;}).join('')}</div><p class="tiny">Последнего участника нельзя убрать.</p></section><section><h3>${selected?'Смена · '+place:'Свободное место'}</h3><div class="candidategrid">${candidates}</div></section></div>`;
       footer(btn('Коллекция','go:collection')+btn('Готово','close','primary',!context.canClose));
+    };
+    if(s.growth){
+      if(this.hub.render(context,party))this.previews.mount(this.body,s,c);
+      return;
+    }
+    if(this.screen==='collection') {
+      this.title.textContent='Герои сказания';
+      this.body.innerHTML=`<p class="sectionlead">Коллекция · ${heroes.length} героев. Выберите героя, чтобы увидеть умения, облик и оружие.</p><div class="gallery" id="roster">${heroes.map(hero=>btn(model(hero.id,hero.name)+`<strong>${escapeUI(hero.name)}</strong><small>Ур. ${s.heroes[hero.id]!.level} · ${active===hero.id?'Ведущий':squad.includes(hero.id)?'В отряде':'В резерве'}</small>`,'detail:'+hero.id,'gallerycard roster-card'+(active===hero.id?' is-active':''),busy,`data-hero="${hero.id}" aria-label="Открыть героя ${escapeUI(hero.name)}"`)).join('')}</div>`;
+      footer(btn('В отряд','go:squad')+btn('Вернуться','close','primary',!context.canClose));
+    } else if(this.screen==='squad') {
+      party();
     } else if(this.screen==='hero') {
       this.title.textContent=h.name;
       const look=s.costumes?.[h.id]??'forest',w=weapon(current),level=s.heroes[h.id]!.level;
@@ -123,6 +136,7 @@ export class CollectionUI {
     const ctx=this.context;if(!ctx)return;const s=ctx.save,[verb,value]=action.split(':');
     if(verb==='close'){if(ctx.canClose)this.host.close();return;}
     if(ctx.busy)return;
+    if(s.growth){this.signature='';this.hub.invalidate();if(this.hub.handle(ctx,action,this.slot))return;}
     if(verb==='go'){this.go(value as CollectionScreen);return;}
     if(verb==='detail'){this.from=this.screen;this.hero=value!;this.go('hero');return;}
     if(verb==='slot'){this.slot=Number(value);this.signature='';this.host.changed();return;}

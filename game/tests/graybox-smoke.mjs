@@ -173,7 +173,7 @@ async function yard(){
  await openParty(page);
  for(const [slot,hero] of [[1,'dobrynya'],[2,'vasilisa']]){
   await page.locator('[data-ui="slot:'+slot+'"]').click();
-  await page.locator('[data-ui="assign:'+hero+'"]').click();
+  await page.locator('[data-ui="assign:'+hero+'"]').click();await page.locator('#action-confirm').click();
   await until('earned hero '+hero,s=>s.progress.checkpoint.squadIds[slot]===hero);
  }
  await page.locator('#collection-close').click();
@@ -183,7 +183,7 @@ async function yard(){
  await capture('yard-battle');await fight();
  const won=await until('smith rescued',s=>s.result?.committed);
  assert.equal(won.result.kind,'victory');
- assert.equal(won.progress.balances.supplies,before.progress.balances.supplies+3);
+ assert.equal(won.progress.balances.supplies,before.progress.balances.supplies+10);
  assert.equal(won.progress.rewardedIds.filter(x=>x==='q11-first-s5').length,1);
  assert.ok(won.enemies.some(e=>e.definitionId==='likho'&&!e.hp));
  await returnWorld();
@@ -191,10 +191,11 @@ async function yard(){
  await page.locator('#workshop-open').click();
  const id=won.progress.equipment.vanguard;
  await capture('workshop');
- await page.locator('#upgrade-'+id).click();
+ await page.locator('#upgrade-'+id).click();await page.locator('#action-confirm').click();
  const paid=await until('upgrade saved',s=>s.progress.items[id].level===2);
- assert.equal(paid.progress.balances.supplies,won.progress.balances.supplies-3);
- await page.locator('#workshop-close').click();
+ assert.equal(paid.progress.balances.supplies,won.progress.balances.supplies-4);
+ assert.equal(paid.progress.balances.craft,won.progress.balances.craft-2);
+ await page.locator('#collection-close').click();
  await page.locator('#map-open').click();
  assert.match(await page.locator('#map-hint').textContent(),/6\/6/);
  assert.match(await page.locator('#map-places [data-place=yard]').textContent(),/Мастерская открыта/);
@@ -208,7 +209,7 @@ async function yard(){
 async function referenceSquad(){
  await openParty(page);
  for(const [slot,hero] of [[1,'ivan'],[2,'yaga']]){
-  await page.locator('[data-ui="slot:'+slot+'"]').click();await page.locator('[data-ui="assign:'+hero+'"]').click();
+  await page.locator('[data-ui="slot:'+slot+'"]').click();await page.locator('[data-ui="assign:'+hero+'"]').click();await page.locator('#action-confirm').click();
   await until('reference squad '+hero,s=>s.progress.checkpoint.squadIds[slot]===hero);
  }
  await openHero(page,'ivan');assert.match(await page.locator('.skill-list').textContent(),/Прицельный выстрел/);assert.match(await page.locator('.hero-attributes').textContent(),/Следопыт/);

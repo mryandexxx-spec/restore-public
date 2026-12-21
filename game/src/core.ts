@@ -1,4 +1,4 @@
-import {resolved} from './resolution.js';
+import {resolved,startLog} from './resolution.js';
 import * as rules from './stats.js';
 import {recipes} from './equipment.js';
 import {heroMaxHp,ownedDamageScale,referenceAbility,skillReach} from './stats.js';
@@ -337,7 +337,7 @@ export function command(s: GameState, action: Command): boolean {
     resetCombat(s); s.player.x = arena.spawn.x; s.player.y = arena.spawn.y; s.player.facing = { x: 1, y: 0 }; pose(s.player, 'idle', 0);
     if (encounter.waveSpawnIds) s.waveIndex = 0; else delete s.waveIndex;
     s.enemies = spawnWave(s, encounter, 0);
-    s.phase = 'arena'; notes.delete(s); s.result = null; s.effects = [];
+    startLog(s); s.phase = 'arena'; notes.delete(s); s.result = null; s.effects = [];
     if (s.progress.growth||encounter.tacticalRules === 'reference-v1') s.tactics = {zones:[]};
     if(encounter.arenaId===LAIR)s.tactics!.dragon={cursor:0,remaining:0,ready:s.tick+90};
     if(getMap(encounter.arenaId))s.visitedPlaces=[];else delete s.visitedPlaces;
@@ -1228,13 +1228,12 @@ export function step(s: GameState, input: Input, dt: number = FIXED_DT, movement
     const target = targetFor(s, weapon.range);
     if (target) {
       const direction = unit({ x: target.x - s.player.x, y: target.y - s.player.y }); s.player.facing = direction;
-      const passive = rules.passiveFor(hero,s.progress);
-      const hit: PendingHit = { remaining: weapon.windup, targetId: weapon.kind === 'blade' ? null : target.id, damage: Math.round(weapon.damage * rules.autoDamageScale(s.content,s.progress,hero.id) * (passive.kind === 'power' ? 1 + passive.amount : 1)), range: weapon.range, kind: weapon.kind === 'blade' ? 'blade' : 'bolt', heroId: hero.id, direction: { ...direction }, coneCos: weapon.kind === 'blade' ? rules.autoCone(s.progress,hero.id) : -1 };
+      const {damage,interval}=rules.autoNumbers(s.content,s.progress,hero.id,weapon,!!s.tactics);
+      const hit: PendingHit = { remaining: weapon.windup, targetId: weapon.kind === 'blade' ? null : target.id, damage, range: weapon.range, kind: weapon.kind === 'blade' ? 'blade' : 'bolt', heroId: hero.id, direction: { ...direction }, coneCos: weapon.kind === 'blade' ? rules.autoCone(s.progress,hero.id) : -1 };
       if (projectileSpec(weapon)) prepareShot(s, hit, 1, 'single');
       else if(hero.id==='dobrynya')gesture(s,hit,'sword',1,weapon.cooldown);
       else { s.pendingHits.push(hit); pose(s.player, 'attack', weapon.windup + .12); }
-      combat.cooldowns.auto = Math.max(s.progress.growth?weapon.gestureDuration??weapon.windup*2:0,
-        weapon.cooldown * (passive.kind === 'haste' && (!s.tactics || hero.id !== 'ivan') ? 1 - passive.amount : 1));
+      combat.cooldowns.auto = interval;
       event(s, 'attack', 'player', target.id);
     }
   }
