@@ -1,11 +1,11 @@
 import {getDefinition,type Content,type EncounterDef} from './content.js';
 import type {SaveSnapshot} from './progression.js';
-import {pending} from './growth.js';
-import {definition} from './equipment.js';
+import {pending,gearGift} from './growth.js';
+import {definition,forgeOpen} from './equipment.js';
 import {CACHE,THICKET} from './thicket.js';
 
 export function outingName(encounter:EncounterDef){
-  return !encounter.activity?'Повтор':encounter.activity.site==='q11-s1'?'Дозор':'Охота';
+  return !encounter.activity?'Исследовать повторно':encounter.activity.site==='q11-s1'?'Дозор':'Охота';
 }
 
 export function battleWait(readyAt:number,now:number){
@@ -19,6 +19,7 @@ function supplies(amount:number){
 }
 
 export function scoutReward(content:Content,save:SaveSnapshot,encounter:EncounterDef){
+  if(save.growth)return chapterPreview(content,save,encounter);
   if(encounter.activity)return 'За победу · +'+supplies(encounter.activity.supplies);
   const reward=getDefinition(content.rewards,encounter.rewardId);
   const repeat=save.rewardedIds.includes(reward.id);
@@ -71,4 +72,34 @@ export function receiptText(content:Content,before:SaveSnapshot,after:SaveSnapsh
     earned.push(getDefinition(content.heroes,id).name+' и '+getDefinition(content.weapons,item.definitionId).name);
   }
   return 'Получено сейчас · '+earned.join(' · ')+energy;
+}
+import {awardQuote,thresholds} from './rewards.js';
+import {rights} from './growth.js';
+export function chapterPreview(content:Content,save:SaveSnapshot,e:EncounterDef){
+ const grant=awardQuote(e,save.rewardedIds);
+ const cache=e.arenaId===THICKET&&!save.rewardedIds.includes(CACHE)?' Под корнями есть тайник. Найдите его и победите · +'+supplies(getDefinition(content.rewards,CACHE).resources.supplies!)+' один раз.':'';
+ if(!grant)return 'Повтор без награды за бой и без опыта. Можно исследовать место и пополнить Книгу существ.'+cache;
+ const r=grant.resources;
+ const lines=[(e.activity?'За победу':'За первую победу')+' · +'+supplies(r.supplies),'обучение +'+r.teaching,'знания +'+r.skill,'материалы +'+r.craft];
+ const team=save.checkpoint.squadIds,cap=thresholds.at(-1)!;
+ const personal=team.map(id=>Math.min(grant.xp,cap-save.growth!.book[id]!.xp));
+ lines.push(personal.every(x=>x===grant.xp)?'каждому в отряде +'+grant.xp+' опыта':team.map((id,i)=>getDefinition(content.heroes,id).name+' +'+personal[i]+' опыта').join(', '));
+ if(grant.fragments)lines.push(grant.fragments+' фрагм. '+(e.activity?'выбранному герою':'на выбор после боя'));
+ const recruit=getDefinition(content.rewards,e.rewardId).recruit;
+ if(recruit)lines.push(getDefinition(content.heroes,recruit.hero).name+' · ур. 4 с оружием');
+ if(!e.activity){
+  const before=rights(save),possible=rights({...save,rewardedIds:[...save.rewardedIds,e.rewardId]});
+  for(const entry of possible)if(!entry.fragments&&!before.some(r=>r.key===entry.key))
+   lines.push((entry.key==='first-wing'?'аксессуар':e.id==='q11-s6'?'предмет':'оружие')+' на выбор');
+  const gift=gearGift(e.rewardId);
+  if(gift)lines.push(definition(gift).name+' I');
+ }
+ return lines.join(' · ')+'.'+cache;
+}
+export function readyAdvice(save:SaveSnapshot,e:EncounterDef){
+ if(!save.growth||e.activity||save.rewardedIds.includes(e.rewardId))return '';
+ const ids=save.checkpoint.squadIds,tips=[];
+ if(e.id==='q11-s6'&&ids.some(id=>save.heroes[id]!.level<5))tips.push('У логова пригодится уровень 5–6.');
+ if(forgeOpen(save.restoredIds)&&Object.keys(save.items).some(id=>definition(save.items[id]!.definitionId).slot==='armor')&&!ids.some(id=>save.growth!.armor[id]))tips.push('В запасе есть защита.');
+ return tips.length?' По желанию · '+tips.join(' '):'';
 }

@@ -5,7 +5,7 @@ function symbol(id:string){
 import type Phaser from 'phaser';
 import {SEAL,CACHE} from './thicket.js';
 import {getZone,type GameState} from './core.js';
-import type {Rect,Vec2} from './content.js';
+import {canApproachEncounter,type Rect,type Vec2} from './content.js';
 import {WORLD_MAP,type PlayableMap,type MapPlace} from './graybox-layout.js';
 import {stateMap} from './graybox-art.js';
 import {chapterGuide,worldDestination} from './map-navigation.js';
@@ -225,12 +225,13 @@ export class MapUI {
    this.route=place?itinerary(map,this.walls,this.player,place):[];
    this.lastRoute=routeKey;
   }
-  const next=this.route[0],near=place&&Math.hypot(place.x-x,place.y-y)<(home?75:world?83:128);
+  const site=place?.encounterId&&state.content.encounters.find(e=>e.id===place.encounterId);
+  const next=this.route[0],near=place&&(site?canApproachEncounter(this.player,site):Math.hypot(place.x-x,place.y-y)<(home?75:world?83:128));
   const arrow=next&&!near;
   if(arrow)this.compass.style.setProperty('--bearing',angle(project(next.x-x,next.y-y))+'rad');
   this.compass.classList.toggle('travel-link',!arrow);
   const label=!place?home?'В Лесоречье · Карта':'Перевал свободен · Выберите занятие':
-   (short[place.id]??place.name)+(this.locked.has(place.id)?' · закрыто':!next?' · нет пути':near?' · здесь':'');
+   (short[place.id]??place.name)+(this.locked.has(place.id)?' · закрыто':near?' · здесь':!next?' · нет пути':'');
   if(this.compass.textContent!==label)this.compass.textContent=label;
   const draw=[key,x,y,this.heading,place?.id,visited.join(),visible,opened].join('|');
   if(draw===this.lastDraw)return;
@@ -246,12 +247,12 @@ export class MapUI {
   }:world?guide.hints:{
     secret:state.practice?'Тренировка · тайник не выдаёт припасов.':state.progress.rewardedIds.includes(CACHE)?'Припасы уже получены.':legacy?'После победы получите 1 припас.':'После победы получите 2 припаса.',
     ruins:opened?'Эхо источника отключено.':'Разбейте печать, чтобы убрать эхо.',
-    hut:visited.includes('hut')?'Засов к гребню открыт.':'У избы можно открыть путь к гребню.',
+    hut:visited.includes('hut')?'Засов к гребню открыт.':'Засов к гребню. Ищите следы среди корней севернее избы.',
     glade:visited.includes('glade')?'Открыт путь к избе.':'На поляне можно открыть путь к избе.',
     source:opened?'Уходите из круга.':'За первым ударом следует эхо.'
   };
   const brief=home?(guide.cleared.size?guide.summary:'Путь в Лесоречье открыт. Начните с Околицы.'):world?guide.summary:
-    'Три пути · гребень, изба или берег. '+(opened?'Эхо снято.':'Разбейте печать в руинах, чтобы снять эхо.');
+    'Гребень · Волколак. Изба · Кикимора и Злыдень. Берег · Русалка и руины. '+(opened?'Эхо снято.':'Можно идти прямо. Печать в руинах снимает только эхо.');
   this.hint.textContent=brief;
   el('map-choice').textContent=place?place.name+' · '+(hints[place.id]??place.hint):'Выберите место на карте или в списке.';
   this.list.innerHTML=map.places.map(p=>'<button data-'+(home?'valley':'place')+'="'+p.id+'" aria-pressed="'+(place===p)+'"><b>'+symbol(p.id)+p.name+

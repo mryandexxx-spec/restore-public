@@ -13,7 +13,7 @@ import './hero-hub.css';
 type Page='collection'|'squad'|'hero'|'skills'|'equipment'|'claims'|'help'|'join';
 const block=(title:string,text:string,actions='')=>`<section class="leaf"><h3>${title}</h3><div>${text}</div>${actions}</section>`;
 const slotNames={weapon:'Оружие',armor:'Защита',accessory:'Аксессуар'};
-const source=(key:string)=>key==='first-wing'?'Первая освобождённая ветвь':'Победа · S'+key.slice(-1);
+const source=(key:string)=>key==='first-wing'?'Первая освобождённая ветвь':'Победа · '+(['','Околица','Баня','Лесная засека','Заклятая чаща','Двор','Логово'][Number(key.slice(-1))]);
 const affordable=(s:Save,p:Price)=>Object.entries(p).every(([k,n])=>s.balances[k]!>=n);
 const name=(c:Content,id:string)=>esc(getDefinition(c.heroes,id).name);
 const family=(c:Content,s:Save,id:string)=>name(c,id)+' · '+rolesText[id]+' · ур. '+s.heroes[id]!.level;

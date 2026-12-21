@@ -117,7 +117,21 @@ async function fight(source=false){
  }throw Error('Combat deadline');
 }
 const wolfCaptures=new Set();
-async function returnWorld(){await until('result committed',s=>s.result?.committed);await page.locator('#return').waitFor({state:'visible'});const t=Date.now();await page.locator('#return').click();await until('world returned',s=>s.phase==='world'&&s.renderer.activeScene==='game-world');await record('return world',{transitionMs:Date.now()-t});}
+async function returnWorld(){
+ const won=await until('result committed',s=>s.result?.committed);
+ const hero=won.result.firstClear&&({'q11-s3':'dobrynya','q11-s4':'vasilisa'})[won.result.encounterId];
+ if(hero){
+  await page.locator('#meet').click();
+  await page.waitForFunction(hero=>document.querySelector('.actor-preview.master')?.dataset.actorPreview===hero&&document.querySelector('.actor-preview.master')?.dataset.ready==='true',hero,{timeout:15000});
+  const opened=await snap();assert.equal(opened.phase,'world');
+  assert.equal(opened.progress.heroes[hero].level,4);
+  assert.deepEqual(opened.progress.rewardedIds,won.progress.rewardedIds);
+  assert.deepEqual(opened.progress.checkpoint,won.progress.checkpoint);
+  assert.deepEqual(opened.progress.balances,won.progress.balances);
+  await page.locator('#collection-close').click();
+  await until('hero closed',s=>s.phase==='world'&&!s.paused);await record('confirmed recruit '+hero);return;
+ }
+ await page.locator('#return').waitFor({state:'visible'});const t=Date.now();await page.locator('#return').click();await until('world returned',s=>s.phase==='world'&&s.renderer.activeScene==='game-world');await record('return world',{transitionMs:Date.now()-t});}
 async function repeat(place,id,gain,card='activity'){
  await goWorld(place);
  const before=await until('ready for another outing',s=>s.phase==='world'&&s.view.canScout);
@@ -134,7 +148,7 @@ async function repeat(place,id,gain,card='activity'){
  await page.locator('#ordinary-repeat').click();
  await until('ordinary preview',s=>s.phase==='scout'&&s.view.encounter.id===site);
  assert.equal(await page.locator('#ordinary-repeat').getAttribute('aria-pressed'),'true');
- assert.equal(await page.locator('#enter').textContent(),'Повтор · 2 энергии');
+ assert.equal(await page.locator('#enter').textContent(),'Исследовать повторно · 2 энергии');
  assert.match(await page.locator('#scout-reward').textContent(),/без награды/);
  if(id==='hunt-woods'){
    await context.setOffline(true);
@@ -147,20 +161,26 @@ async function repeat(place,id,gain,card='activity'){
    await context.setOffline(false);
  }else await page.locator('#'+card).click();
  await until('repeat preview',s=>s.phase==='scout'&&s.view.encounter.id===id);
+ assert.ok(await page.locator('#enter').isDisabled());
+ await page.locator('#recipient').selectOption('vasilisa');
  assert.equal(await page.locator('#enter').textContent(),mode+' · 2 энергии');
- assert.equal(await page.locator('#scout-reward').textContent(),'За победу · +'+gain+' припаса');
+ const watch=id.startsWith('watch'),material=watch?'обучение +15 · знания +2 · материалы +1':'обучение +20 · знания +1 · материалы +2';
+ const preview=await page.locator('#scout-reward').textContent();
+ assert.equal(preview,'За победу · +'+gain+(watch?' припаса':' припасов')+' · '+material+' · каждому в отряде +'+(watch?25:35)+' опыта · '+(watch?2:3)+' фрагм. выбранному герою.');
  await capture(id);
  await page.locator('#enter').click();
- await until('new outing',s=>s.phase==='arena'&&s.progress.session?.encounterId===id);
+ const started=await until('new outing',s=>s.phase==='arena'&&s.progress.session?.encounterId===id);assert.equal(started.progress.session.target,'vasilisa');
  await fight();
  await until('committed outing',s=>s.result?.committed);
  const receipt=await page.locator('#result-reward').textContent();
  const next=await page.locator('#result-next').textContent();
- assert.equal(receipt,'Получено сейчас · '+gain+' припаса · Потрачено энергии 2');
+ assert.ok(receipt.startsWith('Получено сейчас · '+gain+(watch?' припаса':' припасов')+' · '+material+' · '),receipt);
+ assert.ok(receipt.includes('Василиса +'+(watch?2:3)+' фрагм. · Потрачено энергии 2'),receipt);
  assert.equal(next,'Доступно дальше · '+({'hunt-woods':'Охота · Пересвист','hunt-river':'Охота · Звериная тропа','hunt-trail':'Охота · Одноглазое','watch-night':'Дозор · Лесная напасть','watch-smoke':'Дозор · Лесная напасть'})[id]);
  await returnWorld();
  const after=await snap();
  assert.equal(after.progress.balances.supplies,before.progress.balances.supplies+gain);
+ assert.equal(after.progress.growth.book.vasilisa.fragments,before.progress.growth.book.vasilisa.fragments+(watch?2:3));
  assert.deepEqual(after.progress.restoredIds,before.progress.restoredIds);
  assert.deepEqual(after.progress.rewardedIds,before.progress.rewardedIds);
  assert.deepEqual(after.progress.items,before.progress.items);
@@ -353,6 +373,9 @@ async function lair(order){
  assert.equal(won.audio.status,'running');
  assert.ok(['fireball','breath','lunge'].some(move=>won.audio.counts[move]>0),'Missing live dragon warning');
  assert.ok(won.audio.peakEffects<=6);
+ assert.equal(await page.locator('#result-title').textContent(),'Лесоречье свободно');
+ assert.match(await page.locator('#resident').textContent(),/Степан/);
+ assert.match(await page.locator('#result-reward').textContent(),/24 припаса.*обучение \+80.*знания \+5.*материалы \+6/);
  await record('S6 offline victory '+order,{session,audio:won.audio});
  await returnWorld();await until('lair packs released',v=>!v.renderer.art.creatureResidency?.resident.length);
  await page.reload();await waitForControlledBoot(page,65000);
@@ -449,12 +472,12 @@ try{
   }
   if(order==='S4-S3'){
    await context.setOffline(false);
-   await repeat('barricade','hunt-woods',2);
-   await repeat('barricade','hunt-river',2);
-   await repeat('barricade','hunt-trail',3);
-   await repeat('outskirts','watch-night',2);
+   await repeat('barricade','hunt-woods',5);
+   await repeat('barricade','hunt-river',5);
+   await repeat('barricade','hunt-trail',6);
+   await repeat('outskirts','watch-night',4);
    // The optional bath was skipped. Meet Bannik through the newly rotated card.
-   await repeat('outskirts','watch-smoke',2,'alternative');
+   await repeat('outskirts','watch-smoke',4,'alternative');
    await context.setOffline(true);
    await page.reload();await waitForControlledBoot(page,65000);
    const completed=await until('activities persist offline',s=>s.phase==='world');

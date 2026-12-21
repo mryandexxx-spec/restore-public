@@ -62,8 +62,9 @@ function pay(s:SaveSnapshot,a:Award){
   s.balances[k]=next;
  }
 }
+export const gearGift=(id:string)=>gearGifts[id];
 function gift(s:SaveSnapshot,id:string){
- const gear=gearGifts[id];
+ const gear=gearGift(id);
  if(gear)give(s,gear,'gift-'+id);
 }
 /** Only on a validated, idle legacy snapshot. Ownership, never current funds, is evidence. */

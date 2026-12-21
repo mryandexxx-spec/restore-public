@@ -66,3 +66,7 @@
  #scout-panel .bookfoot:has(#practice-open:not([hidden])){grid-template-columns:1fr 1fr}
  #scout-panel .bookfoot:has(#practice-open:not([hidden])) #enter{grid-column:auto}
 }
+
+#recipient-picker:not([hidden]){display:grid;gap:4px;padding-block:6px;color:#603822;font-weight:bold}
+#recipient{min-height:44px;width:100%;border:1px solid #875431;background:#fff0c7;font:inherit;color:#2c4632;border-radius:6px}
+#scout-panel .story-reward{white-space:normal;height:auto;line-height:1.32}

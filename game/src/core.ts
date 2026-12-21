@@ -177,7 +177,7 @@ export function getCheckpoint(s: GameState): { regionId: string; point: Vec2; ac
   const point = s.returnPoint && (s.phase === 'arena' || s.phase === 'result') ? s.returnPoint : s.player;
   return { regionId: s.regionId, point: { x: point.x, y: point.y }, activeHeroId: s.activeHeroId, squadIds: [...s.progress.squad] };
 }
-function nearby(s: GameState): EncounterDef | null {
+export function nearby(s: GameState): EncounterDef | null {
   return s.content.encounters.filter(e => !e.activity && e.regionId === s.regionId && canApproachEncounter(s.player, e) && encounterUnlocked(e,s.progress.restoredIds)).sort((a, b) => distance(s.player, a) - distance(s.player, b))[0] ?? null;
 }
 export function getView(s: GameState) {
