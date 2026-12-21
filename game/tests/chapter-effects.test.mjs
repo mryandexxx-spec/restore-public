@@ -2,7 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {c,direct} from './chapter-fixture.mjs';
 import {toProgressView} from '../test-build/progression.js';
-import {command,step,createState,getWeapon,getAbility,getSkillRange} from '../test-build/core.js';
+import {combatNote,command,step,createState,getWeapon,getAbility,getSkillRange} from '../test-build/core.js';
 import {captureBattle,restoreBattle} from '../test-build/battle-resume.js';
 import {resolutions} from '../test-build/resolution.js';
 import {factoryAssetPlan} from '../test-build/factory-plan.js';
@@ -57,6 +57,7 @@ test('defensive mastery requires contact and survives save boundaries',()=>{
   assert.equal(s.heroCombat.dobrynya.boostUntil-s.tick,360);
   assert.equal(!!resolutions(s).counts.counter,near);
   assert.ok(resolutions(s).counts.parry);
+  assert.equal(!!resolutions(s).counts.hasten,near);
  }
  s=fixture('vasilisa',3,'ward-mirror',1);
  cast(s,'ability1');tick(s,25);s=resume(s);
@@ -65,6 +66,7 @@ test('defensive mastery requires contact and survives save boundaries',()=>{
  assert.ok(ward.hp>36&&ward.until-s.tick>360);
  strike(s);const ready=s.heroCombat.vanguard.feastUntil;
  assert.ok(ready>s.tick);strike(s);assert.equal(s.heroCombat.vanguard.feastUntil,ready);
+ assert.equal(resolutions(s).counts.wardBoost,1);
  assert.ok(s.heroCombat.vasilisa.boostUntil>s.tick);
  assert.equal(resume(s).heroCombat.vanguard.feastUntil,ready);
 });
@@ -73,6 +75,10 @@ test('heal threshold, cleanse without lock reset, and zone snare once',()=>{
  s.heroCombat.warden.cooldowns.ability1=3;
  s.player.hp=s.heroHp.warden=20;cast(s,'ability2');
  assert.equal(resolutions(s).counts.heal,19);
+ assert.match(combatNote(s).text,/I −1,2 с/);
+ const idleSkill=fixture('warden');
+ idleSkill.player.hp=idleSkill.heroHp.warden=20;cast(idleSkill,'ability2');
+ assert.equal(resolutions(idleSkill).counts.hasten,undefined);
  assert.ok(s.heroCombat.warden.cooldowns.ability1<2);
  const r=fixture('ranger');
  r.heroCombat.ranger.snared={until:105,lockUntil:225};
@@ -95,6 +101,7 @@ test('precision consumes a real mark, dodge needs an actual warning',()=>{
  const left=s.heroCombat.ivan.cooldowns.ability1;
  cast(s,'ability2');tick(s,60);
  assert.equal(resolutions(s).counts.consume,1);
+ assert.ok(resolutions(s).counts.hasten>1);
  assert.ok(s.heroCombat.ivan.cooldowns.ability1<left-1.5);
 });
 test('ordinary V projectile continues once or splashes once without double charge',()=>{

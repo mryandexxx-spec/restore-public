@@ -436,9 +436,13 @@ function gainUltimate(s: GameState, amount: number, heroId = s.activeHeroId): vo
 function statusFor(enemy: Enemy): TacticalStatus {
   return enemy.status ?? (enemy.status = {markUntil:0,slowUntil:0,slowLockUntil:0,exposeUntil:0,stunUntil:0,controlLockUntil:0});
 }
-function hasten(combat:HeroCombatState,key:'ability1'|'ability2'){
- const time=combat.cooldowns[key];
- if(time>.35)combat.cooldowns[key]=Math.max(.35,time-1.2);
+function hasten(s:GameState,owner:string,key:'ability1'|'ability2'){
+ const combat=s.heroCombat[owner]!,time=combat.cooldowns[key];
+ if(time<=.35)return '';
+ combat.cooldowns[key]=Math.max(.35,time-1.2);
+ const saved=time-combat.cooldowns[key];
+ resolved(s,'hasten',owner,owner,saved);
+ return ' · '+(key==='ability1'?'I':'II')+' −'+(saved<.05?'<0,05':saved.toFixed(1).replace('.',','))+' с';
 }
 function tacticalDamage(s: GameState, enemy: Enemy, damage: number, owner: string, tag?: ContactTag): number {
   if (!s.tactics||enemy.kind==='object') return damage;
@@ -446,7 +450,8 @@ function tacticalDamage(s: GameState, enemy: Enemy, damage: number, owner: strin
   let factor = st.exposeUntil > s.tick ? 1.2 : 1;
   if (owner === 'yaga' && st.slowUntil > s.tick) factor *= rules.slowFactor(s.progress,owner);
   if (tag === 'precision' && st.markUntil > s.tick) { st.markUntil=0; factor*=1.35;resolved(s,'consume',owner,enemy.id);
-    if(owner==='ivan'&&s.heroHp[owner]!>0&&rules.mastery(s.progress,owner,'ability2'))hasten(s.heroCombat[owner]!,'ability1'); signal(s,'Точно по метке · +35%',4); }
+    const faster=owner==='ivan'&&s.heroHp[owner]!>0&&rules.mastery(s.progress,owner,'ability2')?hasten(s,owner,'ability1'):'';
+    signal(s,'Точно по метке · +35%'+faster,4); }
   if (tag === 'heavy' && st.slowUntil > s.tick) { resolved(s,'break',owner,enemy.id);signal(s,s.progress.growth?'Раскол · защита раскрыта':'Броня раскрыта · +20%',4); st.slowUntil=0; st.exposeUntil=s.tick+(enemy.kind==='boss'?90:180); }
   return Math.max(1,Math.round(damage*factor));
 }
@@ -579,7 +584,7 @@ function hurtPlayer(s: GameState, damage: number, sourceId: string, move?:Move):
     resolved(s,'armor',s.activeHeroId,sourceId,unprotected-amount);
     if(amount<unprotected)signal(s,'Доспех сберёг '+(unprotected-amount)+' ОЗ',3);
   }
-  let retaliation:Enemy|undefined,absorbed=0;
+  let retaliation:Enemy|undefined,absorbed=0,wardCue='';
   if(kind==='melee' && s.tactics && source && source.kind!=='object' && (combat.parryUntil??0)>s.tick){
     const reduced=Math.round(amount*rules.parryFraction(s.progress,s.activeHeroId));
     if(reduced<amount){
@@ -595,7 +600,11 @@ function hurtPlayer(s: GameState, damage: number, sourceId: string, move?:Move):
     if(!shield.triggered&&absorbed>0&&amount<s.player.hp){
       if(shield.source&&s.heroHp[shield.source]!>0&&rules.mastery(s.progress,shield.source,'ability1')){
         shield.triggered=true;
-        combat.feastUntil??=s.tick+240;
+        if(!combat.feastUntil){
+          combat.feastUntil=s.tick+240;
+          resolved(s,'wardBoost',shield.source,s.activeHeroId);
+          wardCue=' · '+getActiveHero(s).name+' +20%';
+        }
       }else if(!shield.source&&kind!=='field'&&rules.mastery(s.progress,s.activeHeroId,'ability2')){
         shield.triggered=true;
         resolved(s,'wide',s.activeHeroId,s.activeHeroId);
@@ -613,7 +622,7 @@ function hurtPlayer(s: GameState, damage: number, sourceId: string, move?:Move):
     }else{
       const charge=Math.min(shield.chargeLeft,absorbed*.4);shield.chargeLeft-=charge;gainUltimate(s,charge);
     }
-    if(!retaliation)signal(s,s.progress.growth&&shield.source?'Василиса · оберег поглотил '+absorbed:(shield.source?'Оберег · поглощено ':'Щит поглотил ')+absorbed,shield.source?4:3,54);
+    if(!retaliation)signal(s,s.progress.growth&&shield.source?'Василиса · оберег поглотил '+absorbed+wardCue:(shield.source?'Оберег · поглощено ':'Щит поглотил ')+absorbed,shield.source?4:3,54);
     const flash=effect(s,'pulse',s.player,34,.24,0x88dcb7);
     if(shield.source)wards.add(flash);
   }
@@ -623,9 +632,9 @@ function hurtPlayer(s: GameState, damage: number, sourceId: string, move?:Move):
     const survives=amount<s.player.hp || s.progress.squad.some(id=>id!==s.activeHeroId && s.heroHp[id]!>0);
     const dealt=survives?counter(s,retaliation):0;
     resolved(s,'counter',s.activeHeroId,retaliation.id,dealt);
-    if(dealt&&amount<s.player.hp&&rules.mastery(s.progress,s.activeHeroId,'ability1'))hasten(combat,'ability2');
+    const faster=dealt&&amount<s.player.hp&&rules.mastery(s.progress,s.activeHeroId,'ability1')?hasten(s,s.activeHeroId,'ability2'):'';
     const saved=absorbed?(shield?.source?' · оберег ':' · щит ')+absorbed:'';
-    signal(s,'Парирование · '+(dealt?'контрудар '+dealt:'без ответа')+saved,5,68);
+    signal(s,'Парирование · '+(dealt?'контрудар '+dealt:'без ответа')+saved+wardCue+faster,5,68);
   }
   if(amount<=0)return;
   if(!retaliation)signal(s,'Урон −'+Math.min(s.player.hp,amount),2,28);
@@ -1036,12 +1045,13 @@ function beginAbility(s: GameState, which: AimSkill, explicitAim?: Vec2, fractio
   else { s.pendingHits = [hit]; pose(s.player, 'skill', .35); }
   if (skill.heal > 0) {
     const before = s.player.hp; s.player.hp = Math.min(s.player.maxHp, s.player.hp + skill.heal); s.heroHp[s.activeHeroId] = s.player.hp;
+    let faster='';
     if(rules.mastery(s.progress,hero.id,which)){
-      if(hero.id==='warden'&&before*2<s.player.maxHp&&before<s.player.hp)hasten(combat,'ability1');
+      if(hero.id==='warden'&&before*2<s.player.maxHp&&before<s.player.hp)faster=hasten(s,hero.id,'ability1');
       if(hero.id==='ranger'&&combat.snared&&combat.snared.until>s.tick){combat.snared.until=s.tick;resolved(s,'cleanse',hero.id,hero.id);signal(s,'Путы сняты',4)}
     }
     resolved(s,'heal',hero.id,hero.id,s.player.hp-before);
-    if(s.player.hp>before)signal(s,'Лечение +'+(s.player.hp-before),3);
+    if(s.player.hp>before)signal(s,'Лечение +'+(s.player.hp-before)+faster,3);
     if (s.player.hp > before && which !== 'ultimate') gainUltimate(s, Math.min(10, s.player.hp - before));
   }
   s.aim = null; event(s, 'skill', 'player', which);

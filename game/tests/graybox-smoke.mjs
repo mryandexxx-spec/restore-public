@@ -343,9 +343,19 @@ async function probeKits(){
  await record('Ivan real mark and precision reaction');
  await referenceRetreat();await lead('yaga');await enter('q11-s1');
  await probeRealCheckpointSwapGate();
- await page.locator('#ability2').click();await until('real placed circle',s=>s.tactics.zones.some(z=>z.owner==='yaga'));
+ // The ACK can arrive inside the first claw wind-up. Cast once during
+ // recovery, when the same gesture isn't interrupted by that contact.
+ const ready=await until('upyr recovery for circle',s=>s.player.heroId==='yaga'&&s.view.canAbility2&&
+  s.enemies.some(e=>e.hp>0&&e.definitionId==='upyr'&&e.cycle.recovery&&!e.telegraph&&e.attackCooldown>.55));
+ const point=await page.locator('#ability2').evaluate(button=>{
+  const r=button.getBoundingClientRect(),x=r.left+r.width/2,y=r.top+r.height/2;
+  if(button.disabled||!button.contains(document.elementFromPoint(x,y)))throw Error('Circle unavailable');
+  return [x,y];
+ });
+ await page.mouse.click(...point);
+ await until('real placed circle',s=>s.tactics.zones.some(z=>z.owner==='yaga'));
  await swapTo('vanguard');await until('circle survives real swap',s=>s.tactics.zones.some(z=>z.owner==='yaga'));
- await record('Yaga real circle retains original owner after swap');tacticalProbed=true;
+ await record('Yaga real circle retains original owner after swap',{preCastTick:ready.tick});tacticalProbed=true;
 }
 async function shortStage(stage,place){await goWorld(place);await enter('q11-'+stage);if(stage==='s1'){const entry=await snap();assert.equal(entry.view.wave.current,1);assert.equal(entry.renderer.art.creatureResidency.resident.length,3);}if(stage==='s1'&&allowTacticalProbe&&!tacticalProbed&&last.progress.checkpoint.squadIds.includes('ivan'))await probeKits();await move({x:630,y:380},true);await fight();if(stage==='s1'){const complete=await snap();assert.equal(complete.view.wave.current,2);assert.ok(complete.enemies.some(e=>e.definitionId==='volkolak'&&e.hp===0));}await returnWorld();await until('encounter packs released',s=>!s.renderer.art.creatureResidency?.resident.length);}
 async function mapDuringCheckpoint(){

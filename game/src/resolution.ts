@@ -1,5 +1,5 @@
 import type {GameState} from './core.js';
-type Result='mark'|'consume'|'slow'|'break'|'dodge'|'parry'|'counter'|'absorb'|'armor'|'heal'|'hit'|'charge'|'boost'|'hurt'|'pierce'|'splash'|'cleanse'|'wide';
+type Result='wardBoost'|'hasten'|'mark'|'consume'|'slow'|'break'|'dodge'|'parry'|'counter'|'absorb'|'armor'|'heal'|'hit'|'charge'|'boost'|'hurt'|'pierce'|'splash'|'cleanse'|'wide';
 export interface Resolution {tick:number;source:string;target:string;kind:Result;amount:number}
 interface Log {events:Resolution[];since:number;counts:Partial<Record<Result,number>>}
 const recent=new WeakMap<GameState,Log>();
