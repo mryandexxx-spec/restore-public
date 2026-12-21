@@ -1,0 +1,36 @@
+{
+  "repository": "https://github.com/jaisurya-dev-art/rigby2d",
+  "commit": "2e06806d29a09ccbd3b535f148b1dfce67410383",
+  "version": "0.6.2",
+  "license": "MIT OR Apache-2.0",
+  "files": [
+    "src/core/animation.js",
+    "src/core/atlas.js",
+    "src/core/autorig.js",
+    "src/core/bodyparts.js",
+    "src/core/clipping.js",
+    "src/core/constraintdata.js",
+    "src/core/constraints.js",
+    "src/core/curve.js",
+    "src/core/draw.js",
+    "src/core/filmfx.js",
+    "src/core/interop.js",
+    "src/core/math.js",
+    "src/core/meshgeom.js",
+    "src/core/model.js",
+    "src/core/pose.js",
+    "src/core/poses.js",
+    "src/core/scene.js",
+    "src/core/sequence.js",
+    "src/core/state.js",
+    "src/editor/i18n.js",
+    "src/editor/raster.js",
+    "src/editor/spritesheet.js",
+    "src/editor/zip.js",
+    "src/mcp/png.js"
+  ],
+  "selection": "CPU renderer and native data/animation/mesh modules only; no demo art or motions",
+  "modifications": {
+    "src/editor/i18n.js": "Only retain original tn identity marker; no GUI translations in CPU renderer."
+  }
+}

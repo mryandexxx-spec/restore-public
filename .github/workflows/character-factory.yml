@@ -1,0 +1,61 @@
+name: Character Factory experiment
+on:
+  pull_request:
+    branches: [main]
+    paths: ['experiments/character-factory/**', '.github/workflows/character-factory.yml']
+permissions:
+  contents: read
+concurrency:
+  group: character-factory-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+jobs:
+  factory:
+    if: github.repository == 'mryandexxx-spec/restore-public' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    env:
+      FACTORY_SOURCE_SHA: ${{ github.event.pull_request.head.sha }}
+      FACTORY_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+    defaults:
+      run:
+        working-directory: experiments/character-factory
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24.23.0'
+      - name: Check native rig, three weapon families, costume reuse, events and reproducibility
+        run: npm test
+      - name: Build native projects and CPU atlases
+        run: npm run build
+      - name: Use existing pinned browser and Phaser toolchain
+        working-directory: game
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Install only the mobile WebKit engine
+        working-directory: game
+        run: npm exec -- playwright install --with-deps webkit
+      - name: Exercise actual Phaser and phone orientations
+        run: npm run smoke
+      - name: Enforce artifact budget and unchanged tracked sources
+        if: always()
+        run: |
+          git diff --exit-code
+          python3 - <<'PY'
+          import pathlib
+          size=sum(p.stat().st_size for root in ('dist','evidence') for p in pathlib.Path(root).rglob('*') if p.is_file())
+          print('artifact bytes',size)
+          assert size<=25_000_000
+          PY
+      - name: Upload source-bound review and evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: character-factory-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            experiments/character-factory/dist/
+            experiments/character-factory/evidence/
+          retention-days: 7
+          if-no-files-found: warn
