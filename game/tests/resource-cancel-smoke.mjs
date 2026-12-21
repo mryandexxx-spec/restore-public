@@ -1,3 +1,4 @@
+import {chromiumOptions} from './chromium-options.mjs';
 import { openHero, chooseEquipment, chooseCostume, openParty, receiveKit } from './ui-actions.mjs';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
@@ -30,8 +31,7 @@ const server = createServer((request, response) => {
   else send();
 });
 await new Promise(ready => server.listen(4196, '127.0.0.1', ready));
-const browser = await chromium.launch(process.env.RESTORE_RESOURCE_BROWSER_PATH
-  ? { executablePath:process.env.RESTORE_RESOURCE_BROWSER_PATH } : {});
+const browser = await chromium.launch(chromiumOptions());
 const context = await browser.newContext({ viewport:{width:956,height:540}, isMobile:true, hasTouch:true });
 const page = await context.newPage(), warnings = [];
 const report = { schema:1, source:JSON.parse(readFileSync('public/build-info.json')),

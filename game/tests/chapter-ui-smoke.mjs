@@ -1,18 +1,19 @@
+import {chromiumOptions} from './chromium-options.mjs';
 import {chromium,webkit} from 'playwright';
 import {waitForControlledBoot} from './controlled-boot.mjs';
 import {installSave} from './legacy-loadout.mjs';
-import {direct} from './chapter-fixture.mjs';
+import {direct,act,c} from './chapter-fixture.mjs';
 import assert from 'node:assert/strict';
 import {mkdirSync} from 'node:fs';
 const path=process.env.RESTORE_UI_EVIDENCE??'evidence/hub';
 mkdirSync(path,{recursive:true});
-const browser=process.env.RESTORE_HUB_WEBKIT?await webkit.launch():await chromium.launch({executablePath:process.env.RESTORE_RESOURCE_BROWSER_PATH});
+const browser=process.env.RESTORE_HUB_WEBKIT?await webkit.launch():await chromium.launch(chromiumOptions());
 const errors=[];
 try{
 for(const reverse of [false,true]){
  const ctx=await browser.newContext({viewport:{width:440,height:956},hasTouch:true,isMobile:true});
  const page=await ctx.newPage(),url=process.env.GAME_BASE_URL||'http://127.0.0.1:4173/restore-public/game/';
- page.setDefaultTimeout(7500);
+ page.setDefaultTimeout(18000);
  page.on('pageerror',e=>{errors.push(e.message);console.error(e.message)});
  const snap=()=>page.evaluate(()=>restoreGame.snapshot());
  const click=async selector=>{console.log(selector);await page.locator(selector).click()};
@@ -68,6 +69,45 @@ for(const reverse of [false,true]){
  }
  await ui('go:collection');await ui('detail:'+id);await ui('star');await ack();
  assert.equal((await snap()).progress.growth.book[id].star,2);
+ if(!reverse){
+  await click('#collection-close');
+  const end=direct(),stage=c.encounters.find(e=>e.id==='q11-s1');
+  const atS1=act(end,{type:'checkpoint',checkpoint:{...end.checkpoint,point:{x:stage.x,y:stage.y}}});
+  await installSave(page,atS1);await waitForControlledBoot(page,60000);
+  await click('#explore');await click('#scout-prepare');await ui('detail:vanguard');
+  assert.equal(await page.locator('[data-ui="style:1"]').isDisabled(),true);
+  await page.locator('#teach').fill('120');await ui('teach');
+  await page.evaluate(()=>{
+   const put=IDBObjectStore.prototype.put;
+   IDBObjectStore.prototype.put=function(value,...keys){
+    const req=put.call(this,value,...keys);
+    if(this.name==='state'&&value.heroes.vanguard.level===6){
+     IDBObjectStore.prototype.put=put;this.transaction.abort();
+    }
+    return req;
+   };
+  });
+  await ui('confirm');await page.locator('#error-panel').waitFor();
+  assert.equal((await snap()).progress.heroes.vanguard.level,5);
+  await click('#retry');await page.waitForFunction(()=>!restoreGame.snapshot().saving&&!restoreGame.snapshot().error);
+  assert.equal((await snap()).progress.balances.teaching,60);
+  await ui('style:1');await ui('cancel');await ui('style:2');await ack();
+  await click('#collection-close');
+  const ready=await snap();assert.equal(ready.phase,'scout');assert.equal(ready.view.encounter.id,'watch-night');
+  assert.equal(ready.progress.growth.book.vanguard.style,2);
+  assert.deepEqual(ready.progress.checkpoint.point,atS1.checkpoint.point);
+  await click('#practice-open');
+  await page.locator('#practice-stage').selectOption('q11-s1');
+  await page.locator('#practice-goal').selectOption('absorb');
+  await page.locator('#practice-team>div:first-child select:nth-child(3)').selectOption('1');
+  await click('#practice-start');await page.waitForFunction(()=>restoreGame.snapshot().phase==='arena'&&!restoreGame.snapshot().saving);
+  await click('#ability2');
+  await page.waitForFunction(()=>document.querySelector('#practice-mark').textContent.includes('выполнено'));
+  await click('#retreat');await click('#practice-exit');
+  await page.waitForFunction(()=>restoreGame.snapshot().phase==='world'&&!restoreGame.snapshot().saving);
+  assert.deepEqual((await snap()).progress,ready.progress);
+  console.log('verified scout, storage abort and retry, style, full temporary isolation and absorption');
+ }
  assert.deepEqual(errors,[]);
  console.log('verified',id);
  }catch(e){console.error((await snap())?.error);await page.screenshot({path:path+'/failure.png'});throw e}

@@ -44,6 +44,7 @@ test('all six offers rotate after victory with D preview and locked personal rec
    const e=availableActivities(c,save,site)[0],hunt=site==='q11-s3';
    names.push(e.id);
    const preview=scoutReward(c,save,e);
+   assert.doesNotMatch(preview,/ур\. 4 с оружием/);
    const entered=begin(save,e.id,'vasilisa');
    const after=play(entered),receipt=receiptText(c,entered,after);
    const gain=e.id==='hunt-trail'?6:hunt?5:4;
@@ -86,4 +87,8 @@ test('specific guardian durability stays out of old attempts and outside these t
   const t=practice(c,done,done.checkpoint.point,'q11-s3',[{hero:'vanguard',item:'starter-vanguard'}]);
   assert.equal(t.enemies[0].maxHp,enemy.maxHp);
  }
+});
+test('map and ledger use the same locked cache table',async()=>{
+ const {cacheSupplies,RULE_VERSION}=await import('../test-build/rewards.js');
+ assert.deepEqual([undefined,2,RULE_VERSION].map(t=>cacheSupplies(c,t)),[1,2,2]);
 });

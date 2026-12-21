@@ -42,3 +42,8 @@ export function historicalAwards(c:Content,version:number):Content{
  const unpaid=['q11-first-s1','q11-first-s2','q11-first-s5'];
  return {...c,rewards:c.rewards.map(r=>unpaid.includes(r.id)?{...r,resources:{supplies:0}}:r)};
 }
+/** Current quote, prior v2 quote, or original unversioned reservation. */
+export function cacheSupplies(c:Content,table:number|undefined){
+ return table===RULE_VERSION?firstAward('q11-root-cache').resources.supplies:
+  table===2?getDefinition(c.rewards,'q11-root-cache').resources.supplies!:1;
+}

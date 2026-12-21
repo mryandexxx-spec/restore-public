@@ -1,3 +1,4 @@
+import {chromiumOptions} from './chromium-options.mjs';
 import assert from 'node:assert/strict';
 import {readFileSync,writeFileSync,mkdirSync} from 'node:fs';
 import {chromium} from 'playwright';
@@ -20,7 +21,7 @@ const reportPath='evidence/q11-graybox'+(selectedOrder?'-'+selectedOrder.toLower
 const build=JSON.parse(readFileSync('public/build-info.json'));
 const content=grayboxContent(DEFAULT_CONTENT),rows=[],errors=[],swapEvidence=[],readinessEvidence=[],started=Date.now();
 let checkpointProbe=null;
-const browser=await chromium.launch(process.env.RESTORE_RESOURCE_BROWSER_PATH?{executablePath:process.env.RESTORE_RESOURCE_BROWSER_PATH,args:['--use-angle=swiftshader','--enable-unsafe-swiftshader']}:{});
+const browser=await chromium.launch(chromiumOptions(process.env.RESTORE_RESOURCE_BROWSER_PATH?['--use-angle=swiftshader','--enable-unsafe-swiftshader']:[]));
 let page,context,last,tacticalProbed=false,faultInjected=false,allowTacticalProbe=true;
 // Keep the original route budget intact. The added boss journey includes a
 // separate cold resume and full three-phase battle on software WebGL.
@@ -31,6 +32,21 @@ async function record(name,extra={}){const s=await snap();rows.push({name,elapse
 async function capture(name){
  const layout=await page.evaluate(()=>({viewport:[innerWidth,innerHeight],root:[document.documentElement.scrollWidth,document.documentElement.scrollHeight]}));assert.deepEqual(layout.root,layout.viewport,'Root scroll '+name);
  if((await snap()).phase==='arena'&&!(await page.locator('#map-panel').isVisible())){
+  const overlaps=await page.evaluate(()=>{
+   const rect=id=>document.getElementById(id).getBoundingClientRect();
+   const issues=[];
+   for(const action of ['retreat','route-compass','mini-dock','head-choice']){
+    const a=rect(action);
+    if(!a.width)continue;
+    if(a.height<43.5||a.width<43.5||a.right>innerWidth+.5||a.left<-.5)issues.push([action,a.toJSON()]);
+    for(const text of ['practice-mark','battle-name','combat-note','priority','foe-signs']){
+     const b=rect(text);
+     if(b.width&&Math.min(a.right,b.right)>Math.max(a.left,b.left)+.5&&Math.min(a.bottom,b.bottom)>Math.max(a.top,b.top)+.5)issues.push([action,text,a.toJSON(),b.toJSON()]);
+    }
+   }
+   return issues;
+  });
+  assert.deepEqual(overlaps,[],name+' combat labels');
   const hit=await page.locator('#retreat').evaluate(el=>{const r=el.getBoundingClientRect();return el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));});assert.ok(hit,'Navigation covers retreat '+name);
  }
 
@@ -135,7 +151,7 @@ async function returnWorld(){
 async function repeat(place,id,gain,card='activity'){
  await goWorld(place);
  const before=await until('ready for another outing',s=>s.phase==='world'&&s.view.canScout);
- const site=before.view.encounter.id,mode=id.startsWith('watch')?'Дозор':'Охота';
+ const cycle=performance.now(),site=before.view.encounter.id,mode=id.startsWith('watch')?'Дозор':'Охота';
  assert.equal(await page.locator('#explore').textContent(),'Разведать · '+mode);
  await page.locator('#explore').click();
  await until('default activity preview',s=>s.phase==='scout'&&s.view.encounter.id===(card==='alternative'?'watch-forest':id));
@@ -144,7 +160,7 @@ async function repeat(place,id,gain,card='activity'){
    await until('chosen alternate task',s=>s.phase==='scout'&&s.view.encounter.id===id);
  }
  assert.equal(await page.locator('#'+card).getAttribute('aria-pressed'),'true');
- assert.equal(await page.locator('#'+card).textContent(),({'hunt-woods':'Одноглазое','hunt-river':'Пересвист','hunt-trail':'Звериная тропа','watch-night':'Ночной налёт','watch-smoke':'Дым над дорогой'})[id]+' · 2 энергии · +'+gain+' прип.');
+ assert.equal(await page.locator('#'+card).textContent(),({'hunt-woods':'Одноглазое','hunt-river':'Пересвист','hunt-trail':'Звериная тропа','watch-forest':'Лесная напасть','watch-night':'Ночной налёт','watch-smoke':'Дым над дорогой'})[id]+' · 2 энергии · +'+gain+' прип.');
  await page.locator('#ordinary-repeat').click();
  await until('ordinary preview',s=>s.phase==='scout'&&s.view.encounter.id===site);
  assert.equal(await page.locator('#ordinary-repeat').getAttribute('aria-pressed'),'true');
@@ -162,21 +178,23 @@ async function repeat(place,id,gain,card='activity'){
  }else await page.locator('#'+card).click();
  await until('repeat preview',s=>s.phase==='scout'&&s.view.encounter.id===id);
  assert.ok(await page.locator('#enter').isDisabled());
+ const selectedAt=performance.now();
  await page.locator('#recipient').selectOption('vasilisa');
  assert.equal(await page.locator('#enter').textContent(),mode+' · 2 энергии');
  const watch=id.startsWith('watch'),material=watch?'обучение +15 · знания +2 · материалы +1':'обучение +20 · знания +1 · материалы +2';
  const preview=await page.locator('#scout-reward').textContent();
  assert.equal(preview,'За победу · +'+gain+(watch?' припаса':' припасов')+' · '+material+' · каждому в отряде +'+(watch?25:35)+' опыта · '+(watch?2:3)+' фрагм. выбранному герою.');
- await capture(id);
+ await capture(id);const sentAt=performance.now();
  await page.locator('#enter').click();
  const started=await until('new outing',s=>s.phase==='arena'&&s.progress.session?.encounterId===id);assert.equal(started.progress.session.target,'vasilisa');
  await fight();
- await until('committed outing',s=>s.result?.committed);
+ const paid=await until('committed outing',s=>s.result?.committed);
+ const resultAt=performance.now();
  const receipt=await page.locator('#result-reward').textContent();
  const next=await page.locator('#result-next').textContent();
  assert.ok(receipt.startsWith('Получено сейчас · '+gain+(watch?' припаса':' припасов')+' · '+material+' · '),receipt);
  assert.ok(receipt.includes('Василиса +'+(watch?2:3)+' фрагм. · Потрачено энергии 2'),receipt);
- assert.equal(next,'Доступно дальше · '+({'hunt-woods':'Охота · Пересвист','hunt-river':'Охота · Звериная тропа','hunt-trail':'Охота · Одноглазое','watch-night':'Дозор · Лесная напасть','watch-smoke':'Дозор · Лесная напасть'})[id]);
+ assert.equal(next,'Доступно дальше · '+({'hunt-woods':'Охота · Пересвист','hunt-river':'Охота · Звериная тропа','hunt-trail':'Охота · Одноглазое','watch-forest':'Дозор · Ночной налёт','watch-night':'Дозор · Лесная напасть','watch-smoke':'Дозор · Лесная напасть'})[id]);
  await returnWorld();
  const after=await snap();
  assert.equal(after.progress.balances.supplies,before.progress.balances.supplies+gain);
@@ -184,7 +202,9 @@ async function repeat(place,id,gain,card='activity'){
  assert.deepEqual(after.progress.restoredIds,before.progress.restoredIds);
  assert.deepEqual(after.progress.rewardedIds,before.progress.rewardedIds);
  assert.deepEqual(after.progress.items,before.progress.items);
- await record('activity settled '+id,{audio:after.audio,receipt,next});
+ await record('activity settled '+id,{audio:after.audio,receipt,next,
+  cycleMs:performance.now()-cycle,scoutAndDecisionMs:selectedAt-cycle,recipientAndCaptureMs:sentAt-selectedAt,entryThroughAckMs:resultAt-sentAt,
+  simulatedTicks:paid.tick,cancelReopen:id==='hunt-woods',spent:paid.progress.attemptLedger[started.progress.session.id].spent});
 }
 async function yard(){
  await goWorld('yard');
@@ -478,6 +498,7 @@ try{
    await repeat('outskirts','watch-night',4);
    // The optional bath was skipped. Meet Bannik through the newly rotated card.
    await repeat('outskirts','watch-smoke',4,'alternative');
+   await repeat('outskirts','watch-forest',4);
    await context.setOffline(true);
    await page.reload();await waitForControlledBoot(page,65000);
    const completed=await until('activities persist offline',s=>s.phase==='world');

@@ -2,7 +2,7 @@ import {ProgressionError,fail,record,integer,own} from './validation.js';
 export * from './validation.js';
 import {initializeGrowth,registerHero,grantVictory,develop,validateGrowth,type Develop,type Growth} from './growth.js';
 import {recipes} from './equipment.js';
-import {RULE_VERSION,historicalAwards,thresholds,validateRates,firstAward} from './rewards.js';
+import {RULE_VERSION,historicalAwards,thresholds,validateRates,cacheSupplies} from './rewards.js';
 import {activityMode} from './chapter.js';
 import {canRecord,observations,scenes} from './story.js';
 import {activityAt,availableActivities,pool} from './activities.js';
@@ -280,7 +280,10 @@ function refreshEnergy(save:SaveSnapshot,policy:AttemptPolicy,now:number):void{
 }
 export function attemptQuote(save:SaveSnapshot,config:LedgerConfig=Q2_LEDGER,now=save.savedAt){
  const p=config.attempts;if(!p)return null;
- const copy=structuredClone(save);initializeAttempts(copy,config);refreshEnergy(copy,p,now);
+ // Both functions write only balances and top-level fields. A held
+ // reservation is read by id, so do not clone the full lifetime journal.
+ const copy={...save,balances:{...save.balances}};
+ initializeAttempts(copy,config);refreshEnergy(copy,p,now);
  const available=copy.balances[p.resourceId]!,missing=p.cost-available;
  return {available,capacity:p.capacity,cost:p.cost,defeatCost:p.defeatCost,nextAt:copy.energyAt!+p.recoveryMs,
   readyAt:missing>0?copy.energyAt!+missing*p.recoveryMs:now};
@@ -555,7 +558,7 @@ export function applyAction(current: SaveSnapshot, action: SaveAction, content: 
         if(!encounter.activity&&action.proof?.arenaId===THICKET&&action.proof.visitedPlaces.includes('secret')&&!save.rewardedIds.includes(CACHE)){
           const bonus=getDefinition(content.rewards,CACHE);
           if(bonus.bonusFor!==encounter.rewardId)fail('invalid','Wrong secret entitlement');
-          credit(save,'supplies',save.growth?firstAward(CACHE).resources.supplies:save.session.attempt?.rewardTable===2?bonus.resources.supplies!:1);
+          credit(save,'supplies',cacheSupplies(content,save.session.attempt?.rewardTable));
           save.rewardedIds.push(CACHE);
         }
       } else outcome = 'encounter-' + action.outcome;

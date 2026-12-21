@@ -1,3 +1,4 @@
+import {chromiumOptions} from './chromium-options.mjs';
 import {assertReleaseLabel} from './release-check.mjs';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -311,11 +312,7 @@ try {
   const pilotUrl = url + '?art=pilot';
   evidence.baseURL = url;
   evidence.pilotURL = pilotUrl;
-  browser = await chromium.launch({
-    headless: true, timeout: 30000,
-    ...(process.env.RESTORE_RESOURCE_BROWSER_PATH ? { executablePath: process.env.RESTORE_RESOURCE_BROWSER_PATH } : {}),
-    args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
-  });
+  browser = await chromium.launch({headless:true,timeout:30000,...chromiumOptions(['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader'])});
   evidence.browser = { engine: 'chromium', version: browser.version(), playwright: source.versions.playwright, executable: process.env.RESTORE_RESOURCE_BROWSER_PATH || 'playwright-default', renderer: 'headless software GL requested' };
   context = await browser.newContext({
     viewport: { width: 956, height: 440 }, deviceScaleFactor: 1, isMobile: true, hasTouch: true,

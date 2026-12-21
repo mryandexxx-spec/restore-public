@@ -223,3 +223,16 @@ test('unknown or inconsistent battle editions never release an energy reservatio
   assert.equal(await db.count('receipts'),0);
  }
 });
+
+test('energy projection does not mutate prior balances, regenerate held cost or consult a stale rotation',async()=>{
+ const {attemptQuote,CHAPTER_LEDGER}=await import('../test-build/progression.js');
+ const won=play(begin(direct(),'watch-night','ivan'));
+ const offered=availableActivities(c,won,'q11-s1'),saved=structuredClone(won);
+ const held=begin(won,offered[1].id,'ranger'),before=structuredClone(held);
+ for(const sample of [won,held]){
+  Object.freeze(sample.balances);Object.freeze(sample.attemptLedger);Object.freeze(sample);
+  assert.equal(attemptQuote(sample,CHAPTER_LEDGER,1000+86400000).available,sample===won?20:18);
+  assert.deepEqual(availableActivities(c,sample,'q11-s1'),offered);
+ }
+ assert.deepEqual(won,saved);assert.deepEqual(held,before);
+});

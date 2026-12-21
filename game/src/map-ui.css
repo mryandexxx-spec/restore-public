@@ -60,3 +60,9 @@
  #app[data-phase=world] #lesson{padding-left:5px;width:calc(47vw - 130px - env(safe-area-inset-left));min-width:125px}
  #app[data-phase=world] #lesson #tip{min-width:0;overflow-wrap:anywhere}
 }
+/* Keep the route beside the map, away from the growing list of effects. */
+@media(orientation:portrait){
+ #app[data-phase=arena] #route-compass{top:calc(var(--nav-top) + 136px);left:auto;right:var(--edge);max-width:145px}
+ #app[data-phase=arena]:has(#mini-map:not([hidden])) .battle-top>div{max-width:calc(100vw - 184px)}
+ #app[data-phase=arena]:has(#mini-map:not([hidden])) .signs{max-width:100%}
+}

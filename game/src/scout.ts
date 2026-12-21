@@ -24,7 +24,7 @@ export function scoutReward(content:Content,save:SaveSnapshot,encounter:Encounte
   const reward=getDefinition(content.rewards,encounter.rewardId);
   const repeat=save.rewardedIds.includes(reward.id);
   const cache=encounter.arenaId===THICKET&&!save.rewardedIds.includes(CACHE)
-    ?' Найдите тайник и победите · +'+supplies(getDefinition(content.rewards,CACHE).resources.supplies!)+' один раз.':'';
+    ?' Найдите тайник и победите · +'+supplies(cacheSupplies(content,save.growth?RULE_VERSION:2))+' один раз.':'';
   const gift=reward.recruit?.hero==='vasilisa'?'Василиса с чудесным зеркальцем':
     reward.recruit?.hero==='dobrynya'?'Добрыня с клинком':
     reward.resources.supplies?'+'+supplies(reward.resources.supplies):encounter.id==='q11-s6'?'свободный перевал':'восстановление места';
@@ -73,11 +73,11 @@ export function receiptText(content:Content,before:SaveSnapshot,after:SaveSnapsh
   }
   return 'Получено сейчас · '+earned.join(' · ')+energy;
 }
-import {awardQuote,thresholds} from './rewards.js';
+import {awardQuote,cacheSupplies,RULE_VERSION,thresholds} from './rewards.js';
 import {rights} from './growth.js';
 export function chapterPreview(content:Content,save:SaveSnapshot,e:EncounterDef){
  const grant=awardQuote(e,save.rewardedIds);
- const cache=e.arenaId===THICKET&&!save.rewardedIds.includes(CACHE)?' Под корнями есть тайник. Найдите его и победите · +'+supplies(getDefinition(content.rewards,CACHE).resources.supplies!)+' один раз.':'';
+ const cache=e.arenaId===THICKET&&!save.rewardedIds.includes(CACHE)?' Под корнями есть тайник. Найдите его и победите · +'+supplies(cacheSupplies(content,save.growth?RULE_VERSION:2))+' один раз.':'';
  if(!grant)return 'Повтор без награды за бой и без опыта. Можно исследовать место и пополнить Книгу существ.'+cache;
  const r=grant.resources;
  const lines=[(e.activity?'За победу':'За первую победу')+' · +'+supplies(r.supplies),'обучение +'+r.teaching,'знания +'+r.skill,'материалы +'+r.craft];
@@ -86,7 +86,7 @@ export function chapterPreview(content:Content,save:SaveSnapshot,e:EncounterDef)
  lines.push(personal.every(x=>x===grant.xp)?'каждому в отряде +'+grant.xp+' опыта':team.map((id,i)=>getDefinition(content.heroes,id).name+' +'+personal[i]+' опыта').join(', '));
  if(grant.fragments)lines.push(grant.fragments+' фрагм. '+(e.activity?'выбранному герою':'на выбор после боя'));
  const recruit=getDefinition(content.rewards,e.rewardId).recruit;
- if(recruit)lines.push(getDefinition(content.heroes,recruit.hero).name+' · ур. 4 с оружием');
+ if(!e.activity&&recruit)lines.push(getDefinition(content.heroes,recruit.hero).name+' · ур. 4 с оружием');
  if(!e.activity){
   const before=rights(save),possible=rights({...save,rewardedIds:[...save.rewardedIds,e.rewardId]});
   for(const entry of possible)if(!entry.fragments&&!before.some(r=>r.key===entry.key))

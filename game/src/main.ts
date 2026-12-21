@@ -472,7 +472,7 @@ function energyDisplay(save:SaveSnapshot,now:number) {
 function updateUI(): void {
   if (!state || !save) return;
   const now=Date.now(),energy=energyDisplay(save,now);
-  mapUI.update(state,modal==='map',renderer?.mapTextures(),!!save.session?.attempt&&save.session.attempt.rewardTable!==2);
+  mapUI.update(state,modal==='map',renderer?.mapTextures(),save.session?.attempt?save.session.attempt.rewardTable:ledger.version);
   const view = getView(state), combat = state.phase === 'arena', currentError = !!error;
   element('app').dataset.phase=state.phase;
   text('region-name', getDefinition(gameContent.regions, state.regionId).name); text('supplies', String(save.balances.supplies ?? 0));
@@ -509,9 +509,10 @@ function updateUI(): void {
   text('battle-name', dragon?(namedMove??'Горыныч')+' · '+state.enemies.filter(e=>e.hp>0).length+'/3':heart?(heart.echoPending?'Эхо печати':'Удар чар'):state.waveArrival?'Волна '+((state.waveIndex??0)+2)+' · '+Math.ceil((state.waveArrival.tick-state.tick)/60)+' с':(namedMove?(warning?.second?'Второй свист':namedMove):(view.encounter?.name ?? '')) + (view.wave ? ' · '+view.wave.current+'/'+view.wave.total : ''));
   const note=combat?combatNote(state):null;
   const aim=combat&&view.aim?skillPreview(state,view.aim.skill):null;
-  const hint=combat&&!note&&!aim&&!state.waveArrival?combatOpening(state)??('Авто · '+skillPreview(state,'auto').detail):'';
-  text('combat-note',aim?.detail??note?.text??hint);
-  show('combat-note',!!(aim||note||hint));
+  const danger=combat&&!aim?combatOpening(state):undefined;
+  const hint=combat&&!note&&!aim&&!state.waveArrival?('Авто · '+skillPreview(state,'auto').detail):'';
+  text('combat-note',aim?.detail??danger??note?.text??hint);
+  show('combat-note',!!(aim||danger||note||hint));
   show('combat-actions', combat); show('world-help', !combat); show('explore', state.phase === 'world' && (view.canScout || !view.service));
   button('explore').disabled = !view.canScout || !(canAct()||canQueueScout()) || userPaused || !!modal;
   const repeat=state.progress.restoredIds.includes(view.encounter?.restorationId??'');
@@ -981,7 +982,7 @@ async function boot(): Promise<void> {
       if (committedCue && !save?.settings.sound) committedCue = null;
       if (committedCue && !saving && !paused() && sound.diagnostics().status === 'running') { sound.play(committedCue); committedCue = null; }
       if (state.phase==='arena'||time - lastUI >= 80) { lastUI = time; updateUI(); }
-      else if(!paused()&&save&&mapUI.moved(state))mapUI.update(state,false,renderer?.mapTextures(),!!save.session?.attempt&&save.session.attempt.rewardTable!==2);
+      else if(!paused()&&save&&mapUI.moved(state))mapUI.update(state,false,renderer?.mapTextures(),save.session?.attempt?save.session.attempt.rewardTable:ledger.version);
     }
   });
 }

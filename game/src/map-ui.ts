@@ -1,3 +1,4 @@
+import {cacheSupplies} from './rewards.js';
 const symbols:Record<string,string>={village:'M2 10L10 3L18 10V18H2Z',outskirts:'M4 19V2L17 6L4 10',bath:'M5 3Q9 6 5 9 M12 3Q16 6 12 9 M2 12H18L14 17H6Z',barricade:'M3 3L17 17M3 17L17 3M5 11L9 15M11 15L15 11',thicket:'M10 1L3 15H17ZM10 15V20',yard:'M5 18L12 8M7 3L10 1L18 9L15 12Z',lair:'M2 5L6 10L10 2L14 10L18 5L16 17H4Z',secret:'M2 7H18V17H2ZM2 10H18',ruins:'M3 18V4H17V18M7 18V8H13V18',source:'M10 2Q25 18 10 18Q-5 18 10 2Z'};
 function symbol(id:string){
   return symbols[id]?'<svg aria-hidden="true" width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8"><path d="'+symbols[id]+'"/></svg> ':'';
@@ -174,7 +175,7 @@ export class MapUI {
   const {x,y,facing}=state.player;
   return !el('mini-dock').hidden&&(this.player.x!==x||this.player.y!==y||this.heading!==angle(project(facing.x,facing.y)));
  }
- update(state:GameState,visible:boolean,textures:Phaser.Textures.TextureManager|undefined,legacy=false){
+ update(state:GameState,visible:boolean,textures:Phaser.Textures.TextureManager|undefined,table:number|undefined){
   const world=state.phase==='world',home=world&&state.regionId==='borderland';
   const base=home?(this.home??=valley(state.content)):stateMap(state);
   this.visible=visible;
@@ -236,7 +237,7 @@ export class MapUI {
   const draw=[key,x,y,this.heading,place?.id,visited.join(),visible,opened].join('|');
   if(draw===this.lastDraw)return;
   this.lastDraw=draw;
-  this.refresh=()=>this.update(state,this.visible,textures,legacy);
+  this.refresh=()=>this.update(state,this.visible,textures,table);
   if(!el('mini-map').hidden)this.draw(this.mini,true);
   if(!visible){this.zoom=1;this.pan={x:0,y:0};return;}
   el('map-title').textContent=map.name;
@@ -245,7 +246,7 @@ export class MapUI {
    crossing:done.includes('old-bridge')?'Мост восстановлен. Дорога открыта.':'Победите стража, чтобы починить мост.',
    workshop:done.includes('old-forge')?'Мастерская открыта. Улучшайте оружие.':'Восстановите мастерскую за рекой.'
   }:world?guide.hints:{
-    secret:state.practice?'Тренировка · тайник не выдаёт припасов.':state.progress.rewardedIds.includes(CACHE)?'Припасы уже получены.':legacy?'После победы получите 1 припас.':'После победы получите 2 припаса.',
+    secret:state.practice?'Тренировка · тайник не выдаёт припасов.':state.progress.rewardedIds.includes(CACHE)?'Припасы уже получены.':'После победы · припасы +'+cacheSupplies(state.content,table)+'.',
     ruins:opened?'Эхо источника отключено.':'Разбейте печать, чтобы убрать эхо.',
     hut:visited.includes('hut')?'Засов к гребню открыт.':'Засов к гребню. Ищите следы среди корней севернее избы.',
     glade:visited.includes('glade')?'Открыт путь к избе.':'На поляне можно открыть путь к избе.',
