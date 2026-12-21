@@ -2,6 +2,13 @@
 export async function uiSettled(page) {
   await page.waitForFunction(()=>window.restoreGame?.snapshot().ready&&!window.restoreGame.snapshot().saving);
 }
+// The roster starts with portraits. Switch to the actual models using the
+// visible player controls, then collapse the options before measuring bounds.
+export async function showRosterModels(page) {
+  for (const action of ['options','mode','options']) {
+    await page.locator(`[data-ui="${action}"]`).click({timeout:6000});
+  }
+}
 export async function openHero(page,hero) {
   await uiSettled(page);
   if(await page.locator('#collection-panel').isVisible())await page.locator('#collection-close').click();

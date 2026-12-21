@@ -1,4 +1,4 @@
-import { openHero, chooseEquipment, chooseCostume, openParty, receiveKit } from './ui-actions.mjs';
+import { showRosterModels, openHero, chooseEquipment, chooseCostume, openParty, receiveKit } from './ui-actions.mjs';
 import {assertReleaseLabel} from './release-check.mjs';
 import {cancelledPreview} from './preview-requests.mjs';
 import assert from 'node:assert/strict';
@@ -625,6 +625,7 @@ async function run() {
     try{
       await click('#collection-open');
       evidence.observations.rosterOpen.afterClick=await rosterDiagnostic();
+      await showRosterModels(page);
       await page.waitForFunction(selector=>{
         const panel=document.getElementById('collection-panel');
         return !panel.hidden&&!panel.inert&&document.querySelector(selector)?.dataset.ready==='true';

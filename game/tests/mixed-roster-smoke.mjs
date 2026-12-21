@@ -15,8 +15,14 @@ const view=s=>s.renderer.art.actors.views.find(a=>a.actorId==='player');
 try{
  await page.goto(base);await waitForControlledBoot(page,65000);const initial=await until('ordinary world',s=>s.phase==='world');assert.equal(initial.buildId,sha);report.version=await assertReleaseLabel(page,source);assert.equal(Object.keys(initial.progress.heroes).length,5);
  await openParty(page);
- for(const id of ['vanguard','ranger']){await page.locator(`[data-hero="${id}"]`).getByRole('button',{name:'Убрать',exact:true}).click();await page.locator('#action-confirm').click();await until('removed '+id,s=>!s.progress.checkpoint.squadIds.includes(id));}
- for(const id of ['ivan','yaga']){await page.locator(`[data-hero="${id}"]`).getByRole('button',{name:'Взять в отряд',exact:true}).click();await page.locator('#action-confirm').click();await until('added '+id,s=>s.progress.checkpoint.squadIds.includes(id));}
+ for(const [verb,label,ids] of [['remove','Убрать',['vanguard','ranger']],['member','Добавить',['ivan','yaga']]]){
+  for(const id of ids){
+   const action=page.locator(`[data-ui="${verb}:${id}"]`).and(page.getByRole('button',{name:label,exact:true}));
+   await action.click();
+   await page.locator('#action-confirm').click();
+   await until(verb+' '+id,s=>s.progress.checkpoint.squadIds.includes(id)===(verb==='member'));
+  }
+ }
  await page.locator('#collection-close').click();await page.locator('#hero-ivan').click();let s=await until('factory renderer in mixed party',s=>view(s)?.factory?.hero==='ivan');
  assert.deepEqual(s.progress.checkpoint.squadIds,['warden','ivan','yaga']);assert.equal(s.renderer.art.residency.resident.length,4);report.checks.push('mixed party, selected-only four Factory layers, per-actor renderer');
  await moveTo({x:400,y:380});await until('scout approach',s=>s.view.canScout);await page.locator('#explore').click();await until('scout',s=>s.phase==='scout');await page.locator('#enter').click();await until('arena',s=>s.phase==='arena');
