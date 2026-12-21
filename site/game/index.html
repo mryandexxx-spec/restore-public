@@ -10,9 +10,9 @@
   <link rel="icon" type="image/png" href="./icons/icon-192.png">
   <link rel="apple-touch-icon" href="./icons/icon-192.png">
   <title>RESTORE — Забытая долина</title>
-  <script type="module" crossorigin src="/restore-public/game/assets/game-BYI0UvUB.js"></script>
-  <link rel="modulepreload" crossorigin href="/restore-public/game/assets/creature-packs-BrsIcWV8.js">
-  <link rel="stylesheet" crossorigin href="/restore-public/game/assets/game-DvXISbyM.css">
+  <script type="module" crossorigin src="/restore-public/game/assets/game-4hsCbAZm.js"></script>
+  <link rel="modulepreload" crossorigin href="/restore-public/game/assets/creature-packs-DBVIH1lF.js">
+  <link rel="stylesheet" crossorigin href="/restore-public/game/assets/game-CNIiGBNU.css">
 </head>
 <body>
   <main id="app">
@@ -66,7 +66,7 @@
               <span id="scout-place-icon"><canvas width="720" height="232" aria-hidden="true"></canvas></span>
               <div><b id="scout-status"></b><p id="scout-consequence"></p></div>
             </div>
-            <strong id="scout-reward" class="story-reward"></strong>
+            <label id="recipient-picker" hidden>Фрагменты получит <select id="recipient"><option value="">Выберите героя</option></select></label><strong id="scout-reward" class="story-reward"></strong>
             <p id="scout-objective"></p>
             <p id="scout-cost" class="tiny" hidden></p>
             <div id="scout-party" class="miniparty"></div>
@@ -80,7 +80,7 @@
       <div class="bookhead"><h2 id="practice-title">Тренировка</h2></div>
       <div class="bookbody"><strong>Тренировка · 0 энергии · без наград и прогресса</strong>
         <p>Только для этой тренировки. Первый герой начинает бой.</p>
-        <select id="practice-stage" aria-label="Испытание"></select><div id="practice-team"></div>
+        <select id="practice-stage" aria-label="Испытание"></select><select id="practice-goal" aria-label="Цель тренировки"></select><div id="practice-team"></div>
         <p id="practice-error" role="alert"></p></div>
       <div class="bookfoot"><button class="quiet" id="practice-close">Назад</button><button class="primary" id="practice-start">Начать · 0 энергии</button></div>
     </div></section>
@@ -89,7 +89,7 @@
       <strong>Тренировка · 0 энергии · без наград и прогресса</strong><p id="practice-stats"></p><p id="practice-hp"></p><p id="practice-reactions"></p></div>
       <div class="bookfoot"><button class="primary" id="practice-again">Повторить</button><button class="secondary" id="practice-change">Изменить отряд</button><button class="quiet" id="practice-exit">Выйти</button></div>
     </div></section>
-    <section id="result-panel" class="cover" hidden><div class="panel book result-book" role="dialog" aria-modal="true" aria-labelledby="result-title"><div class="bookhead"><div class="eyebrow" id="result-kicker">ЛЕТОПИСЬ · ИТОГ БОЯ</div><h2 id="result-title"></h2></div><div class="bookbody"><figure id="homecoming" hidden><canvas width="720" height="232" aria-hidden="true"></canvas><figcaption><span>До</span><span>После</span></figcaption></figure><div id="result-seal" class="result-seal"></div><p id="resident" hidden></p><p id="result-text"></p><div id="result-reward" class="inset"></div><p id="result-next" hidden></p></div><div class="bookfoot"><button hidden id="retry-paid" class="secondary"></button><button hidden id="retry-team" class="secondary">Изменить отряд</button><button id="return" class="primary wide" disabled>Сохраняем…</button></div></div></section>
+    <section id="result-panel" class="cover" hidden><div class="panel book result-book" role="dialog" aria-modal="true" aria-labelledby="result-title"><div class="bookhead"><div class="eyebrow" id="result-kicker">ЛЕТОПИСЬ · ИТОГ БОЯ</div><h2 id="result-title"></h2></div><div class="bookbody"><figure id="homecoming" hidden><canvas width="720" height="232" aria-hidden="true"></canvas><figcaption><span>До</span><span>После</span></figcaption></figure><div id="result-seal" class="result-seal"></div><p id="resident" hidden></p><p id="result-text"></p><div id="result-reward" class="inset"></div><div id="arrival" hidden></div><button hidden id="meet" class="primary"></button><button hidden id="claim-result" class="secondary">Выбрать награду · можно позже</button><p id="result-next" hidden></p></div><div class="bookfoot"><button hidden id="retry-paid" class="secondary"></button><button hidden id="retry-team" class="secondary">Изменить отряд</button><button id="return" class="primary wide" disabled>Сохраняем…</button></div></div></section>
     <section id="collection-panel" class="cover" hidden><div class="panel book wide-panel" role="dialog" aria-modal="true" aria-labelledby="collection-title"><div class="bookhead panel-heading"><div><div class="eyebrow">ГЕРОИ И ДРУЖИНА</div><h2 id="collection-title">Герои сказания</h2></div><button id="collection-close" class="icon-button" aria-label="Закрыть отряд">×</button></div><div id="collection-body" class="bookbody"></div><div id="collection-footer" class="bookfoot"></div></div></section>
     <section id="workshop-panel" class="cover" hidden><div class="panel" role="dialog" aria-modal="true" aria-labelledby="workshop-title"><div class="panel-heading"><div><div class="eyebrow">ВОССТАНОВЛЕННОЕ МЕСТО</div><h2 id="workshop-title">Мастерская</h2></div><button id="workshop-close" class="icon-button" aria-label="Закрыть мастерскую">×</button></div><p><strong id="stock"></strong> · Выберите оружие для улучшения.</p><div id="upgrade-items"></div></div></section>
     <section id="guide-panel" class="cover" hidden>
