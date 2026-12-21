@@ -160,5 +160,5 @@ export function syncDialogFocus(): void {
   const cover=covers.at(-1), active=document.activeElement as HTMLElement|null;
   for(const node of document.querySelectorAll<HTMLElement>('#app > :not(.cover)'))node.inert=!!cover;
   for(const node of document.querySelectorAll<HTMLElement>('.cover'))node.inert=!!cover&&node!==cover;
-  if(cover&&!cover.contains(active))cover.querySelector<HTMLElement>('button:not(:disabled),select:not(:disabled),[tabindex]')?.focus({preventScroll:true});
+  if(cover&&!cover.contains(active))Array.from(cover.querySelectorAll<HTMLElement>('button:not(:disabled),select:not(:disabled),[tabindex]')).find(el=>el.getClientRects().length&&!el.closest('[inert]'))?.focus({preventScroll:true});
 }

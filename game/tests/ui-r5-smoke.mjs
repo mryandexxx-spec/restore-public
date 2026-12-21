@@ -104,7 +104,7 @@ try{
  await page.mouse.click(closeBox.x+closeBox.width/2,closeBox.y+closeBox.height/2);await until('native close across checkpoint ACK',s=>!s.saving&&!s.paused);
  assert.equal(await page.evaluate(()=>window.__closeCheckpointAtDown),true);assert.equal(await page.locator('#collection-panel').isHidden(),true);report.checks.push({name:'one native close tap during ordinary checkpoint ACK'});
  await page.locator('#explore').click({position:{x:8,y:8}});const scout=await until('scout',s=>s.phase==='scout');await both('scout');
- await page.locator('#scout-prepare').click();await page.locator('[data-ui="close"]').click();const returned=await snap();assert.equal(returned.phase,'scout');assert.equal(returned.view.encounter.id,scout.view.encounter.id);assert.deepEqual(returned.player,scout.player);
+ await page.locator('#scout-prepare').click();await page.locator('#collection-close').click();const returned=await snap();assert.equal(returned.phase,'scout');assert.equal(returned.view.encounter.id,scout.view.encounter.id);assert.deepEqual(returned.player,scout.player);
  await page.locator('#enter').click();await until('arena',s=>s.phase==='arena'&&!s.saving);await both('battle');
  // Rotation cancels a held real joystick pointer; no stuck motion after resize.
  const stick=await page.locator('#joystick').boundingBox();await page.mouse.move(stick.x+stick.width*.75,stick.y+stick.height/2);await page.mouse.down();await until('held movement',s=>s.controls.pointerActive);await page.setViewportSize({width:440,height:956});await page.mouse.up();await until('rotation input cleared',s=>!s.controls.pointerActive&&!s.controls.aiming);

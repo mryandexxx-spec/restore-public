@@ -178,3 +178,7 @@
 }
 #app #settings-panel.earth button[aria-pressed=true]:before,#app #settings-panel.earth [data-open]:after{display:inline;position:static;background:none;opacity:1}
 #app #settings-panel.earth button[aria-pressed=true]:before{color:inherit}
+#app .earth .identity .scene>.actor-preview{padding-bottom:44px}
+@media (orientation:portrait){
+ #app .earth .compact .scene>.actor-preview{padding-bottom:0}
+}

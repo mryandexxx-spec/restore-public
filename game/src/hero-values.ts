@@ -91,8 +91,8 @@ const properties:Record<string,string>={
  'skill-knot':'Откат первого навыка −','sun-bead':'Заряд от автоатаки +','herbal-amulet':'Своё лечение +','carved-charm':'Время щита или оберега +',
  blade:'III и V · дальность удара',staff:'III и V · дальность снаряда',bow:'III и V · скорость стрелы',
  'heavy-blade':'Медленный удар. III и V · шире сектор','ward-mirror':'III и V · дальность автоатаки',
- mirror:'III и V · дальность узора','composite-bow':'III и V · дальность. V · пробитие',
- 'fire-staff':'III и V · крупнее снаряд. V · всплеск'
+ mirror:'III и V · дальность узора','composite-bow':'III и V · дальность. V · автопопадание может пробить одну цель',
+ 'fire-staff':'III и V · крупнее снаряд. V · автопопадание может дать всплеск'
 };
 export function property(id:string,level=1){
  const info=properties[id]!;
