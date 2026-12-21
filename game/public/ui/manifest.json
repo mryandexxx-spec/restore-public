@@ -73,6 +73,14 @@
     "ui/symbols-a7b22379bbbd.svg": {
       "sha256": "a7b22379bbbd7c39840d3628bcbd681c034dd1dab482eec6f9fd5bf1f4243b8d",
       "bytes": 13409
+    },
+    "ui/valley-273a2e66a393.webp": {
+      "sha256": "273a2e66a393b6df719256e8466e024fa4f50271ab04f6d7648b6c065729cede",
+      "bytes": 84476,
+      "width": 960,
+      "height": 480,
+      "source": "art-masters/ui/valley.mjs",
+      "license": "RESTORE original"
     }
   }
 }

@@ -5,6 +5,7 @@ export const scoutStrip = {
   sha256:'8fe7a7469fe3dbc47736e44cfe111f0c6cb1b8a7b05ab0fbad036a4b7965e08b'
 };
 export const UI_ART = {
+  valley:'ui/valley-273a2e66a393.webp',
   'bestiary-scout':scoutStrip.file,
   'portrait-dobrynya': heroPortraits.dobrynya.file,
   'portrait-vasilisa': heroPortraits.vasilisa.file,

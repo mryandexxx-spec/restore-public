@@ -15,10 +15,15 @@ export const priceText=(s:Save,price:Price)=>Object.entries(price).map(([k,n])=>
 export const rarity=(id:string)=>starCost(id)===20?'Обычный':'Эпический';
 export const stars=(s:Save,id:string)=>'★'.repeat(s.growth!.book[id]!.star);
 export const styleName=(s:Save,id:string)=>['Без специализации',...styles[id]!][s.growth!.book[id]!.style]!;
-export const xpText=(s:Save,id:string)=>{
- const h=s.heroes[id]!,xp=s.growth!.book[id]!.xp;
- return 'Ур. '+h.level+' · '+xp+' / '+(thresholds[h.level]??'макс.')+' опыта';
-};
+export function progress(s:Save,id:string){
+ const level=s.heroes[id]!.level,total=s.growth!.book[id]!.xp;
+ const start=thresholds[level-1]!,end=thresholds[level]??start;
+ return {level,total,local:total-start,span:end-start,remaining:end-total};
+}
+export function xpText(s:Save,id:string){
+ const a=progress(s,id);
+ return 'Ур. '+a.level+' · '+(a.span?a.local+' / '+a.span+' опыта':'предел уровня');
+}
 const pct=(n:number)=>Math.round(n*100)+'%';
 const fmt=(n:number)=>Number(n.toFixed(2)).toLocaleString('ru');
 export function vital(c:Content,s:Save,id:string,full=false){

@@ -59,6 +59,7 @@ export class CollectionUI {
     this.hub=new HeroHub(body,footer,title,host);
     window.addEventListener('pagehide',()=>this.setVisible(false));
     const click = (event: Event) => {const target = (event.target as Element).closest<HTMLButtonElement>('[data-ui]');if(target&&!target.disabled)this.handle(target.dataset.ui!);};
+    footer.addEventListener('hub-back',()=>this.handle('back'));
     body.addEventListener('click',click);footer.addEventListener('click',click);
     body.addEventListener('change',event=>{const target=event.target as HTMLSelectElement;if(target.dataset.costume&&this.context&&!this.context.busy)this.host.act({type:'costume',heroId:target.dataset.costume,costume:target.value as 'forest'|'scarlet'});});
   }
