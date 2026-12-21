@@ -79,7 +79,7 @@ function growth(c:Content,s:Save,id:string){
  return block('Обучение',v.xpText(s,id)+' · в запасе '+s.balances.teaching,
   max?`<label>Опыт <input id="teach" inputmode="numeric" type="number" min="1" max="${max}" value="${next}"></label>`+btn('Обучить','teach'):level===10?'Достигнут предел уровня':'Опыт обучения дают победы')+
  block('Возвышение · '+v.stars(s,id),v.passive(c,s,id)+'<br>Фрагменты '+t.fragments+(t.star===1?' / '+cost:' · предел главы'),
- t.star===2?'':btn('Возвысить','star','secondary',t.fragments<cost)+(t.fragments<cost?'Награды на выбор'+(s.restoredIds.includes('q11-r1')?' и Дозор':' после разведки')+ (s.restoredIds.includes('q11-r5')?', Охота':''):''))+
+ t.star===2?'':btn('Возвысить','star','secondary',t.fragments<cost)+(t.fragments<cost?'Награды на выбор'+(c.encounters.some(e=>e.activity?.site==='q11-s1'&&s.restoredIds.includes(e.restorationId))?' и Дозор':' после разведки')+ (c.encounters.some(e=>e.activity?.site==='q11-s3'&&s.restoredIds.includes(e.restorationId))?', Охота':''):''))+
  block('Специализация',v.styleName(s,id)+(level<6?' · с уровня 6':' · смена бесплатна'),
  ['Без специализации',...styles[id]!].map((label,i)=>btn((i===t.style?'✓ ':'')+label+(i?' · '+v.trade[id]![i-1]:''),'style:'+i,'secondary',level<6||t.style===i)).join(''))+outfit(c,s,id);
 }
