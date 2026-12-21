@@ -1,3 +1,4 @@
+import {spawnHp} from './rhythm.js';
 import {resolved,startLog} from './resolution.js';
 import * as rules from './stats.js';
 import {recipes} from './equipment.js';
@@ -268,8 +269,8 @@ function spawnWave(s: GameState, encounter: EncounterDef, index: number): Enemy[
   const ids = encounter.waveSpawnIds?.[index];
   if (encounter.waveSpawnIds && !ids) throw new Error('Invalid wave index');
   return encounter.enemySpawns.filter(spawn => !ids || ids.includes(spawn.id)).map(spawn => {
-    const def = getDefinition(s.content.enemies, spawn.enemyId);
-    return { ...(encounter.arenaId===THICKET&&def.kind==='mob'?{watch:{mode:'guard' as const,last:{x:spawn.x,y:spawn.y},until:0}}:{}), id: 'enemy:' + encounter.id + ':' + spawn.id, definitionId: def.id, x: spawn.x, y: spawn.y, radius: def.radius, hp: def.maxHp, maxHp: def.maxHp, facing: { x: -1, y: 0 }, pose: 'idle' as const, poseTime: 0, poseRemaining: 0, kind: def.kind, ...(def.art?{art:def.art}:{}), ...(def.art==='bestiary'?{cycle:cycleFor(def.id)}:{}), color: def.color, damage: def.damage, attackCooldown: 1, telegraph: null };
+    const def = getDefinition(s.content.enemies, spawn.enemyId),hp=spawnHp(def.maxHp,!!s.progress.growth,encounter.id,spawn.id);
+    return { ...(encounter.arenaId===THICKET&&def.kind==='mob'?{watch:{mode:'guard' as const,last:{x:spawn.x,y:spawn.y},until:0}}:{}), id: 'enemy:' + encounter.id + ':' + spawn.id, definitionId: def.id, x: spawn.x, y: spawn.y, radius: def.radius, hp, maxHp: hp, facing: { x: -1, y: 0 }, pose: 'idle' as const, poseTime: 0, poseRemaining: 0, kind: def.kind, ...(def.art?{art:def.art}:{}), ...(def.art==='bestiary'?{cycle:cycleFor(def.id)}:{}), color: def.color, damage: def.damage, attackCooldown: 1, telegraph: null };
   });
 }
 // One committed lane determines both flanks, including after reload.

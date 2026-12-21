@@ -68,3 +68,22 @@ test('chapter closure, first recruit and remaining secret are distinct from an o
  assert.doesNotMatch(storyLine('q11-s6',true,end.restoredIds),/Василиса/);
  assert.match(storyLine('q11-s6',true,end.restoredIds,['vasilisa']),/Василиса/);
 })
+
+test('specific guardian durability stays out of old attempts and outside these two sites',async()=>{
+ const {Q2_LEDGER}=await import('../test-build/progression.js');
+ const {restoreBattle}=await import('../test-build/battle-resume.js');
+ const {practice}=await import('../test-build/practice.js');
+ for(const config of [Q2_LEDGER,undefined]){
+  const s=clear(fresh(config),1,{config});
+  const started=begin(s,'q11-s3',undefined,config);
+  const proof=started.session.attempt.resume,enemy=proof.enemies[0];
+  const base=c.enemies.find(e=>e.id===enemy.definitionId).maxHp;
+  assert.equal(enemy.maxHp,config?base:Math.round(base*1.35));
+  assert.ok(restoreBattle(c,toProgressView(started),proof));
+  const other=config?Math.round(base*1.35):base;
+  assert.throws(()=>restoreBattle(c,toProgressView(started),{...proof,enemies:[{...enemy,hp:other,maxHp:other}]}));
+  const done=play(started,{config});
+  const t=practice(c,done,done.checkpoint.point,'q11-s3',[{hero:'vanguard',item:'starter-vanguard'}]);
+  assert.equal(t.enemies[0].maxHp,enemy.maxHp);
+ }
+});

@@ -35,7 +35,7 @@ export function scoutTactic(encounter:EncounterDef,team:readonly string[]){
   if(encounter.id==='q11-s1'&&team.includes('yaga')&&team.includes('vanguard'))
     return encounter.threat+' Замедлите врага Ягой и ударьте волной Стража, чтобы открыть его для отряда.';
   if(encounter.id==='q11-s6')
-    return encounter.threat+' Вблизи зацепите две головы одним взмахом. Издали шагните поперёк огненного шара, затем стреляйте.';
+    return encounter.threat+' Вблизи зацепите две головы одним взмахом. Стрелкам стоит сначала выбрать голову «Выпад». От огненного шара уходите поперёк.';
   if(encounter.id==='hunt-trail'&&!team.includes('dobrynya'))
     return 'Уходите вбок от броска волколака. Зайдите за спину Лиха при замахе.';
   return encounter.threat;

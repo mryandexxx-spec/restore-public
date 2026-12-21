@@ -29,7 +29,7 @@ export function vital(c:Content,s:Save,id:string,full=false){
 }
 export function passive(c:Content,s:Save,id:string){
  const p=r.passiveFor(getDefinition(c.heroes,id),s);
- return p.name+' · '+({
+ return (id==='ivan'?'Следопыт':id==='yaga'?'Хозяйка леса':p.name)+' · '+({
  vanguard:'входящий урон −'+pct(p.amount),ranger:'интервал автоатак −'+pct(p.amount),warden:'урон автоатак +'+pct(p.amount),
  ivan:'после уклонения от угрозы следующий точный автоудар +'+pct(r.focusFactor(s,id)-1),
  yaga:'урон по скованной цели +'+pct(r.slowFactor(s,id)-1),
