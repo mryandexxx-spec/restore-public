@@ -1,3 +1,4 @@
+import type {Growth} from './growth.js';
 import { bodyHitProfiles } from './body-hit-data.js';
 import {waterWalls,type RiverShape} from './waterway.js';
 /** Public foundation fixtures. These values are demonstrators, not production balance. */
@@ -55,6 +56,7 @@ export interface Content {
 }
 /** A committed projection. The combat core never owns or changes persistent collection state. */
 export interface ProgressView {
+  growth?:Growth;
   regionId: string; point: Vec2; squad: string[]; activeHeroId: string;
   heroes: Record<string, { level: number }>;
   items: Record<string, { definitionId: string; level: number }>;

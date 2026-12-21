@@ -1,3 +1,4 @@
+import {recipes} from './equipment.js';
 import {heroMaxHp,ownedDamageScale,referenceAbility,skillReach} from './stats.js';
 export {ownedDamageScale,weaponLevelMultiplier,referenceAbility,skillReach} from './stats.js';
 import {THICKET,SEAL,SOURCE,echo,pulse,pursuit,engage,type Watch} from './thicket.js';
@@ -93,7 +94,7 @@ function validateProgress(content: Content, progress: ProgressView): void {
   }
   for (const [id, item] of Object.entries(progress.items)) {
     if (!validId(id) || !item || !level(item.level)) throw new Error('Invalid owned item');
-    getDefinition(content.weapons, item.definitionId);
+    if(!progress.growth||!recipes.some(r=>r.id===item.definitionId&&r.slot!=='weapon'))getDefinition(content.weapons, item.definitionId);
   }
   if (progress.costumes && Object.entries(progress.costumes).some(([id, costume]) => !progress.heroes[id] || !getDefinition(content.heroes, id).costumes?.includes(costume))) throw new Error('Invalid costume projection');
   const equipped = new Set<string>();

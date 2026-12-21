@@ -1,3 +1,8 @@
+import {ProgressionError,fail,record,integer,own} from './validation.js';
+export * from './validation.js';
+import {initializeGrowth,registerHero,grantVictory,develop,validateGrowth,type Develop,type Growth} from './growth.js';
+import {recipes} from './equipment.js';
+import {RULE_VERSION,thresholds,validateRates,firstAward} from './rewards.js';
 import {activityMode} from './chapter.js';
 import {canRecord,observations,scenes} from './story.js';
 import {activityAt,availableActivities,pool} from './activities.js';
@@ -10,10 +15,6 @@ import { DEFAULT_CONTENT, COMBAT_KIT, canApproachEncounter, canStand, getDefinit
 
 /** Durable game rules. No browser, renderer, payment SDK or storage dependency. */
 export const SAVE_SCHEMA = 2;
-export type GameErrorCode = 'invalid' | 'corrupt' | 'future-schema' | 'content-mismatch' | 'conflict' | 'mismatch' | 'balance' | 'reservation' | 'equipment' | 'busy' | 'session' | 'closed' | 'storage' | 'stale-build' | 'mock-disabled';
-export class ProgressionError extends Error {
-  constructor(public readonly code: GameErrorCode, message: string, cause?: unknown) { super(message, { cause }); this.name = 'ProgressionError'; }
-}
 export interface Checkpoint { regionId: string; point: Vec2; activeHeroId: string; squadIds: string[] }
 export interface Settings { fps: 30 | 60; sound: boolean; directClips?: boolean }
 export interface OwnedHero { level: number }
@@ -22,15 +23,15 @@ export interface Reservation { resourceId: string; amount: number; status: 'rese
 export interface AttemptRecord { edition?:3; encounterId:string; cost:number; defeatCost:number; status:'reserved'|'settled'|'released'; spent?:number; outcome?:'victory'|'defeat'|'retreat'; fault?:'invalid-battle-checkpoint' }
 // Set only at reservation. Before 0.1.14, attempts had no reward table tag.
 // Neither a new checkpoint nor a change of window can reprice a reserved battle.
-export interface AttemptState { runId:string; resume:BattleResume; rewardTable?:2 }
-export interface EncounterSession { id: string; encounterId: string; checkpoint: Checkpoint; attempt?:AttemptState }
+export interface AttemptState { runId:string; resume:BattleResume; rewardTable?:2|3 }
+export interface EncounterSession { target?:string; id: string; encounterId: string; checkpoint: Checkpoint; attempt?:AttemptState }
 export interface AttemptPolicy { resourceId:string; capacity:number; startingGrant:number; recoveryMs:number; cost:number; defeatCost:number }
 /** Reserved contracts for later systems: no summon or expedition settlement action in this build. */
 export interface TargetCounter { targetId: string; count: number }
 export interface CollectionCounters { pity: Record<string, number>; target: Record<string, TargetCounter> }
 export interface ExpeditionRun { id: string; formatId: string; stage: number; temporaryResources: Record<string, number>; temporaryEffects: string[] }
 export interface SaveSnapshot {
-  schema: 2; contentFamilyId: string; contentVersion: number; configId: string; configVersion: number;
+  growth?:Growth; schema: 2; contentFamilyId: string; contentVersion: number; configId: string; configVersion: number;
   revision: number; savedAt: number; checkpoint: Checkpoint; settings: Settings;
   heroes: Record<string, OwnedHero>; items: Record<string, OwnedItem>; equipment: Record<string, string>;
   restoredIds: string[]; rewardedIds: string[]; balances: Record<string, number>; reservations: Record<string, Reservation>;
@@ -41,7 +42,7 @@ export interface SaveSnapshot {
   offers?:Record<string,string[]>;
   energyAt?:number; attemptLedger?:Record<string,AttemptRecord>;
 }
-export interface LedgerConfig {
+export interface LedgerConfig { chapter?:true;
   id: string; version: number;
   resources: { id: string; initialAmount: number; introducedVersion?: number }[];
   upgrade: { resourceId: string; costPerLevel: number; maximumLevel: number };
@@ -57,13 +58,16 @@ export const DEMO_LEDGER: LedgerConfig = {
 };
 /** Qualification-only renewable resource; no production economy or paid replenishment. */
 export const Q2_LEDGER:LedgerConfig={...DEMO_LEDGER,version:2,resources:[...DEMO_LEDGER.resources,{id:'energy',initialAmount:20,introducedVersion:2}],attempts:{resourceId:'energy',capacity:20,startingGrant:20,recoveryMs:300000,cost:2,defeatCost:1}};
+export const CHAPTER_LEDGER:LedgerConfig={...Q2_LEDGER,chapter:true,version:RULE_VERSION,resources:[...Q2_LEDGER.resources,
+ ...['teaching','skill','craft'].map(id=>({id,initialAmount:0,introducedVersion:RULE_VERSION}))]};
 export type SaveAction =
+  | {type:'develop';change:Develop}
   | {type:'discover';key:string;checkpoint:Checkpoint}
   | { type: 'receive-combat-kit' }
   | { type: 'receive-starter-heroes' }
   | { type: 'costume'; heroId: string; costume: Costume }
   | { type: 'checkpoint'; checkpoint: Checkpoint }
-  | { type: 'begin-encounter'; sessionId: string; encounterId: string; checkpoint: Checkpoint; runId?:string }
+  | { type: 'begin-encounter'; target?:string; sessionId: string; encounterId: string; checkpoint: Checkpoint; runId?:string }
   | { type:'resume-encounter'; sessionId:string; runId:string }
   | { type:'checkpoint-battle'; sessionId:string; runId:string; resume:BattleResume }
   | { type: 'finish-encounter'; sessionId: string; outcome: 'victory' | 'defeat' | 'retreat' | 'interrupted'; runId?:string; proof?:BattleResume }
@@ -78,11 +82,6 @@ export interface Operation { id: string; expectedRevision: number; action: SaveA
 export interface Receipt { id: string; payload: string; revision: number; outcome: string; committedAt: number }
 export interface CommitResult { save: SaveSnapshot; receipt: Receipt; duplicate: boolean }
 
-type Data = Record<string, unknown>;
-export const record = (value: unknown): value is Data => value !== null && typeof value === 'object' && !Array.isArray(value);
-export const integer = (value: unknown): value is number => typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
-export const own = (value: object, key: string): boolean => Object.prototype.hasOwnProperty.call(value, key);
-export function fail(code: GameErrorCode, message: string): never { throw new ProgressionError(code, message); }
 export function checkId(value: unknown): asserts value is string { if (!validId(value)) fail('invalid', 'Invalid stable ID'); }
 export function timestamp(now: unknown): asserts now is number { if (!integer(now)) fail('invalid', 'Invalid wall-clock timestamp'); }
 export function canonical(value: unknown): string {
@@ -99,6 +98,10 @@ function validateSettings(value: unknown): asserts value is Settings {
 }
 export function validateConfig(config: LedgerConfig, content: Content = DEFAULT_CONTENT): void {
   if (!config || !validId(config.id) || !positiveInteger(config.version) || !Array.isArray(config.resources) || !config.resources.length) fail('invalid', 'Invalid ledger configuration');
+  if(config.chapter){
+    if(config.version!==RULE_VERSION||content.configId!=='restore-foundation'||!config.attempts)fail('invalid','Invalid campaign profile');
+    validateRates(content);
+  }
   const resources = new Set<string>();
   for (const resource of config.resources) {
     if (!resource || !validId(resource.id) || resources.has(resource.id) || !integer(resource.initialAmount) || !positiveInteger(resource.introducedVersion ?? 1) || (resource.introducedVersion ?? 1) > config.version) fail('invalid', 'Invalid resource definition');
@@ -154,7 +157,7 @@ export function validateSave(value: unknown, content: Content = DEFAULT_CONTENT,
   }
   for (const [id, item] of Object.entries(value.items)) {
     if (!validId(id) || !record(item) || !positiveInteger(item.level) || !validId(item.definitionId)) fail('corrupt', 'Invalid owned item');
-    if (!content.weapons.some(definition => definition.id === item.definitionId)) fail('content-mismatch', 'Owned weapon definition is unavailable');
+    if (!(config.chapter&&value.configVersion===RULE_VERSION&&recipes.some(r=>r.slot!=='weapon'&&r.id===item.definitionId))&&!content.weapons.some(definition => definition.id === item.definitionId)) fail('content-mismatch', 'Owned weapon definition is unavailable');
   }
   if (!uniqueIds(value.restoredIds) || !uniqueIds(value.rewardedIds)) fail('corrupt', 'Invalid restoration or reward ownership');
   if (value.restoredIds.some(id => !content.restorations.some(definition => definition.id === id)) || value.rewardedIds.some(id => !content.rewards.some(definition => definition.id === id))) fail('content-mismatch', 'Saved restoration or reward definition is unavailable');
@@ -164,6 +167,8 @@ export function validateSave(value: unknown, content: Content = DEFAULT_CONTENT,
     return parent?!rewarded.includes(parent):!content.encounters.some(e=>e.rewardId===id&&restored.includes(e.restorationId));
   })) fail('corrupt', 'Restoration and first-clear reward ownership disagree');
   const save = value as unknown as SaveSnapshot;
+  if(config.chapter&&save.configVersion===RULE_VERSION)validateGrowth(save,content);
+  else if(own(save,'growth')||config.chapter&&['skill','craft','teaching'].some(k=>own(save.balances??{},k)))fail('corrupt','Unexpected chapter fields');
   if(save.offers!==undefined){
    if(!record(save.offers))fail('corrupt','Invalid selection');
    for(const [site,ids] of Object.entries(save.offers)){
@@ -198,9 +203,14 @@ export function validateSave(value: unknown, content: Content = DEFAULT_CONTENT,
     validateCheckpoint(session.checkpoint, content, save);
     if (session.checkpoint.regionId !== encounter.regionId || canonical(session.checkpoint) !== canonical(save.checkpoint)) fail('corrupt', 'Encounter return point and world checkpoint disagree');
     readySquad(save);
+    if(save.growth&&encounter.activity){
+      if(!validId(session.target)||!own(save.heroes,session.target))fail('corrupt','Missing fragment recipient');
+    }else if(own(session,'target'))fail('corrupt','Unexpected fragment recipient');
+    if(save.growth&&encounter.tacticalRules&&(!record(session.attempt)||!record(session.attempt.resume)||session.attempt.resume.edition!==encounter.edition))fail('corrupt','Unexpected chapter edition');
+    if(save.growth&&!!encounter.tacticalRules!==!!session.attempt)fail('corrupt','Missing versioned attempt');
     if(session.attempt!==undefined){
       if(!config.attempts||!record(session.attempt)||!validId(session.attempt.runId)||encounter.tacticalRules!=='reference-v1')fail('corrupt','Invalid attempt session');
-      if(own(session.attempt,'rewardTable')&&session.attempt.rewardTable!==2)fail('corrupt','Unknown reward table');
+      if(save.growth?session.attempt.rewardTable!==RULE_VERSION:own(session.attempt,'rewardTable')&&session.attempt.rewardTable!==2)fail('corrupt','Unknown reward table');
       if(encounter.activity&&!(save.session!.attempt!.resume?.edition?
        availableActivities(content,save,encounter.activity.site).includes(encounter):
        !save.offers?.[encounter.activity.site]&&activityAt(content,save,encounter.activity.site)===encounter))fail('corrupt','Reserved activity is out of rotation');
@@ -230,6 +240,7 @@ export function initialSave(content: Content = DEFAULT_CONTENT, config: LedgerCo
     counters: { pity: {}, target: {} }, expedition: null
   };
   if(config.attempts){save.energyAt=now;save.attemptLedger={};}
+  if(config.chapter)initializeGrowth(save,content);
   validateSave(save, content, config); return save;
 }
 function validateAttemptLedger(save:SaveSnapshot,content:Content,policy:AttemptPolicy):void{
@@ -240,7 +251,7 @@ function validateAttemptLedger(save:SaveSnapshot,content:Content,policy:AttemptP
   if(a.edition!==undefined&&a.edition!==3)fail('corrupt','Unknown attempt edition');
    if(a.status==='reserved'){
    if(a.edition!==save.session?.attempt?.resume?.edition||
-      a.edition===3&&(save.session?.attempt?.rewardTable!==2||a.cost!==policy.cost||a.defeatCost!==policy.defeatCost))fail('corrupt','Attempt terms changed');
+      a.edition===3&&(save.session?.attempt?.rewardTable!==(save.growth?RULE_VERSION:2)||a.cost!==policy.cost||a.defeatCost!==policy.defeatCost))fail('corrupt','Attempt terms changed');
    if(save.session?.id!==id||!save.session.attempt||save.session.encounterId!==a.encounterId||a.spent!==undefined||a.outcome!==undefined||a.fault!==undefined)fail('corrupt','Orphan attempt reserve');
    held+=a.cost;
   }else if(a.status==='settled'){
@@ -309,11 +320,25 @@ function recruitFor(save:SaveSnapshot,content:Content,rewardId:string):boolean{
  if(!recruit||own(save.heroes,recruit.hero))return false;
  const item='recruit-'+recruit.hero;
  if(own(save.items,item))fail('conflict','Recruit item ID occupied');
- save.heroes[recruit.hero]={level:1};save.items[item]={definitionId:recruit.weapon,level:1};
+ save.heroes[recruit.hero]={level:1};if(save.growth)registerHero(save,recruit.hero,thresholds[3]);save.items[item]={definitionId:recruit.weapon,level:1};
  save.equipment[recruit.hero]=item;
  return true;
 }
 export function migrateSave(value:unknown,content:Content=DEFAULT_CONTENT,config:LedgerConfig=DEMO_LEDGER):{save:SaveSnapshot;migrated:boolean}{
+ if(config.chapter&&record(value)&&integer(value.configVersion)&&value.configVersion<RULE_VERSION){
+  if(record(value.items)&&Object.values(value.items).some(item=>record(item)&&['heavy-blade','ward-mirror'].includes(String(item.definitionId))))fail('corrupt','Unknown legacy weapon');
+  if(own(value,'growth'))fail('corrupt','Ambiguous migration');
+  const old=migrateSave(value,content,Q2_LEDGER);
+  if(old.save.session)return old;
+  const save=structuredClone(old.save);
+  for(const id of save.rewardedIds)recruitFor(save,content,id);
+  for(const r of config.resources)if(!own(save.balances,r.id))save.balances[r.id]=0;
+  initializeGrowth(save,content);
+  save.configVersion=RULE_VERSION;
+  save.contentVersion=content.configVersion;
+  if(!old.migrated)save.revision++;
+  validateSave(save,content,config);return {save,migrated:true};
+ }
  const prior=migratePreviousSave(value,content,config);
  const upgrade=config.attempts&&prior.save.configVersion<2;
  const save=structuredClone(prior.save);
@@ -328,7 +353,7 @@ export function migrateSave(value:unknown,content:Content=DEFAULT_CONTENT,config
  save.configVersion=config.version;validateSave(save,content,config);return{save,migrated:true};
 }
 export function toProgressView(save: SaveSnapshot): ProgressView {
-  return structuredClone({ regionId: save.checkpoint.regionId, point: save.checkpoint.point, squad: save.checkpoint.squadIds, activeHeroId: save.checkpoint.activeHeroId, heroes: save.heroes, items: save.items, equipment: save.equipment, restoredIds: save.restoredIds, rewardedIds: save.rewardedIds, ...(save.costumes ? { costumes: save.costumes } : {}) });
+  return structuredClone({ ...(save.growth?{growth:save.growth}:{}),regionId: save.checkpoint.regionId, point: save.checkpoint.point, squad: save.checkpoint.squadIds, activeHeroId: save.checkpoint.activeHeroId, heroes: save.heroes, items: save.items, equipment: save.equipment, restoredIds: save.restoredIds, rewardedIds: save.rewardedIds, ...(save.costumes ? { costumes: save.costumes } : {}) });
 }
 export function elapsedSince(savedAt: number, now = Date.now(), maximumMs = 86_400_000): { rawMs: number; elapsedMs: number; reason: 'normal' | 'clock-backward' | 'clamped' } {
   timestamp(savedAt); timestamp(now); timestamp(maximumMs);
@@ -346,6 +371,7 @@ function credit(save: SaveSnapshot, resourceId: string, amount: number): void {
 }
 function idle(save: SaveSnapshot): void { if (save.session || save.expedition) fail('busy', 'Collection changes require returning from combat'); }
 export function getUpgradeQuote(save: SaveSnapshot, itemId: string, config: LedgerConfig = DEMO_LEDGER): { resourceId: string; amount: number; nextLevel: number; available: boolean } {
+  if(save.growth)fail('invalid','Use chapter material quote');
   checkId(itemId); const item = own(save.items, itemId) ? save.items[itemId] : undefined;
   if (!item) fail('equipment', 'Upgrade requires an owned item');
   const amount = config.upgrade.costPerLevel * item.level;
@@ -374,6 +400,16 @@ function checkTrail(previous:BattleResume,next:BattleResume){
 export function applyAction(current: SaveSnapshot, action: SaveAction, content: Content = DEFAULT_CONTENT, config: LedgerConfig = DEMO_LEDGER, mockAllowed = false,now=current.savedAt): { save: SaveSnapshot; outcome: string } {
   validateSave(current, content, config);
   if (!record(action) || typeof action.type !== 'string') fail('invalid', 'Unknown progression action');
+  if(config.chapter&&!current.growth){
+    if(!current.session)fail('conflict','Load and migrate before writing');
+    const result=applyAction(current,action,content,Q2_LEDGER,mockAllowed,now);
+    if(!result.save.session){
+      const migrated=migrateSave(result.save,content,config);
+      migrated.save.revision=current.revision; // outer transaction owns the single revision
+      result.save=migrated.save;
+    }
+    return result;
+  }
   const save = structuredClone(current);timestamp(now);initializeAttempts(save,config);
   if(config.attempts)refreshEnergy(save,config.attempts,now);
   // Compatible resource additions start at zero on an existing save, never at the new-game grant.
@@ -381,16 +417,20 @@ export function applyAction(current: SaveSnapshot, action: SaveAction, content: 
   save.contentVersion = content.configVersion; save.configVersion = config.version;
   let outcome: string;
   switch (action.type) {
+    case 'develop': {
+      idle(save);outcome=develop(save,action.change,content);break;
+    }
     case 'receive-starter-heroes': {
       idle(save);let added=0;
       for(const heroId of content.starter.heroIds) if(!own(save.heroes,heroId)) {
         const definitionId=content.starter.equipment[heroId]!,itemId='starter-'+heroId;
         if(own(save.items,itemId))fail('conflict','Starter item ID is occupied');
-        save.heroes[heroId]={level:1};save.items[itemId]={definitionId,level:1};save.equipment[heroId]=itemId;added++;
+        save.heroes[heroId]={level:1};if(save.growth)registerHero(save,heroId);save.items[itemId]={definitionId,level:1};save.equipment[heroId]=itemId;added++;
       }
       outcome=added?'starter-heroes-received':'starter-heroes-already-owned';break;
     }
     case 'receive-combat-kit': {
+      if(save.growth)fail('invalid','Kit outside ordinary profile');
       idle(save);
       let added = 0;
       for (const definitionId of COMBAT_KIT) {
@@ -425,6 +465,10 @@ export function applyAction(current: SaveSnapshot, action: SaveAction, content: 
       if (!canApproachEncounter(action.checkpoint.point, encounter)) fail('session', 'Move to the encounter before entering');
       save.checkpoint = copyCheckpoint(action.checkpoint); readySquad(save);
       save.session = { id: action.sessionId, encounterId: encounter.id, checkpoint: copyCheckpoint(save.checkpoint) };
+      if(save.growth&&encounter.activity){
+        if(!validId(action.target)||!own(save.heroes,action.target))fail('invalid','Choose an owned hero');
+        save.session.target=action.target;
+      }else if(own(action,'target'))fail('invalid','Unexpected target');
       if(config.attempts&&activityMode(encounter)!=='prologue'){
         const p=config.attempts;checkId(action.runId);
         if(own(save.attemptLedger!,action.sessionId))fail('session','Attempt ID already used');
@@ -432,7 +476,7 @@ export function applyAction(current: SaveSnapshot, action: SaveAction, content: 
         const resume=initialBattle(content,toProgressView(save),encounter.id);
         save.balances[p.resourceId]!-=p.cost;
         save.attemptLedger![action.sessionId]={...(encounter.edition?{edition:encounter.edition}:{}),encounterId:encounter.id,cost:p.cost,defeatCost:p.defeatCost,status:'reserved'};
-        save.session.attempt={runId:action.runId,resume,rewardTable:2};
+        save.session.attempt={runId:action.runId,resume,rewardTable:save.growth?RULE_VERSION:2};
         observeBattle(save,resume);
       }
       outcome='encounter-entered';break;
@@ -488,29 +532,31 @@ export function applyAction(current: SaveSnapshot, action: SaveAction, content: 
       }else if(action.runId!==undefined||action.proof!==undefined)fail('invalid','Legacy encounter has no attempt proof');
       save.checkpoint = structuredClone(save.session.checkpoint);
       if (action.outcome === 'victory') {
+        if(save.growth)grantVictory(save,content);
         if(encounter.activity){
           if(!save.session.attempt||!save.rewardedIds.includes(encounter.rewardId))fail('session','Activity requires a cleared site and proof');
           const legacySupplies=encounter.id==='watch'?1:2;
-          credit(save,'supplies',save.session.attempt.rewardTable===2?encounter.activity.supplies:legacySupplies);
+          if(!save.growth)credit(save,'supplies',save.session.attempt.rewardTable===2?encounter.activity.supplies:legacySupplies);
           outcome='activity-clear';
         }else if (save.rewardedIds.includes(encounter.rewardId)) outcome = 'already-claimed';
         else {
           const reward = getDefinition(content.rewards, encounter.rewardId);
-          for (const [resourceId, amount] of Object.entries(reward.resources)) credit(save, resourceId, amount);
+          if(!save.growth)for (const [resourceId, amount] of Object.entries(reward.resources)) credit(save, resourceId, amount);
           recruitFor(save,content,reward.id);
           save.rewardedIds.push(reward.id); if (!save.restoredIds.includes(encounter.restorationId)) save.restoredIds.push(encounter.restorationId);
           outcome = 'first-clear';
         }
-        if(action.proof?.arenaId===THICKET&&action.proof.visitedPlaces.includes('secret')&&!save.rewardedIds.includes(CACHE)){
+        if(!encounter.activity&&action.proof?.arenaId===THICKET&&action.proof.visitedPlaces.includes('secret')&&!save.rewardedIds.includes(CACHE)){
           const bonus=getDefinition(content.rewards,CACHE);
           if(bonus.bonusFor!==encounter.rewardId)fail('invalid','Wrong secret entitlement');
-          credit(save,'supplies',save.session.attempt?.rewardTable===2?bonus.resources.supplies!:1);
+          credit(save,'supplies',save.growth?firstAward(CACHE).resources.supplies:save.session.attempt?.rewardTable===2?bonus.resources.supplies!:1);
           save.rewardedIds.push(CACHE);
         }
       } else outcome = 'encounter-' + action.outcome;
       save.session = null; break;
     }
     case 'equip': {
+      if(save.growth)fail('invalid','Use slot transfer');
       idle(save); checkId(action.heroId);
       if (!own(save.heroes, action.heroId)) fail('equipment', 'Hero is not owned');
       if (action.itemId === null) {
@@ -529,6 +575,7 @@ export function applyAction(current: SaveSnapshot, action: SaveAction, content: 
       idle(save); validateSquad(action.squadIds, action.activeHeroId, save.heroes, content);
       save.checkpoint.squadIds = [...action.squadIds]; save.checkpoint.activeHeroId = action.activeHeroId; readySquad(save); outcome = 'squad'; break;
     case 'upgrade-item': {
+      if(save.growth)fail('invalid','Use material quote');
       idle(save);
       if (!content.restorations.some(restoration => restoration.kind === 'workshop' && save.restoredIds.includes(restoration.id))) fail('equipment', 'Restore a workshop before improving equipment');
       const quote = getUpgradeQuote(save, action.itemId, config);
