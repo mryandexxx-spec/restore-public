@@ -571,7 +571,7 @@ function hurtPlayer(s: GameState, damage: number, sourceId: string, move?:Move):
   }
   const passive = rules.passiveFor(getActiveHero(s),s.progress);
   let amount = Math.max(1, Math.round(damage * (passive.kind === 'guard' && (!s.tactics || s.activeHeroId !== 'yaga') ? 1 - passive.amount : 1)));
-  const kind=move?patterns[move].kind:source?.kind!=='object'&&source&&getDefinition(s.content.enemies,source.definitionId).attackVisual==='blade'?'melee':undefined;
+  const kind=move?patterns[move].kind:source?.kind==='object'?'field':'melee';
   const armor=rules.protection(s.progress,s.activeHeroId,kind);
   if(armor){
     const unprotected=amount;
@@ -580,7 +580,7 @@ function hurtPlayer(s: GameState, damage: number, sourceId: string, move?:Move):
     if(amount<unprotected)signal(s,'Доспех сберёг '+(unprotected-amount)+' ОЗ',3);
   }
   let retaliation:Enemy|undefined,absorbed=0;
-  if((!move||patterns[move].kind==='melee') && s.tactics && source && source.kind!=='object' && (combat.parryUntil??0)>s.tick){
+  if(kind==='melee' && s.tactics && source && source.kind!=='object' && (combat.parryUntil??0)>s.tick){
     const reduced=Math.round(amount*rules.parryFraction(s.progress,s.activeHeroId));
     if(reduced<amount){
     parry(s);
@@ -785,7 +785,7 @@ function gesture(s:GameState, hit:PendingHit, clip:'sword'|'cast', count:number,
 /** Shared tap/drag geometry. Cooldowns, release and contact remain owned by step. */
 function castGeometry(s:GameState, which:AimSkill|'auto', weapon:WeaponDef) {
   const hero=s.tactics?s.activeHeroId:null;
-  let coneCos=which==='ability1'?(weapon.kind==='blade'?.2:.82):which==='ultimate'?.1:-1;
+  let coneCos=which==='ability1'?rules.firstCone(weapon.kind):which==='ultimate'?.1:-1;
   let ranged=which!=='ability2' && projectileSpec(weapon)!==null;
   let count=which==='ultimate'?3:which==='auto'?1:2;
   let pattern:ShotPattern=which==='ultimate'?'fan':which==='auto'?'single':'parallel';

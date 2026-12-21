@@ -180,6 +180,7 @@ function durable(value) {
   return {
     balances: progress.balances, restoredIds: progress.restoredIds, rewardedIds: progress.rewardedIds,
     items: progress.items, equipment: progress.equipment, checkpoint: progress.checkpoint,
+    heroes: progress.heroes, growth: progress.growth, configVersion: progress.configVersion,
     settings: progress.settings, session: progress.session,
   };
 }

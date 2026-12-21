@@ -303,7 +303,17 @@ async function probeRealCheckpointSwapGate(){
 }
 async function referenceRetreat(){
  const before=await snap(),session=before.progress.session.id;
- await page.locator('#retreat').click();
+ const hold=before.player.heroId==='ivan';
+ if(hold)await page.evaluate(()=>{window.__holdMapCheckpoint=true;});
+ try{
+  if(hold)await page.waitForFunction(()=>window.__mapCheckpointHeld&&window.restoreGame.snapshot().saving,null,{timeout:10000});
+  await page.locator('#retreat').click();
+  if(hold){
+   const intent=await snap();
+   assert.ok(intent.saving&&intent.result?.kind==='retreat'&&!intent.result.committed);
+   assert.equal(intent.progress.session.id,session);
+  }
+ }finally{if(hold)await page.evaluate(()=>{window.__holdMapCheckpoint=false;window.__mapCheckpointHeld=false;});}
  const done=await until('reference retreat committed',s=>s.result?.kind==='retreat'&&s.result.committed);
  assert.equal(done.progress.attemptLedger[session].spent,done.progress.attemptLedger[session].cost);
  assert.deepEqual(done.progress.restoredIds,before.progress.restoredIds);assert.deepEqual(done.progress.rewardedIds,before.progress.rewardedIds);
@@ -315,10 +325,20 @@ async function probeKits(){
  await referenceRetreat();await lead('ivan');await enter('q11-s1');
  // Start at the real spawn, at ranged distance. Do not walk into the enemy's
  // strike before testing a released projectile; interruptions retain their tests.
- await page.locator('#ability1').click();
+ // Preflight both centres before starting the combo. One native press each,
+ // without waiting for layout stability during a live interrupt window.
+ const points=await page.evaluate(()=>['ability1','ability2'].map(id=>{
+  const button=document.getElementById(id),r=button.getBoundingClientRect();
+  const x=r.left+r.width/2,y=r.top+r.height/2;
+  if(button.disabled||!button.contains(document.elementFromPoint(x,y)))throw Error('Unavailable skill '+id);
+  return [x,y];
+ }));
+ await page.mouse.click(...points[0]);
  const marked=await until('released arrows actually mark',s=>s.enemies.some(e=>e.hp>0&&e.status?.markUntil>s.tick));
  const victim=marked.enemies.find(e=>e.hp>0&&e.status?.markUntil>marked.tick);
- await page.locator('#ability2').click();
+ assert.equal(marked.player.heroId,'ivan');
+ assert.ok(marked.view.canAbility2);
+ await page.mouse.click(...points[1]);
  await until('precision consumes existing mark at contact',s=>s.enemies.some(e=>e.id===victim.id&&e.hp<victim.hp&&e.status?.markUntil===0));
  await record('Ivan real mark and precision reaction');
  await referenceRetreat();await lead('yaga');await enter('q11-s1');

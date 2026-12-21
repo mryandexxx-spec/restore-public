@@ -1,5 +1,5 @@
 import {chapter} from './chapter.js';
-import {heroMaxHp} from './stats.js';
+import {heroMaxHp,readiness} from './stats.js';
 import {conversation,storyPage} from './story-ui.js';
 import {displayBattle} from './battle-display.js';
 import {chapterGuide,worldDestination} from './map-navigation.js';
@@ -107,6 +107,9 @@ let commitTask:Promise<void> = Promise.resolve();
 
 function backgroundCheckpoint(): boolean { return saving && pending?.operation.action.type === 'checkpoint' && state?.phase === 'world'; }
 function backgroundBattle():boolean{return saving&&pending?.operation.action.type==='checkpoint-battle'&&state?.phase==='arena';}
+// As with a terminal hit, freeze the result immediately. Only finishEncounter
+// after the in-progress checkpoint returns its durable revision.
+function canRetreat(){return state?.phase==='arena'&&inputEnabled()&&(canAct()||backgroundBattle())}
 function canReadMap():boolean{return ready&&!updateHold&&!error&&!disposed&&(canAct()||backgroundCheckpoint()||backgroundBattle());}
 function paused(): boolean { return updateHold || userPaused || !!modal || document.hidden || !ready || !!error || (saving && !backgroundCheckpoint()&&!backgroundBattle()) || disposed; }
 function inputEnabled(): boolean { return !paused() && !!state && (state.phase === 'world' || state.phase === 'arena'); }
@@ -520,7 +523,7 @@ function updateUI(): void {
   const label=extra?outingName(extra):'Повтор';
   text('explore', view.canScout ? (repeat?'Разведать · '+label:scenes[view.encounter!.id]?.action??'Разведать') : 'Подойдите к цели');
   show('workshop-open', state.phase === 'world' && !!view.service); button('workshop-open').disabled = !canAct() || userPaused || !!modal;
-  show('cancel-aim', !!view.aim); button('retreat').disabled = !canAct() || !!modal || userPaused;
+  show('cancel-aim', !!view.aim); button('retreat').disabled = !canRetreat();
   text('collection-open',save.growth&&unclaimed(save).length?'Герои · '+unclaimed(save).length:'Герои');
   button('collection-open').disabled = !view.canEquip || !canAct() || userPaused;
   button('guide-open').disabled=button('collection-open').disabled;
@@ -532,9 +535,9 @@ function updateUI(): void {
     const control=button(key),name=skillIcons[view.hero.id]![j]!;
     const use=control.querySelector('use')!,href=artURL('symbols')+'#'+(['wave','ward','bulwark','charms','circlecharm','vortex','doublearrow'].includes(name)?'r5-':'')+name;
     if(use.getAttribute('href')!==href)use.setAttribute('href',href);
-    const progress=key==='ultimate'?view.ultimate/view.ultimateMax:1-view.cooldowns[key]/Math.max(.001,view.hero.skills[key].cooldown);
-    const fill=Math.max(0,Math.min(1,progress))*100+'%';if(control.style.getPropertyValue('--progress')!==fill)control.style.setProperty('--progress',fill);
     const ability=getAbility(state,key);
+    const progress=key==='ultimate'?view.ultimate/view.ultimateMax:readiness(view.cooldowns[key],ability);
+    const fill=Math.max(0,Math.min(1,progress))*100+'%';if(control.style.getPropertyValue('--progress')!==fill)control.style.setProperty('--progress',fill);
     const label=view.hero.id==='ivan'?ability.name:skillLabels[view.hero.id]?.[j]??ability.name;
     if(control.querySelector('span')!.textContent!==label)control.querySelector('span')!.textContent=label;
     const preview=combat?(view.aim?.skill===key?aim:skillPreview(state,key)):null;
@@ -803,7 +806,7 @@ for(const id of ['meet','claim-result'])button(id).onclick=async()=>{
  }
 };
 button('return').addEventListener('click', returnToWorld);
-button('retreat').addEventListener('click', () => { if (canAct() && state && command(state, { type: 'retreat' })) { resetInputs(); finishEncounter(); updateUI(); } });
+button('retreat').addEventListener('click', () => { if (canRetreat() && state && command(state, { type: 'retreat' })) { resetInputs(); finishEncounter(); updateUI(); } });
 button('cancel-aim').addEventListener('click', () => controls.cancelAim());
 button('collection-open').addEventListener('click', () => { if (state && getView(state).canEquip) { collectionUI.open('collection'); openModal('collection'); } });
 button('scout-prepare').addEventListener('click', () => { collectionUI.open('squad');openModal('collection'); });

@@ -71,7 +71,7 @@ export function skillText(c:Content,s:Save,id:string,key:Skill){
  }
  if(id==='dobrynya'&&!idx)lines.push(fmt(r.parryTicks(s,id)/60)+' с, проходит '+pct(r.parryFraction(s,id))+' урона');
  if(id==='yaga'&&idx===1)lines.push('радиус '+r.charmRadius(s,id));
- if(id==='warden'&&!idx)lines.push('порог сектора '+fmt(r.sector(s,id,key,0,false)));
+ if(id==='warden'&&!idx)lines.push('сектор '+Math.round(Math.acos(r.sector(s,id,key,r.firstCone('blade'),false))*360/Math.PI)+'°');
  if(id==='vasilisa'&&idx===2)lines.push('усиление '+fmt(r.feastTicks(s,id)/60)+' с');
  if(id==='vasilisa'&&idx===1||id==='ivan'&&!idx)lines.push('Метка '+r.markTicks(s,id)/60+' с');
  if(k.cooldown)lines.push('откат '+fmt(k.cooldown)+' с');

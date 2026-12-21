@@ -127,3 +127,34 @@ test('three slots, authored gates, specs and offensive ranks share the actual pr
  for(const s of [a,b]){cast(s,'ability1');tick(s,10)}
  assert.ok(resolutions(b).counts.hit>resolutions(a).counts.hit);
 });
+
+import {skillText} from '../test-build/hero-values.js';
+import {readiness} from '../test-build/stats.js';
+test('chainmail protects wolf contact independently of art but not the thicket pulse',()=>{
+ for(const object of [false,true]){
+  const damage=[];
+  for(const armor of [false,true]){
+   const s=fixture('ranger'),e=s.enemies[0];
+   Object.assign(e,object?{definitionId:'thicket-heart',kind:'object',art:'source'}:{definitionId:'volkolak',art:'wolf',damage:24});
+   if(armor){
+    s.progress.items.coat={definitionId:'chainmail',level:5};
+    s.progress.growth.armor.ranger='coat';
+   }
+   const before=s.player.hp;strike(s);
+   assert.ok(before>s.player.hp);
+   damage.push(before-s.player.hp);
+  }
+  if(object)assert.equal(damage[1],damage[0]);
+  else assert.deepEqual(damage,[24,20]);
+ }
+});
+test('skill card angle and progress dial agree with the committed cast',()=>{
+ const s=fixture('warden');
+ cast(s,'ability1');
+ const angle=Math.round(Math.acos(s.pendingHits[0].coneCos)*360/Math.PI);
+ assert.equal(angle,174);
+ assert.ok(skillText(c,{...source,...s.progress},'warden','ability1').includes('сектор '+angle+'°'));
+ const ranger=fixture('ranger'),a=getAbility(ranger,'ability1');
+ assert.ok(a.cooldown<c.heroes.find(h=>h.id==='ranger').skills.ability1.cooldown);
+ assert.equal(readiness(a.cooldown/2,a),.5);
+});

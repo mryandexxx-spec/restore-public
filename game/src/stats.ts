@@ -71,6 +71,8 @@ export function autoCone(p:Loadout,id:string){
  const w=weaponOf(p,id);
  return w.definitionId==='heavy-blade'?.02-.07*tier(w.level):.15;
 }
+export const firstCone=(kind:WeaponDef['kind'])=>kind==='blade'?.2:.82;
+export const readiness=(remaining:number,ability:SkillDef)=>1-remaining/Math.max(.001,ability.cooldown);
 export function sector(p:Loadout,id:string,key:AimSkill,base:number,empowered:boolean){
  if(key!=='ability1')return base;
  if(id==='warden')return base+style(p,id)*.12-(mastery(p,id,key)?.15:0);

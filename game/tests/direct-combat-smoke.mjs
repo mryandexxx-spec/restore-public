@@ -55,7 +55,9 @@ async function picture(name) {
 }
 async function loadout(weapon, costume) {
   await click('#collection-open');
-  await chooseEquipment(page, 'ranger', weapon === 'staff' ? 'spare-staff' : 'probe-' + weapon);
+  const wanted=weapon === 'staff' ? 'spare-staff' : 'probe-' + weapon;
+  // A costume-only change keeps the already equipped item out of the replacement list.
+  if ((await snapshot()).progress.equipment.ranger !== wanted) await chooseEquipment(page, 'ranger', wanted);
   await wait('equipment ACK', v => !v.saving && v.progress.equipment.ranger === (weapon === 'staff' ? 'spare-staff' : 'probe-' + weapon));
   await chooseCostume(page, 'ranger', costume);
   await wait('costume ACK', v => !v.saving && v.progress.costumes?.ranger === costume);
