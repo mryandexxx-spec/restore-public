@@ -16,7 +16,7 @@ import { isFactoryHero } from './factory-content.js';
 import { FOREST_FLOOR_COLOR } from './landscape-edge.js';
 import {drawSeal} from './arena-scenery.js';
 import Phaser from 'phaser';
-import { getZone, getWeapon, getView, isWardAbsorption, skillPreview, getSkillRange, charmPlacement, CHARM_RADIUS, type Actor, type Enemy, type GameState, type MovementPort, type Rect, type Vec2 } from './core.js';
+import { getZone, getWeapon, getView, isWardAbsorption, skillPreview, getSkillRange, charmPlacement, zoneRadius, aimSector, type Actor, type Enemy, type GameState, type MovementPort, type Rect, type Vec2 } from './core.js';
 import { getDefinition } from './content.js';
 import { BODY_ATLAS, BODY_SCALE, BODY_HANDS, BODY_FOOT_Y, BODY_FRAME_HEIGHT, ISO_X, ISO_Y, preloadActors, project, screenToWorldInput, bodyFrame } from './assets.js';
 import { WORLD_ASSETS, preloadWorldAssets, worldAssetsReady } from './world-assets.js';
@@ -507,7 +507,17 @@ export function createRenderer(host: HTMLElement, options: RendererOptions): Ren
         const end=project(point.x,point.y),color=preview.status==='ready'?0xb4ffda:preview.status==='blocked'?0xff896b:0xffca71;
         if(preview.status!=='support'&&preview.status!=='locked'){
           this.effects.lineStyle(5,color,.75).lineBetween(p.x,p.y,end.x,end.y).fillStyle(color,.9).fillCircle(end.x,end.y,6);
-          if(charm)this.effects.lineStyle(3,color,.9).strokeEllipse(end.x,end.y,CHARM_RADIUS*2*ISO_X*Math.SQRT2,CHARM_RADIUS*2*ISO_Y*Math.SQRT2);
+          const sector=aimSector(s,s.aim.skill);
+          if(!charm&&sector!==null&&s.progress.growth){
+            const angle=Math.atan2(s.aim.direction.y,s.aim.direction.x);
+            const arc=Array.from({length:29},(_,i)=>{
+              const a=angle-sector+i*sector/14;
+              return project(s.player.x+Math.cos(a)*range,s.player.y+Math.sin(a)*range);
+            });
+            const line=this.effects.lineStyle(2,color,.63);let previous=p;
+            for(const q of [...arc,p]){line.lineBetween(previous.x,previous.y,q.x,q.y);previous=q;}
+          }
+          if(charm)this.effects.lineStyle(3,color,.9).strokeEllipse(end.x,end.y,zoneRadius(s)*2*ISO_X*Math.SQRT2,zoneRadius(s)*2*ISO_Y*Math.SQRT2);
         }
       }
       this.heroFoot=s.phase==='arena'?p:null;

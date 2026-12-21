@@ -7,6 +7,7 @@ export interface Projectile extends Vec2 {
   emitter: { x: number; y: number }; // Presentation offset, never collision geometry.
   visualSpan?: number; // Release-time predicted contact distance; cosmetic, never homing.
   contactTag?: ContactTag;
+  pierced?:string;
   tacticalTier?: 'auto' | 'skill' | 'ultimate';
 }
 export interface ProjectileContact {
