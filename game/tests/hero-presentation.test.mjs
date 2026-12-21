@@ -51,3 +51,22 @@ test('Five ranks, ward rather than auto scaling, forge service independent from 
  assert.equal(craftQuote('composite-bow',['q11-r3']).available,false);
  assert.equal(craftQuote('composite-bow',['q11-r3','q11-r5']).available,true);
 });
+
+import {links} from '../test-build/battle-status.js';
+test('Contact descriptions follow grip, control immunity and both directions of known links',()=>{
+ const s=direct();
+ const ultimate=(id,key)=>skillText(c,fitting(s,id,key,1),id,'ultimate');
+ for(const id of ['ivan','ranger']){
+  assert.match(ultimate(id,'composite-bow'),/одиночные стрелы подряд/);
+  assert.match(ultimate(id,'bow'),/веер/);
+ }
+ assert.match(skillText(c,s,'dobrynya','ability1'),/ответ до .* без преграды .*урон до защиты .*Метка 5 с/);
+ for(const id of ['vanguard','yaga'])assert.match(skillText(c,s,id,'ultimate'),/обычных врагов вне защиты от контроля/);
+ for(const id of ['dobrynya','ivan']){
+  const link=links(s.heroes,id,'mark');
+  assert.ok(link.own&&link.receives.includes('vasilisa'));
+  assert.ok(!link.passes.includes('vasilisa'));
+ }
+ assert.deepEqual(links(fresh().heroes,'ivan','mark').receives,[]);
+ assert.deepEqual(links(s.heroes,'yaga','slow').passes.sort(),['dobrynya','vanguard']);
+});

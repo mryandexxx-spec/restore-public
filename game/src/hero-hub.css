@@ -182,3 +182,11 @@
 @media (orientation:portrait){
  #app .earth .compact .scene>.actor-preview{padding-bottom:0}
 }
+#app .earth .profile-role{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center}
+#app .earth .profile-role+button{flex:none}
+@media (orientation:landscape) and (max-height:400px){
+ #app .earth .identity .scene{height:36dvh}
+}
+@media (orientation:portrait) and (max-height:735px){
+ #app .earth .identity:not(.compact) .scene{height:25dvh}
+}

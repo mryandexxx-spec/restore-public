@@ -22,6 +22,17 @@ export const symbols={
  seal:['Печать','поддерживает повторный импульс',0xf3afff,'2,4 10,4 10,11 2,11 2,4|4,4 4,1 8,1 8,4'],
  echo:['Эхо','готовится повторный удар',0xffb48a,'2,3 5,6 2,9|6,1 10,6 6,11']
 } as const;
+export const combos:Record<string,['mark'|'slow','ability1'|'ability2'|'ultimate'][]>={
+ ivan:[['mark','ability2']],dobrynya:[['mark','ability2'],['slow','ultimate']],vanguard:[['slow','ability1']]
+};
+export const setters:Record<'mark'|'slow',string[]>={mark:['ivan','dobrynya','vasilisa'],slow:['yaga']};
+export function links(owned:Record<string,unknown>,id:string,sign:'mark'|'slow'){
+ const starts=setters[sign].filter(h=>owned[h]);
+ const ends=Object.keys(combos).filter(h=>owned[h]&&combos[h]!.some(([tag])=>tag===sign));
+ return {own:starts.includes(id)&&ends.includes(id),
+  receives:ends.includes(id)?starts.filter(h=>h!==id):[],
+  passes:starts.includes(id)?ends.filter(h=>h!==id):[]};
+}
 export type Sign=keyof typeof symbols;
 export type Badge={id:Sign,ticks?:number,hp?:number,source?:string};
 export const strokes=Object.fromEntries(Object.entries(symbols).map(([k,v])=>[k,v[3].split('|').map(line=>line.split(' ').map(p=>p.split(',').map(Number))) ])) as Record<Sign,number[][][]>;

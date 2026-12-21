@@ -30,6 +30,10 @@ export function skillReach(heroId: string, weapon: WeaponDef, which: AimSkill, s
 
 type Loadout=Pick<ProgressView,'heroes'|'items'|'equipment'|'growth'>;
 export const CHARM_RADIUS=105;
+export const vortexTicks=36;
+export const controlLockTicks=180;
+export const counterDamage=(scale:number)=>Math.round(24*scale);
+export const sequentialShot=(key:AimSkill|'auto',w:WeaponDef)=>key==='ultimate'&&w.appearance==='composite';
 export const weaponOf=(p:Loadout,id:string)=>p.items[p.equipment[id]!]!;
 const trained=(p:Loadout,id:string)=>p.growth?.book[id];
 export function mastery(p:Loadout,id:string,key:AimSkill){return trained(p,id)?.ranks[key]===3}

@@ -62,7 +62,9 @@ for(const reverse of [false,true]){
  await ui('gear:armor');await ui('manage:craft');await ui('craft:padded-coat');await ack();await ui('pick:made-1');await ack();
  await ui('go:growth');await page.locator('#teach').fill('180');await ui('teach');await ack();
  await click('#hub-back');await click('#hub-back');await ui('go:claims');if(!reverse)await audit('claims');
- await ui('claim:shards-q11-first-s1:'+id);await ack();
+ await ui('claim:shards-q11-first-s1:'+id);
+ assert.equal(await page.locator('#collection-body>h3').textContent(),c.heroes.find(h=>h.id===id).name);
+ await ack();
  await page.reload();await waitForControlledBoot(page,60000);await click('#collection-open');await ui('go:claims');
  assert.equal(await page.locator('[data-ui^="claim:shards-q11-first-s1:"]').count(),0);
  for(const [k,item] of [['shards-q11-first-s3',id],['shards-q11-first-s4',id],['q11-first-s3','heavy-blade'],['q11-first-s4','ward-mirror'],['first-wing','skill-knot']]){

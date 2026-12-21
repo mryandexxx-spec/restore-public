@@ -45,6 +45,16 @@ function detail(c:Content,s:Save,id:string){
  const key=s.equipment[id];
  return family(c,s,id)+' · '+(key?definition(s.items[key]!.definitionId).name:'нужно оружие');
 }
+function subject(c:Content,s:Save,d:Develop){
+ if(d.kind==='claim')return s.heroes[d.choice]?name(c,d.choice):definition(d.choice).name;
+ if(d.kind==='craft')return definition(d.definition).name+' · в запас';
+ if(d.kind==='improve'){
+  const item=definition(s.items[d.item]!.definitionId);
+  const owners=slots(s,item.slot),owner=Object.keys(owners).find(h=>owners[h]===d.item);
+  return item.name+' · '+(owner?name(c,owner):'В запасе');
+ }
+ return name(c,d.hero);
+}
 function describe(c:Content,s:Save,op:SaveAction,id:string){
  if(op.type==='squad')return s.checkpoint.squadIds.map(h=>detail(c,s,h)+(h===s.checkpoint.activeHeroId?' · ведущий':'')).join('<br>');
  if(op.type!=='develop')return '';
@@ -52,7 +62,7 @@ function describe(c:Content,s:Save,op:SaveAction,id:string){
  switch(d.kind){
  case 'claim':{
   const key='choice-'+d.key;
-  if(s.heroes[d.choice])return name(c,d.choice)+' · фрагменты '+s.growth!.book[d.choice]!.fragments+' / '+starCost(d.choice)+' · '+v.passive(c,s,d.choice);
+  if(s.heroes[d.choice])return source(d.key.replace('shards-',''))+'<br>'+name(c,d.choice)+' · фрагменты '+s.growth!.book[d.choice]!.fragments+' / '+starCost(d.choice)+' · '+v.passive(c,s,d.choice);
   return s.items[key]?v.itemText(s,key):source(d.key)+' · Один предмет на выбор';
  }
  case 'craft':return definition(d.definition).name+' I · '+v.property(d.definition)+' · в запасе и на героях '+Object.values(s.items).filter(i=>i.definitionId===d.definition).length;
@@ -74,7 +84,7 @@ function describe(c:Content,s:Save,op:SaveAction,id:string){
  }
 }
 function claims(c:Content,s:Save){
- return pending(s).map(r=>block(source(r.key),r.fragments?'Личные фрагменты × '+r.fragments:'Новый предмет I',
+ return pending(s).map(r=>block(source(r.key.replace('shards-','')),r.fragments?'Личные фрагменты × '+r.fragments:'Новый предмет I',
  r.options.map(key=>btn(r.fragments?name(c,key)+' · '+s.growth!.book[key]!.fragments+' / '+starCost(key):definition(key).name+' · '+v.property(key),'claim:'+r.key+':'+key)).join(''))).join('')||'Все награды получены.';
 }
 
@@ -218,7 +228,7 @@ export class HeroHub {
   else if(verb==='reset'){this.role=this.rarity='';this.filter=0;this.sort='default';this.positions.delete('collection')}
   else if(verb==='slot'){this.target=Number(key);this.positions.set('squad',this.area().scrollTop)}
   else if(verb==='unselect')this.target=null;
-  else if(verb==='detail'){this.direct=false;this.from=this.page;this.caller=this.page;this.real=false;this.selected=key;this.id=key;this.amount=undefined;this.section='level';this.selectedSkill='ability1';this.slot='weapon';this.mode='wear';this.free=false;go('hero');this.positions.delete('hero')}
+  else if(verb==='detail'){if(this.page==='squad')this.visible=[...this.order];this.direct=false;this.from=this.page;this.caller=this.page;this.real=false;this.selected=key;this.id=key;this.amount=undefined;this.section='level';this.selectedSkill='ability1';this.slot='weapon';this.mode='wear';this.free=false;go('hero');this.positions.delete('hero')}
   else if(verb==='group'){this.filter=Number(key);this.positions.delete('collection')}
   else if(verb==='manage'){this.mode=key as GearPage;this.free=false;this.positions.delete('equipment')}
   else if(verb==='stock'){this.free=key==='free';this.positions.set('equipment',this.area().scrollTop)}
@@ -290,7 +300,7 @@ export class HeroHub {
    const op=this.draft.op,wear=op.type==='develop'&&op.change.kind==='wear';
    const next=applyAction(s,op,c,CHAPTER_LEDGER).save;
    const cost=op.type==='develop'?(op.change.kind==='star'?'Фрагменты × '+starCost(id):v.priceText(s,growthPrice(s,op.change))):'';
-   set('Подтвердите выбор',(op.type==='develop'?'<h3>'+name(c,'hero' in op.change?op.change.hero:id)+'</h3>':'')+block('Сейчас',describe(c,s,op,id))+block('После',describe(c,next,op,id)+(op.type==='develop'&&op.change.kind==='wear'&&slots(s,op.change.slot)[id]?'<p>В запас · '+v.itemText(s,slots(s,op.change.slot)[id])+'</p>':''))+(cost?block('Расход',cost):''),
+   set('Подтвердите выбор',(op.type==='develop'?'<h3>'+subject(c,s,op.change)+'</h3>':'')+block('Сейчас',describe(c,s,op,id))+block('После',describe(c,next,op,id)+(op.type==='develop'&&op.change.kind==='wear'&&slots(s,op.change.slot)[id]?'<p>В запас · '+v.itemText(s,slots(s,op.change.slot)[id])+'</p>':''))+(cost?block('Расход',cost):''),
     btn('Отмена','cancel')+btn(wear?'Применить':'Подтвердить','confirm','primary',busy,wear?'id="equip-confirm"':'id="action-confirm"'));
   }else if(page==='wardrobe'){
    if(this.fitting?.revision!==s.revision)this.fitting=undefined;
@@ -313,7 +323,6 @@ export class HeroHub {
   }else if(page==='claims')set('Награды на выбор',claims(c,s),back+btn('Позже','close','primary'));
   else if(page==='help')set('Развитие героев',lesson(s,true),back);
   else if(page==='squad'){
-   this.visible=list;
    const size=c.combat.defaultSquadSize;
    const target=this.target,full=party.length===size;
    const places=Array.from({length:size},(_,i)=>{
@@ -339,8 +348,8 @@ export class HeroHub {
    this.body.classList.add('hub');
    const article=page==='hero'?ui.overview(c,s,id):page==='growth'?growth(c,s,id,this.section,this.amount):page==='skills'?abilities(c,s,id,this.selectedSkill):gear(c,s,id,this.slot,this.mode,this.free);
    const main=party.includes(id)?btn('Отряд','go:squad'):btn(s.equipment[id]?'В отряд':'Нужно оружие','go:join','secondary',!s.equipment[id]);
-   set(name(c,id),ui.spotlight(c,s,id,page==='equipment'?!this.equipmentPortrait:this.real,page!=='hero',this.visible.length>1)+
-    '<div class="folio"><nav>'+tab('Обзор','hero')+tab('Развитие','growth')+tab('Навыки','skills')+tab('Экипировка','equipment')+'</nav><article>'+article+'</article>'+(page==='hero'?main:'')+'</div>','');
+   set(name(c,id),ui.spotlight(c,s,id,page==='equipment'?!this.equipmentPortrait:this.real,page!=='hero',this.visible.length>1,page==='hero'?main:'')+
+    '<div class="folio"><nav>'+tab('Обзор','hero')+tab('Развитие','growth')+tab('Навыки','skills')+tab('Экипировка','equipment')+'</nav><article>'+article+'</article></div>','');
   }
   const input=this.body.querySelector<HTMLInputElement>('#teach');
   if(input)input.oninput=()=>{

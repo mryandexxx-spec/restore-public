@@ -76,6 +76,18 @@ export function skillText(c:Content,s:Save,id:string,key:Skill){
   const q=r.shieldStats(s,id,ward);
   lines.push('щит '+q.hp+' на '+fmt(q.ticks/60)+' с');
  }
+ if(key==='ultimate'){
+  if(id==='yaga'||id==='vanguard'){
+   lines.push((id==='yaga'?'прерывает атаку и оглушает на '+fmt(r.vortexTicks/60)+' с':'отталкивает до преграды')+' только обычных врагов вне защиты от контроля ('+fmt(r.controlLockTicks/60)+' с)');
+  }else if(id==='ivan'||id==='ranger'){
+   const weapon=s.equipment[id];
+   lines.push(!weapon?'Для приёма нужно оружие':r.sequentialShot(key,itemProfile(c,s,weapon).weapon)?'три одиночные стрелы подряд делят урон':'веер из трёх снарядов делит урон');
+  }
+ }
+ if(id==='dobrynya'&&!idx&&s.equipment[id]){
+  const w=itemProfile(c,s,s.equipment[id]!).weapon;
+  lines.push('ответ до '+w.range+' ед. без преграды · урон до защиты '+r.counterDamage(r.ownedDamageScale(c,s,id))+' · Метка '+fmt(r.markTicks(s,id)/60)+' с');
+ }
  if(id==='dobrynya'&&!idx)lines.push(fmt(r.parryTicks(s,id)/60)+' с, проходит '+pct(r.parryFraction(s,id))+' урона');
  if(id==='yaga'&&idx===1)lines.push('радиус '+r.charmRadius(s,id));
  if(id==='warden'&&!idx)lines.push('сектор '+Math.round(Math.acos(r.sector(s,id,key,r.firstCone('blade'),false))*360/Math.PI)+'°');

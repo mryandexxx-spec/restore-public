@@ -58,10 +58,10 @@ export function overview(c:Content,s:Save,id:string){
  '<div class="row">'+btn(t.star===2?'Возвышен':'Фрагменты '+t.fragments+' / '+starCost(id),'develop:star')+btn(s.heroes[id]!.level<styleLevel?'Стиль с ур. '+styleLevel:v.styleName(s,id),'develop:style')+'</div>'+
  '<details><summary>Все характеристики</summary>'+v.vital(c,s,id,true)+'<p>Дальность в единицах поля. Урон до защиты цели.</p>'+gearSlots.map(k=>slotNames[k]+' · '+v.itemText(s,slots(s,k)[id])).join('<br>')+'</details>';
 }
-export function spotlight(c:Content,s:Save,id:string,real:boolean,compact:boolean,many:boolean){
+export function spotlight(c:Content,s:Save,id:string,real:boolean,compact:boolean,many:boolean,main:string){
  const figure=real?(model(id,getDefinition(c.heroes,id).name,true)):face(c,id,true);
  const arrow=(step:number)=>btn(step<0?'‹':'›','switch:'+step,'turn',!many,'aria-label="'+(step<0?'Предыдущий герой':'Следующий герой')+'"');
  return '<section class="identity'+(compact?' compact':'')+'"><div class="scene">'+figure+'<div class="badges">'+identity(s,id)+'</div>'+arrow(-1)+arrow(1)+'<div class="view-actions">'+btn(real?'Портрет':'Игровой вид','view')+btn('Облик','go:wardrobe')+'</div></div>'+
- '<div class="summary"><div class="spread">'+role(id)+status(s,id)+'</div>'+xp(s,id)+'<div class="vital">'+v.vital(c,s,id)+'</div><small>'+esc(teamText[id]??v.passive(c,s,id))+'</small></div></section>';
+ '<div class="summary"><div class="spread">'+(main?'<div class="profile-role">'+role(id)+status(s,id)+'</div>'+main:role(id)+status(s,id))+'</div>'+xp(s,id)+'<div class="vital">'+v.vital(c,s,id)+'</div><small>'+esc(teamText[id]??v.passive(c,s,id))+'</small></div></section>';
 }
 
