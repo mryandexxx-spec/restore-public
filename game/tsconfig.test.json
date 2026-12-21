@@ -19,6 +19,7 @@
     "src/party.ts",
     "src/hero-values.ts",
     "src/hero-symbols.ts",
+    "src/factory-frames.ts",
     "src/scout.ts",
     "src/homecoming.ts",
     "src/field-tips.ts",
