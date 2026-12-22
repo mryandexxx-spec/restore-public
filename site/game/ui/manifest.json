@@ -73,6 +73,94 @@
     "ui/symbols-a7b22379bbbd.svg": {
       "sha256": "a7b22379bbbd7c39840d3628bcbd681c034dd1dab482eec6f9fd5bf1f4243b8d",
       "bytes": 13409
+    },
+    "ui/valley-273a2e66a393.webp": {
+      "sha256": "273a2e66a393b6df719256e8466e024fa4f50271ab04f6d7648b6c065729cede",
+      "bytes": 84476,
+      "width": 960,
+      "height": 480,
+      "source": "art-masters/ui/valley.mjs",
+      "license": "RESTORE original"
+    },
+    "ui/outfits-108bc3db64bf.webp": {
+      "sha256": "108bc3db64bfcb7903ac4fa8ebed1100958d6fe86362ec28555fde62161c95b0",
+      "bytes": 19566,
+      "width": 640,
+      "height": 88,
+      "source": "art-masters/ui/outfits.mjs",
+      "inputs": [
+        [
+          "actors/factory-ivan-prince-fc64e6d64791fd89.webp",
+          1,
+          1,
+          52,
+          119
+        ],
+        [
+          "actors/factory-ivan-travel-e0e7d5ebcaeb170f.webp",
+          1,
+          1,
+          52,
+          119
+        ],
+        [
+          "actors/factory-yaga-forest-ae0490f9ef1b6c9b.webp",
+          1,
+          1,
+          45,
+          105
+        ],
+        [
+          "actors/factory-yaga-winter-6a90aba67ffad2b3.webp",
+          1,
+          1,
+          45,
+          105
+        ],
+        [
+          "actors/factory-dobrynya-mail-8c5d90816b9cab7e.webp",
+          1,
+          1,
+          47,
+          114
+        ],
+        [
+          "actors/factory-vasilisa-jade-9f02570a08676392.webp",
+          1,
+          1,
+          51,
+          113
+        ],
+        [
+          "actors/direct-forest-base.webp",
+          0,
+          0,
+          280,
+          280
+        ],
+        [
+          "actors/direct-scarlet-base.webp",
+          0,
+          0,
+          280,
+          280
+        ],
+        [
+          "actors/guardian.webp",
+          108,
+          22,
+          204,
+          382
+        ],
+        [
+          "actors/guardian-variant.webp",
+          98,
+          20,
+          218,
+          386
+        ]
+      ],
+      "license": "RESTORE original"
     }
   }
 }

@@ -10,9 +10,9 @@
   <link rel="icon" type="image/png" href="./icons/icon-192.png">
   <link rel="apple-touch-icon" href="./icons/icon-192.png">
   <title>RESTORE — Забытая долина</title>
-  <script type="module" crossorigin src="/restore-public/game/assets/game-4hsCbAZm.js"></script>
-  <link rel="modulepreload" crossorigin href="/restore-public/game/assets/creature-packs-DBVIH1lF.js">
-  <link rel="stylesheet" crossorigin href="/restore-public/game/assets/game-CNIiGBNU.css">
+  <script type="module" crossorigin src="/restore-public/game/assets/game-DFauL_8A.js"></script>
+  <link rel="modulepreload" crossorigin href="/restore-public/game/assets/creature-packs-D2qo8YhY.js">
+  <link rel="stylesheet" crossorigin href="/restore-public/game/assets/game-DEh4R0TZ.css">
 </head>
 <body>
   <main id="app">
@@ -100,7 +100,43 @@
       </div>
     </section>
     <section id="story-panel" hidden class="cover"><div role="dialog" aria-modal="true" aria-labelledby="story-title" class="panel"><div class="panel-heading"><h2 id="story-title"></h2><button class="icon-button" id="story-close" aria-label="Закрыть">×</button></div><div id="story-body"></div><button id="story-done" class="primary wide">Продолжить путь</button></div></section>
-    <section id="settings-panel" class="cover" hidden><div class="panel" role="dialog" aria-modal="true" aria-labelledby="settings-title"><div class="panel-heading"><h2 id="settings-title">Настройки</h2><button id="settings-close" class="icon-button" aria-label="Закрыть настройки">×</button></div><p id="status-guide" hidden></p><label class="field-label">Плавность</label><div class="button-row"><button id="fps60" class="secondary">Основной · 60</button><button id="fps30" class="secondary">Экономичный · 30</button></div><button id="direct-clips" class="secondary wide">Персонажи: включить новые клипы</button><a hidden id="creature-samples"  class="secondary wide" href="./creatures.html" target="_blank" rel="noopener">Образцы: волколак и Горыныч</a><button id="sound" class="secondary wide">Звук включён</button><details><summary>Как играть</summary><p>Левый стик — движение. Базовые атаки происходят сами, когда цель в пределах дальности. Две способности, ульта, уклонение и смена героя — вручную.</p><p>Коснитесь врага для приоритетной цели. Потяните кнопку первого навыка или ульты, чтобы направить удар; отведите палец далеко от кнопки для отмены.</p><p>На клавиатуре: WASD или стрелки; 1, 2, 3 — способности; пробел — уклонение; E — разведка.</p></details><div class="demo-box"><strong>Тестовая покупка</strong><p>Проверка начисления: +4 припаса. Денег не списывает.</p><button id="mock-grant" class="secondary wide">Получить тестовые припасы</button></div><p class="subtle">После первой полной загрузки игра открывается без сети. Прогресс хранится на этом устройстве.</p><div id="build-label" class="build-label"></div></div></section>
+    <section id="settings-panel" class="cover earth" hidden>
+      <div class="panel" role="dialog" aria-modal="true" aria-labelledby="settings-title">
+        <div class="panel-heading"><button id="settings-back" class="icon-button" aria-label="Назад" hidden>‹</button><h2 id="settings-title">Настройки</h2><button id="settings-close" class="icon-button" aria-label="Закрыть настройки">×</button></div>
+        <article data-page="Настройки">
+          <div class="preferences">
+            <div><h3>Частота кадров</h3><div class="row"><button id="fps60">Плавный режим · 60 FPS</button><button id="fps30">Экономичный · 30 FPS</button></div>
+              <p>Это верхний предел. Скорость игры сохраняется.</p>
+              <button id="sound">Звук включён</button>
+            </div>
+            <div><h3>Справка</h3><button data-open="Как играть">Как играть</button><button data-open="Сохранение и доступность">Сохранение и доступность</button><button id="about-open" data-open="Об игре">Об игре</button></div>
+          </div>
+        </article>
+        <article data-page="Как играть" hidden>
+          <p id="status-guide" hidden></p>
+          <details open><summary>Управление</summary><p>Левый стик отвечает за движение. Герой атакует сам, когда цель в пределах дальности. Для выбора цели коснитесь врага. Для смены героя коснитесь его портрета.</p><p>Коснитесь навыка для быстрого применения. Потяните направляемый навык, чтобы прицелиться. Отведите палец далеко от кнопки для отмены. Уклоняйтесь от отмеченных ударов.</p></details>
+          <details><summary>Бой и эффекты</summary><p>Дождитесь отката или полного заряда особого приёма. Связки требуют попадания по той же цели до окончания эффекта. Разберите приёмы в разделе «Навыки».</p><div id="sign-key"></div></details>
+          <details><summary>Отряд и развитие</summary><p>В разделе «Герои» выберите бойца. Участнику отряда нужно оружие. Ведущий выходит первым. Победы дают опыт участникам. Опыт обучения из общего запаса можно передать и героям резерва.</p><p>Для ранга навыка нужны знания и припасы. Личные фрагменты позволяют возвысить героя. Награду на выбор можно оставить на потом.</p></details>
+          <details><summary>Экипировка</summary><p>Смена передаёт имеющийся предмет. В открытой мастерской улучшайте его за припасы и материалы или изготовьте новый предмет в запас. Перед подтверждением сверьте изменения и расход.</p></details>
+          <details><summary>Карта и восстановление</summary><p>Подойдите к цели и откройте разведку. Сверьте противников, условия и награду. После победы вернитесь к восстановленному месту. Доступная здесь тренировка не расходует ресурсы и не даёт наград.</p></details>
+          <details><summary>Клавиатура</summary><p>Движение — WASD или стрелки. Навыки — 1, 2, 3. Уклонение — пробел. Разведка — E.</p></details>
+        </article>
+        <article data-page="Сохранение и доступность" hidden>
+          <h3>Прогресс на этом устройстве</h3><p>Игра сохраняется в хранилище сайта в этом браузере. Облачной копии нет. Очистка данных сайта или освобождение места системой могут удалить прогресс.</p>
+          <h3>Игра без сети</h3><p>Дождитесь полной загрузки и подготовки игры. Для новых обликов и противников может понадобиться интернет. Следуйте подсказкам игры о безопасном обновлении и восстановлении.</p>
+          <h3>Движение</h3><p>При системной настройке «Уменьшение движения» фигура в примерочной остаётся неподвижной.</p>
+        </article>
+        <article data-page="Об игре" hidden><h3>RESTORE</h3><p id="build-label"></p><code id="source-id"></code>
+          <button id="demo-open" data-open="Тестовые инструменты">Тестовые инструменты</button>
+        </article>
+        <article data-page="Тестовые инструменты" hidden>
+          <p>Для проверки демонстрационной версии. Смена клипов перезапустит игру.</p>
+          <button id="direct-clips"></button><a hidden id="creature-samples" href="./creatures.html" target="_blank" rel="noopener">Образцы противников</a>
+          <h3>Тестовая покупка</h3><p>Начисляет 4 припаса в текущем сохранении. Деньги не списываются.</p>
+          <button id="mock-grant">Получить тестовые припасы · +4</button>
+        </article>
+      </div>
+    </section>
     <section id="pause-panel" class="cover" hidden><div class="panel small-panel" role="dialog" aria-modal="true" aria-labelledby="pause-title"><h2 id="pause-title">Пауза</h2><p id="pause-text">Игра приостановлена. Продолжите, когда будете готовы.</p><button id="resume" class="primary wide">Продолжить</button></div></section>
     <section id="error-panel" class="cover error-cover" hidden><div class="panel" role="alertdialog" aria-modal="true" aria-labelledby="error-title"><h2 id="error-title">Нужно восстановить соединение с игрой</h2><p id="error-text"></p><p id="error-detail" class="subtle"></p><button id="retry" class="primary wide" hidden>Повторить сохранение</button><button id="reconcile" class="primary wide" hidden>Загрузить сохранённое</button><button id="reload" class="secondary wide">Открыть снова</button></div></section>
   </main>
