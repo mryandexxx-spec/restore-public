@@ -9,6 +9,7 @@ import { chromium } from 'playwright';
 // Serve the exact dist. Only two requests in this fresh test profile are faulted:
 // one HTTP failure and another image that finishes after the selection refuses.
 let fault = false;
+const faulted = new Set();
 const root = resolve('dist');
 const mime = { '.js':'text/javascript', '.css':'text/css', '.html':'text/html',
   '.json':'application/json', '.webp':'image/webp', '.svg':'image/svg+xml',
@@ -26,8 +27,8 @@ const server = createServer((request, response) => {
     response.writeHead(200, { 'Content-Type':mime[extname(file)] || 'text/plain', 'Cache-Control':'no-store' });
     response.end(body);
   };
-  if (fault && path.includes('factory-yaga-staff-')) { response.writeHead(404); response.end(); }
-  else if (fault && path.includes('factory-yaga-forest-')) setTimeout(send, 1200);
+  if (fault && path.includes('factory-yaga-staff-')) { faulted.add('missing'); response.writeHead(404); response.end(); }
+  else if (fault && path.includes('factory-yaga-forest-')) { faulted.add('delayed'); setTimeout(send, 1200); }
   else send();
 });
 await new Promise(ready => server.listen(4196, '127.0.0.1', ready));
@@ -52,13 +53,19 @@ try {
   await openParty(page); await member().click();
   const before = await until(() => !window.restoreGame.snapshot().saving &&
     window.restoreGame.snapshot().renderer.art.residency.resident.length === 2);
+  // The visible reserve card reads the same optional files as preparation.
+  // Let it finish before evicting them so its cache writes cannot undo the fault.
+  await member().scrollIntoViewIfNeeded();
+  await until(() => document.querySelector('.roster-card[data-hero="yaga"] [data-actor-preview]')?.dataset.ready === 'true');
+  fault = true;
   await page.evaluate(async () => {
     const cache = await caches.open('restore-game-v1-factory-packs');
     for (const request of await cache.keys()) if (/factory-yaga-(forest|staff)-/.test(request.url)) await cache.delete(request);
   });
-  fault = true; await member().click();
+  await member().click();
   await until(() => !window.restoreGame.snapshot().saving &&
     document.querySelector('#notice').textContent.includes('Прежний выбор сохранён'));
+  assert.deepEqual([...faulted].sort(), ['delayed','missing']);
   await page.waitForTimeout(1700);
   const late = await page.evaluate(() => window.restoreGame.snapshot());
   report.refused = { beforeTextures:before.renderer.textureCount, afterLateTextures:late.renderer.textureCount,
@@ -77,6 +84,7 @@ try {
   console.log('PASS cancellation aborts pending XHR/decoding, preserves progress, prevents late textures and permits complete retry');
 } catch (error) { report.failure = error.message; throw error; }
 finally {
+  report.faulted = [...faulted].sort();
   report.warnings = warnings;
   writeFileSync('evidence/resource-cancellation.json', JSON.stringify(report, null, 2) + '\n');
   await context.close(); await browser.close(); await new Promise(done => server.close(done));
