@@ -165,6 +165,12 @@ async function resume(target = page) {
   throw new Error('World stayed paused after focus/resume');
 }
 async function click(selector, target = page) { await target.locator(selector).click({ timeout: 5000 }); }
+async function demoReceipt(target){
+  assert.equal(await target.locator('#mock-grant').isVisible(),false);
+  await click('#about-open',target);
+  await click('#demo-open',target);
+  await click('#mock-grant',target);
+}
 async function settings(action, predicate, target = page) {
   await resume(target);
   await click('#settings-open', target);
@@ -389,7 +395,7 @@ try {
     assert.equal(installed.scope, url);
     const changed = await settings(target => click('#fps30', target), value => value.progress.settings.fps === 30);
     const before = changed.progress.balances[offer.resourceId];
-    await settings(target => click('#mock-grant', target), value => value.progress.balances[offer.resourceId] === before + offer.amount);
+    await settings(demoReceipt, value => value.progress.balances[offer.resourceId] === before + offer.amount);
     profile = durable(await ready());
     const stored = await journal();
     assert.deepEqual(durable(stored.save), profile);
@@ -517,7 +523,7 @@ try {
     assert.deepEqual(durable(adopted.save),profile);assert.deepEqual(durable(loaded),profile);
     assert.equal(navigations[0].length,1);assert.equal(navigations[1].length,1);
     const supplies=loaded.progress.balances[offer.resourceId];
-    await settings(target=>click('#mock-grant',target),s=>s.progress.balances[offer.resourceId]===supplies+offer.amount,second);
+    await settings(demoReceipt,s=>s.progress.balances[offer.resourceId]===supplies+offer.amount,second);
     profile=durable(await ready(second));assert.deepEqual(profile.rewardedIds,[]);assert.deepEqual(profile.restoredIds,[]);
     evidence.activation={automatic:true,manuallyClosedClients:0,navigations,workers:await workers(second),nextAction:profile};
   });

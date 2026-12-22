@@ -1,3 +1,5 @@
+import {settingsMenu} from './settings-menu.js';
+import {skillIcon} from './hero-symbols.js';
 import {chapter} from './chapter.js';
 import {heroMaxHp,readiness} from './stats.js';
 import {conversation,storyPage} from './story-ui.js';
@@ -71,6 +73,8 @@ const show = (id: string, visible: boolean) => { element(id).hidden = !visible; 
 // may already be newer and must never relabel the old executing application.
 const buildShort = /^[a-f0-9]{40}$/.test(__BUILD_INFO__.sourceSha) ? __BUILD_INFO__.sourceSha.slice(0, 7) : 'dev';
 text('release-label', 'v' + __BUILD_INFO__.appVersion + ' · ' + buildShort);
+const preferences=settingsMenu(element('settings-panel'));
+text('source-id',__BUILD_INFO__.sourceSha);
 text('build-label', 'Версия ' + __BUILD_INFO__.appVersion + ' · сборка ' + buildShort);
 element('release-label').title = 'Версия ' + __BUILD_INFO__.appVersion + ' · сборка ' + __BUILD_INFO__.sourceSha;
 import {availableActivities} from './activities.js';
@@ -80,7 +84,7 @@ const id = () => 'op-' + crypto.randomUUID();
 const runId='run-'+crypto.randomUUID();
 
 const clock = new FixedClock(), sound = new SoundPort(new URLSearchParams(location.search).get('sensory') === 'before'), combatCues = new CombatCues();
-type Modal = 'practice' | 'collection' | 'workshop' | 'settings' | 'map' | 'guide' | 'story' | null;
+type Modal = 'receipt' | 'practice' | 'collection' | 'workshop' | 'settings' | 'map' | 'guide' | 'story' | null;
 type Pending = { operation: Operation; after(result: CommitResult): void; purchase: boolean };
 let state: GameState | null = null, save: SaveSnapshot | null = null, store: GameStore | null = null;
 let renderer: RendererHandle | null = null, platform: PlatformHandle | null = null, commerce: CommercePort | null = null;
@@ -94,10 +98,11 @@ let queuedEncounterId: string | null = null;
 let queuedModalClose: Exclude<Modal,null> | null = null;
 let lastCommit: { id: string; outcome: string; duplicate: boolean } | null = null;
 let lastUI = 0, upgradeSignature = '', squadSignature = '';
+let returnReceipt=false;
 let modalCaller: HTMLElement | null = null;
 const collectionUI = new CollectionUI(element('collection-body'), element('collection-footer'), element('collection-title'), {
   act(action) { if (state && getView(state).canEquip && canAct()) perform(action,committed=>{applyCommitted(committed);collectionUI.ack(action)}); },
-  active: swap, close: () => openModal(null), changed: updateUI
+  returnToCaller(){openModal(returnReceipt?'receipt':null)},active: swap, close: () => openModal(null), changed: updateUI
 });
 let startupNotice = '';
 let noticeTimer: ReturnType<typeof setTimeout> | null = null;
@@ -134,6 +139,7 @@ function openModal(next: Modal): void {
   const readingMap=(next==='map'||next===null&&modal==='map')&&canReadMap();
   if (!ready || saving&&!readingMap || error) return;
   queuedModalClose=null;
+  if(!next)returnReceipt=false;
   if (next && !modal) modalCaller = document.activeElement as HTMLElement;
   modal = next; resetInputs(); syncAudio(); if (!paused() && save?.settings.sound) void sound.setEnabled(true);
   upgradeSignature = ''; updateUI();
@@ -533,8 +539,16 @@ function updateUI(): void {
   button('ability1').disabled = !view.canAbility1 || paused(); button('ability2').disabled = !view.canAbility2 || paused(); button('ultimate').disabled = !view.canUltimate || paused(); button('dodge').disabled = !combat || state.dodgeCharges <= 0 || paused();
   for (const [j,key] of (['ability1','ability2','ultimate'] as const).entries()) {
     const control=button(key),name=skillIcons[view.hero.id]![j]!;
-    const use=control.querySelector('use')!,href=artURL('symbols')+'#'+(['wave','ward','bulwark','charms','circlecharm','vortex','doublearrow'].includes(name)?'r5-':'')+name;
-    if(use.getAttribute('href')!==href)use.setAttribute('href',href);
+    if(save.growth){
+      if(control.dataset.kit!==view.hero.id){
+        control.querySelector('svg')!.outerHTML=skillIcon(view.hero.id,j,'ico');
+        control.dataset.kit=view.hero.id;
+      }
+    }else{
+      if(control.dataset.kit){control.querySelector('svg')!.outerHTML=icon(name);delete control.dataset.kit}
+      const use=control.querySelector('use')!,href=artURL('symbols')+'#'+(['wave','ward','bulwark','charms','circlecharm','vortex','doublearrow'].includes(name)?'r5-':'')+name;
+      if(use.getAttribute('href')!==href)use.setAttribute('href',href);
+    }
     const ability=getAbility(state,key);
     const progress=key==='ultimate'?view.ultimate/view.ultimateMax:readiness(view.cooldowns[key],ability);
     const fill=Math.max(0,Math.min(1,progress))*100+'%';if(control.style.getPropertyValue('--progress')!==fill)control.style.setProperty('--progress',fill);
@@ -636,7 +650,11 @@ function updateUI(): void {
     text('enter',needsTarget&&!recipient.value?'Выберите героя':wait||(repeat?outingName(encounter):'Войти')+' · '+cost);
     button('enter').disabled = needsTarget&&!recipient.value||!(canAct()||canQueueScout())||!!quote&&quote.available<quote.cost; button('decline').disabled = !(canAct()||canQueueScout()||preparingEncounter); button('scout-prepare').disabled = !canAct();
   }
-  show('result-panel', !state.practice&&state.phase === 'result' && performance.now() >= resultRevealAt && !currentError && !modal && !userPaused);
+  show('result-panel', modal==='receipt'&&!currentError||!state.practice&&state.phase === 'result' && performance.now() >= resultRevealAt && !currentError && !modal && !userPaused);
+  if(modal==='receipt'){
+   show('arrival',false);show('claim-result',!!save.growth&&!!unclaimed(save).length);
+   button('return').disabled=!canAct();
+  }
   if(!state.result&&element('arrival').childElementCount){newArrival.clear();element('arrival').replaceChildren()}
   if (state.result&&!state.practice) {
     const result = state.result, restored = getDefinition(gameContent.restorations, result.restorationId);
@@ -718,8 +736,10 @@ function updateUI(): void {
     for (const name of ['fps30','fps60','sound']) button(name).disabled = saving;
     show('direct-clips', !factoryMode);
     text('direct-clips', save.settings.directClips ? 'Персонажи: новые клипы ✓' : 'Персонажи: включить новые клипы');
-    button('direct-clips').disabled = saving || combat || state.phase === 'result';
-    button('mock-grant').disabled = saving || combat || state.phase === 'result';
+    button('direct-clips').disabled = !canAct() || combat || state.phase === 'result' || !!state.practice;
+    button('settings-back').disabled=saving;
+    for(const node of element('settings-panel').querySelectorAll<HTMLButtonElement>('[data-open]'))node.disabled=saving;
+    button('mock-grant').disabled = !canAct() || combat || state.phase === 'result' || !!state.practice;
   }
   syncDialogFocus();
 }
@@ -798,14 +818,15 @@ function retryPaid(edit:boolean){
 button('retry-paid').onclick=()=>retryPaid(false);
 button('retry-team').onclick=()=>retryPaid(true);
 for(const id of ['meet','claim-result'])button(id).onclick=async()=>{
- if(!state?.result?.committed||!canAct()||state.practice||!save?.growth)return;
+ if(!state||(!state.result?.committed&&modal!=='receipt')||!canAct()||state.practice||!save?.growth)return;
  const hero=button(id).dataset.hero;
+ if(modal==='receipt'){collectionUI.open(hero?'hero':'claims',hero);openModal('collection');return}
  returnToWorld();await commitTask;
  if(canAct()&&state.phase==='world'&&getView(state).canEquip&&!modal&&!userPaused){
-  collectionUI.open(hero?'hero':'claims',hero);openModal('collection');
+  returnReceipt=true;collectionUI.open(hero?'hero':'claims',hero);openModal('collection');
  }
 };
-button('return').addEventListener('click', returnToWorld);
+button('return').addEventListener('click', ()=>modal==='receipt'?openModal(null):returnToWorld());
 button('retreat').addEventListener('click', () => { if (canRetreat() && state && command(state, { type: 'retreat' })) { resetInputs(); finishEncounter(); updateUI(); } });
 button('cancel-aim').addEventListener('click', () => controls.cancelAim());
 button('collection-open').addEventListener('click', () => { if (state && getView(state).canEquip) { collectionUI.open('collection'); openModal('collection'); } });
@@ -846,7 +867,7 @@ element('story-body').onclick=event=>{
 };
 button('talk').onclick=()=>readStory('talk');
 button('story-close').onclick=button('story-done').onclick=()=>openModal(null);
-button('settings-open').addEventListener('click', () => openModal('settings'));
+button('settings-open').addEventListener('click', () => {openModal('settings');preferences.reset()});
 button('settings-close').addEventListener('click', () => openModal(null));
 for (const fps of [30, 60] as const) button('fps' + fps).addEventListener('click', () => {
   if (save && save.settings.fps !== fps) perform({ type: 'settings', settings: { ...save.settings, fps } }, result => { applyCommitted(result); renderer?.setFps(fps); });
@@ -857,6 +878,7 @@ button('sound').addEventListener('click', () => {
   perform({ type: 'settings', settings: { ...save.settings, sound: enabled } }, applyCommitted);
 });
 button('direct-clips').addEventListener('click', () => {
+  if(modal!=='settings'||!preferences.testing()||!canAct()||state?.practice)return;
   if (!save || !state || state.phase === 'arena' || state.phase === 'result') return;
   const directClips = !save.settings.directClips;
   perform({ type: 'settings', settings: { ...save.settings, directClips } }, result => {
@@ -864,6 +886,7 @@ button('direct-clips').addEventListener('click', () => {
   });
 });
 button('mock-grant').addEventListener('click', () => {
+  if(modal!=='settings'||!preferences.testing()||!canAct()||state?.practice)return;
   if (!state || state.phase === 'arena' || state.phase === 'result') return;
   perform({ type: 'mock-purchase', offerId: 'demo-supplies' }, result => { applyCommitted(result); notice('Тестовые припасы получены. Денег не списано.'); }, true);
 });

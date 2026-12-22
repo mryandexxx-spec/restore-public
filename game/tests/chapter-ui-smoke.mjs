@@ -49,6 +49,7 @@ for(const reverse of [false,true]){
  const id=reverse?'dobrynya':'vasilisa';
  await click('#collection-open');if(!reverse)await audit('gallery',true);
  await ui('detail:'+id);
+ await ui('view');
  await page.waitForFunction(()=>document.querySelector('.actor-preview.master')?.dataset.ready==='true');
  await audit(id,!reverse);
  await ui('go:join');await ui('join:1');await ui('cancel');
@@ -57,17 +58,19 @@ for(const reverse of [false,true]){
  await ui('go:skills');if(!reverse)await audit('skills');await ui('rank:ability1');if(!reverse)await audit('rank');await ack();
  await ui('go:equipment');if(!reverse)await audit('gear',true);
  const key=fixture.equipment[id];
- await ui('improve:'+key);await ack();assert.equal((await snap()).progress.items[key].level,2);
- await ui('gear:armor');await ui('craft:padded-coat');await ack();await ui('pick:made-1');await ack();
- await ui('go:hero');await page.locator('#teach').fill('180');await ui('teach');await ack();
- await ui('back');await ui('go:claims');if(!reverse)await audit('claims');
- await ui('claim:shards-q11-first-s1:'+id);await ack();
+ await ui('manage:improve');await ui('improve:'+key);await ack();assert.equal((await snap()).progress.items[key].level,2);
+ await ui('gear:armor');await ui('manage:craft');await ui('craft:padded-coat');await ack();await ui('pick:made-1');await ack();
+ await ui('go:growth');await page.locator('#teach').fill('180');await ui('teach');await ack();
+ await click('#hub-back');await click('#hub-back');await ui('go:claims');if(!reverse)await audit('claims');
+ await ui('claim:shards-q11-first-s1:'+id);
+ assert.equal(await page.locator('#collection-body>h3').textContent(),c.heroes.find(h=>h.id===id).name);
+ await ack();
  await page.reload();await waitForControlledBoot(page,60000);await click('#collection-open');await ui('go:claims');
  assert.equal(await page.locator('[data-ui^="claim:shards-q11-first-s1:"]').count(),0);
  for(const [k,item] of [['shards-q11-first-s3',id],['shards-q11-first-s4',id],['q11-first-s3','heavy-blade'],['q11-first-s4','ward-mirror'],['first-wing','skill-knot']]){
   await ui('claim:'+k+':'+item);await ack();
  }
- await ui('go:collection');await ui('detail:'+id);await ui('star');await ack();
+ await ui('go:collection');await ui('detail:'+id);await ui('develop:star');await ui('star');await ack();
  assert.equal((await snap()).progress.growth.book[id].star,2);
  if(!reverse){
   await click('#collection-close');
@@ -75,8 +78,8 @@ for(const reverse of [false,true]){
   const atS1=act(end,{type:'checkpoint',checkpoint:{...end.checkpoint,point:{x:stage.x,y:stage.y}}});
   await installSave(page,atS1);await waitForControlledBoot(page,60000);
   await click('#explore');await click('#scout-prepare');await ui('detail:vanguard');
-  assert.equal(await page.locator('[data-ui="style:1"]').isDisabled(),true);
-  await page.locator('#teach').fill('120');await ui('teach');
+  await ui('develop:style');assert.equal(await page.locator('[data-ui="style:1"]').isDisabled(),true);
+  await ui('develop:level');await page.locator('#teach').fill('120');await ui('teach');
   await page.evaluate(()=>{
    const put=IDBObjectStore.prototype.put;
    IDBObjectStore.prototype.put=function(value,...keys){
@@ -91,7 +94,7 @@ for(const reverse of [false,true]){
   assert.equal((await snap()).progress.heroes.vanguard.level,5);
   await click('#retry');await page.waitForFunction(()=>!restoreGame.snapshot().saving&&!restoreGame.snapshot().error);
   assert.equal((await snap()).progress.balances.teaching,60);
-  await ui('style:1');await ui('cancel');await ui('style:2');await ack();
+  await ui('develop:style');await ui('style:1');await ui('cancel');await ui('style:2');await ack();
   await click('#collection-close');
   const ready=await snap();assert.equal(ready.phase,'scout');assert.equal(ready.view.encounter.id,'watch-night');
   assert.equal(ready.progress.growth.book.vanguard.style,2);

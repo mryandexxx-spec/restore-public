@@ -59,8 +59,13 @@ async function loadout(weapon, costume) {
   // A costume-only change keeps the already equipped item out of the replacement list.
   if ((await snapshot()).progress.equipment.ranger !== wanted) await chooseEquipment(page, 'ranger', wanted);
   await wait('equipment ACK', v => !v.saving && v.progress.equipment.ranger === (weapon === 'staff' ? 'spare-staff' : 'probe-' + weapon));
+  const current=(await snapshot()).progress;
   await chooseCostume(page, 'ranger', costume);
-  await wait('costume ACK', v => !v.saving && v.progress.costumes?.ranger === costume);
+  if((current.costumes?.ranger??'forest')===costume){
+    const same=(await snapshot()).progress;
+    assert.equal(same.revision,current.revision,'current costume must be a no-op');
+    assert.deepEqual(same.costumes,current.costumes);
+  }else await wait('costume ACK', v => !v.saving && v.progress.costumes?.ranger === costume);
   await click('#collection-close'); await settled();
 }
 async function enter() {

@@ -6,6 +6,8 @@ import {awardQuote,firstAward,gearCosts,levelAt,rankCosts,thresholds,type Award,
 
 export type Skill=keyof HeroDef['skills'];
 export const skills:Skill[]=['ability1','ability2','ultimate'];
+export const rankLevels=[3,5] as const;
+export const styleLevel=6;
 export const styles:Record<string,[string,string]>={
  vanguard:['Оплот','Ратник'],warden:['Несокрушимый','Сокрушитель'],ranger:['Дальний дозор','Странник'],
  ivan:['Наводчик','Меткий стрелок'],yaga:['Хозяйка чащи','Повелительница чар'],
@@ -110,7 +112,7 @@ export function growthPrice(s:SaveSnapshot,d:Develop):Price{
   const h=requireHero(s,d.hero);
   if(!skills.includes(d.skill))fail('invalid','Unknown skill');
   const rank=h.ranks[d.skill],price=rankCosts[rank-1];
-  if(!price||s.heroes[d.hero]!.level<(rank===1?3:5))fail('invalid','Rank locked');
+  if(!price||s.heroes[d.hero]!.level<rankLevels[rank-1]!)fail('invalid','Rank locked');
   return price;
  }
  case 'teach':{
@@ -144,7 +146,7 @@ export function develop(s:SaveSnapshot,d:Develop,c:Content){
  case 'teach':teach(s,d.hero,d.amount);break;
  case 'style':{
   const h=requireHero(s,d.hero);
-  if(s.heroes[d.hero]!.level<6||![0,1,2].includes(d.style))fail('invalid','Style unavailable');
+  if(s.heroes[d.hero]!.level<styleLevel||![0,1,2].includes(d.style))fail('invalid','Style unavailable');
   h.style=d.style;break;
  }
  case 'star':{
@@ -191,8 +193,8 @@ export function validateGrowth(s:SaveSnapshot,c:Content){
  for(const [id,{level}] of Object.entries(s.heroes)){
   const h=g.book[id];
   if(!own(styles,id)||!h||!integer(h.xp)||h.xp>cap||levelAt(h.xp)!==level||!integer(h.fragments)||
-    ![1,2].includes(h.star)||![0,1,2].includes(h.style)||h.style&&level<6||
-    !record(h.ranks)||Object.keys(h.ranks).length!==skills.length||skills.some(k=>!integer(h.ranks[k])||h.ranks[k]<1||h.ranks[k]>(level>=5?3:level>=3?2:1)))fail('corrupt','Invalid hero growth');
+    ![1,2].includes(h.star)||![0,1,2].includes(h.style)||h.style&&level<styleLevel||
+    !record(h.ranks)||Object.keys(h.ranks).length!==skills.length||skills.some(k=>!integer(h.ranks[k])||h.ranks[k]<1||h.ranks[k]>(level>=rankLevels[1]?3:level>=rankLevels[0]?2:1)))fail('corrupt','Invalid hero growth');
  }
  for(const item of Object.values(s.items))if(item.level>gearCosts.length+1||!recipes.some(r=>r.id===item.definitionId))fail('corrupt','Invalid chapter item');
  const used=new Set(Object.values(s.equipment));

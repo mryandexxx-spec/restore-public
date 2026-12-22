@@ -15,7 +15,7 @@ const referenceInfo:Record<string,{passive:string;skills:string[]}>= {
   dobrynya:{passive:'Выдержка · после парирования усиливает следующую попавшую автоатаку',skills:['Снижает один удар. Вблизи отвечает и накладывает Метку.','Выпад расходует Метку и усиливает удар.','Три удара. Последний превращает Скованность в уязвимость.']},
   vasilisa:{passive:'Премудрость · поглощение оберегом усиливает следующий попавший автоснаряд',skills:['Каждый живой союзник получает свой оберег.','Снаряд накладывает Метку при попадании.','Волна чар усиливает следующую попавшую автоатаку каждого героя.']},
   vanguard:{passive:'Стойкость · снижает входящий урон активному герою',skills:['Тяжёлый удар по сектору. Скованность превращается в Раскол: временную уязвимость.','Временный личный щит. Не лечит и не передаётся при смене.','Круговой удар. Отбрасывает обычных врагов.']},
-  ivan:{passive:'Следопыт · после уклонения от реальной угрозы усиливает следующую автоатаку',skills:['Две стрелы накладывают Метку при попадании.','Сильная стрела расходует Метку для усиленного попадания.','Веер стрел. Урон и попадания зависят от траектории.']},
+  ivan:{passive:'Ускользающая стрела · после уклонения от реальной угрозы усиливает следующую автоатаку',skills:['Две стрелы накладывают Метку при попадании.','Сильная стрела расходует Метку для усиленного попадания.','Веер стрел. Урон и попадания зависят от траектории.']},
   yaga:{passive:'Хозяйка леса · усиливает собственные атаки по замедленным целям',skills:['Два снаряда накладывают Скованность: временное замедление.','Зона периодического урона. Можно направить удержанием и перетаскиванием; сохраняется после смены.','Зональный урон и краткий контроль обычных врагов.']}
 };
 
@@ -59,8 +59,10 @@ export class CollectionUI {
     this.hub=new HeroHub(body,footer,title,host);
     window.addEventListener('pagehide',()=>this.setVisible(false));
     const click = (event: Event) => {const target = (event.target as Element).closest<HTMLButtonElement>('[data-ui]');if(target&&!target.disabled)this.handle(target.dataset.ui!);};
+    title.closest('.bookhead')!.addEventListener('hub-refresh',()=>{this.signature='';this.host.changed()});
+    footer.addEventListener('hub-back',()=>this.handle('back'));
     body.addEventListener('click',click);footer.addEventListener('click',click);
-    body.addEventListener('change',event=>{const target=event.target as HTMLSelectElement;if(target.dataset.costume&&this.context&&!this.context.busy)this.host.act({type:'costume',heroId:target.dataset.costume,costume:target.value as 'forest'|'scarlet'});});
+    body.addEventListener('change',event=>{const target=event.target as HTMLSelectElement;if(target.dataset.costume&&this.context&&!this.context.save.growth&&!this.context.busy)this.host.act({type:'costume',heroId:target.dataset.costume,costume:target.value as 'forest'|'scarlet'});});
   }
   open(screen: CollectionScreen|'claims',id=''): void {this.hub.open(screen,id);this.screen=screen==='claims'?'collection':screen;this.pick='';this.signature='';}
   private go(screen: CollectionScreen): void {this.open(screen);this.body.scrollTop=0;this.host.changed();requestAnimationFrame(()=>this.body.querySelector<HTMLElement>('button,select')?.focus({preventScroll:true}));}
@@ -99,7 +101,7 @@ export class CollectionUI {
       footer(btn('Коллекция','go:collection')+btn('Готово','close','primary',!context.canClose));
     };
     if(s.growth){
-      if(this.hub.render(context,party))this.previews.mount(this.body,s,c);
+      if(this.hub.render(context))this.previews.mount(this.body,s,c);
       return;
     }
     if(this.screen==='collection') {
@@ -136,7 +138,7 @@ export class CollectionUI {
     const ctx=this.context;if(!ctx)return;const s=ctx.save,[verb,value]=action.split(':');
     if(verb==='close'){if(ctx.canClose)this.host.close();return;}
     if(ctx.busy)return;
-    if(s.growth){this.signature='';this.hub.invalidate();if(this.hub.handle(ctx,action,this.slot))return;}
+    if(s.growth){this.signature='';this.hub.invalidate();if(this.hub.handle(ctx,action))return;}
     if(verb==='go'){this.go(value as CollectionScreen);return;}
     if(verb==='detail'){this.from=this.screen;this.hero=value!;this.go('hero');return;}
     if(verb==='slot'){this.slot=Number(value);this.signature='';this.host.changed();return;}
@@ -158,5 +160,5 @@ export function syncDialogFocus(): void {
   const cover=covers.at(-1), active=document.activeElement as HTMLElement|null;
   for(const node of document.querySelectorAll<HTMLElement>('#app > :not(.cover)'))node.inert=!!cover;
   for(const node of document.querySelectorAll<HTMLElement>('.cover'))node.inert=!!cover&&node!==cover;
-  if(cover&&!cover.contains(active))cover.querySelector<HTMLElement>('button:not(:disabled),select:not(:disabled),[tabindex]')?.focus({preventScroll:true});
+  if(cover&&!cover.contains(active))Array.from(cover.querySelectorAll<HTMLElement>('button:not(:disabled),select:not(:disabled),[tabindex]')).find(el=>el.getClientRects().length&&!el.closest('[inert]'))?.focus({preventScroll:true});
 }

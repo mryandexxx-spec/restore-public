@@ -27,6 +27,13 @@ consume projections. A prediction never establishes ownership.
 | `persistence.ts`, `pwa.ts`, `mock-commerce.ts` | IDB state and receipt in one transaction, expected revision, operation replay and active build fence. Worker adoption and demo adapters are platform concerns. | Preserve retries, build proofs and old client refusal. Never enable production payments through the demo ledger. No silent reset, forced update or incompatible rollback. |
 | `renderer.ts` and asset specialists | Phaser consumes projections and emits input via host callbacks. `factory-plan.ts` and `factory-residency.ts` bound active resources. | Keep contact geometry independent of cosmetics. Preserve selected-only loading, cancellation, eviction, offline fallback, precache and decoded-memory caps. Measure changes and provide asset source/license before adding material. |
 
+The ordinary hero panels and the settings subpages are presentation modules.
+See [UI Factory](ui-factory.md) for projections, original symbol ownership,
+thumbnail sources and lifecycle. Route all intents to the existing host.
+A confirmed result may reopen the previous receipt in the paused world.
+Never replay settlement or reconstruct rewards on return. Keep preview state
+outside the save and outside the renderer texture registry.
+
 ## Compatibility
 
 Content schema 1, ordinary `restore-foundation` content version 9, IDB version 2,

@@ -138,13 +138,17 @@ async function returnWorld(){
  const hero=won.result.firstClear&&({'q11-s3':'dobrynya','q11-s4':'vasilisa'})[won.result.encounterId];
  if(hero){
   await page.locator('#meet').click();
+  assert.equal(await page.locator('.scene img.likeness').count(),1);
+  await page.locator('[data-ui="view"]').click();
   await page.waitForFunction(hero=>document.querySelector('.actor-preview.master')?.dataset.actorPreview===hero&&document.querySelector('.actor-preview.master')?.dataset.ready==='true',hero,{timeout:15000});
   const opened=await snap();assert.equal(opened.phase,'world');
   assert.equal(opened.progress.heroes[hero].level,4);
   assert.deepEqual(opened.progress.rewardedIds,won.progress.rewardedIds);
   assert.deepEqual(opened.progress.checkpoint,won.progress.checkpoint);
   assert.deepEqual(opened.progress.balances,won.progress.balances);
-  await page.locator('#collection-close').click();
+  await page.locator('#hub-back').click();await page.locator('#result-panel').waitFor();
+  assert.deepEqual((await snap()).progress,opened.progress);
+  await page.locator('#return').click();
   await until('hero closed',s=>s.phase==='world'&&!s.paused);await record('confirmed recruit '+hero);return;
  }
  await page.locator('#return').waitFor({state:'visible'});const t=Date.now();await page.locator('#return').click();await until('world returned',s=>s.phase==='world'&&s.renderer.activeScene==='game-world');await record('return world',{transitionMs:Date.now()-t});}
@@ -252,7 +256,7 @@ async function referenceSquad(){
   await page.locator('[data-ui="slot:'+slot+'"]').click();await page.locator('[data-ui="assign:'+hero+'"]').click();await page.locator('#action-confirm').click();
   await until('reference squad '+hero,s=>s.progress.checkpoint.squadIds[slot]===hero);
  }
- await openHero(page,'ivan');await page.locator('[data-ui="go:skills"]').click();assert.match(await page.locator('.hub article').textContent(),/Прицельный выстрел/);assert.match(await page.locator('.hub article').textContent(),/Следопыт/);
+ await openHero(page,'ivan');await page.locator('[data-ui="go:skills"]').click();assert.match(await page.locator('.hub article').textContent(),/Прицельный выстрел/);assert.match(await page.locator('.hub article').textContent(),/Ускользающая стрела/);
  await page.locator('#collection-close').click();await until('reference squad committed',s=>s.phase==='world'&&!s.paused);
 }
 async function swapTo(hero){
@@ -543,7 +547,20 @@ try{
   assert.match(await page.locator('#guide-detail').textContent(),/Горыныч.*· 1/);
   if(order==='S4-S3')assert.equal(await page.locator('#guide-grid .unseen').count(),0);
   await capture('guide-'+order);await page.locator('#guide-close').click();
-  const saved=await snap();await goWorld('village');await page.locator('#map-open').click();const t2=Date.now();await page.locator('#map-travel').click();await until('legacy returned and sections freed',s=>s.regionId==='borderland'&&!s.renderer.art.sections);await record('all map sections freed '+order,{transitionMs:Date.now()-t2});
+  const saved=await snap();await goWorld('village');await page.locator('#map-open').click();
+  // The map stays readable during the ordinary 10 s checkpoint. Travel is a
+  // separate write and cannot overlap it. Observe the stationary point's ACK
+  // before the one native click. Never force a save or retry a sent action.
+  const arrived=await until('village position saved with map open',s=>{
+   const cp=s.progress.checkpoint;
+   return s.phase==='world'&&s.paused&&!s.controls.pointerActive&&s.controls.keys===0&&
+    s.regionId===WORLD_MAP.id&&cp.regionId===s.regionId&&cp.activeHeroId===s.player.heroId&&
+    cp.point.x===s.player.x&&cp.point.y===s.player.y;
+  },12000);
+  assert.ok(Math.hypot(arrived.player.x-WORLD_MAP.spawn.x,arrived.player.y-WORLD_MAP.spawn.y)<230);
+  const t2=Date.now();await page.locator('#map-travel').click();
+  await until('legacy returned and sections freed',s=>s.regionId==='borderland'&&!s.renderer.art.sections);
+  await record('all map sections freed '+order,{transitionMs:Date.now()-t2,villageRevision:arrived.progress.revision});
   await page.locator('#map-open').click();
   assert.equal(await page.locator('#map-places [data-place]').count(),0);
   assert.match(await page.locator('#map-hint').textContent(),/Перевал свободен/);

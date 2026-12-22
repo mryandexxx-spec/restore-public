@@ -472,11 +472,11 @@ function applyContactTag(s: GameState, enemy: Enemy, owner:string, tag?: Contact
   }
   if (enemy.kind!=='mob' || st.controlLockUntil>s.tick) return;
   if (tag==='vortex') {
-    st.stunUntil=s.tick+36;st.controlLockUntil=s.tick+180;
+    st.stunUntil=s.tick+rules.vortexTicks;st.controlLockUntil=s.tick+rules.controlLockTicks;
     enemy.telegraph=null;enemy.attackCooldown=Math.max(enemy.attackCooldown,.65);
   }
   if (tag==='knockback') {
-    st.controlLockUntil=s.tick+180;
+    st.controlLockUntil=s.tick+rules.controlLockTicks;
     const dir=unit({x:enemy.x-s.player.x,y:enemy.y-s.player.y}),zone=getZone(s);
     // Short, bounded displacement along a collision-safe ray, never a teleport through a wall.
     for(let i=0;i<8;i++){
@@ -554,7 +554,7 @@ function counter(s:GameState, target:Enemy):number {
     const slash=effect(s,'slash',s.player,weapon.range,.28,weapon.color,Math.atan2(direction.y,direction.x));
     slash.melee=true;slash.tier='skill';slash.heroId=id;
     const before=target.hp;
-    hurtEnemy(s,target,Math.round(24*damageScale(s)),false,id,0,undefined,'skill','mark');
+    hurtEnemy(s,target,rules.counterDamage(damageScale(s)),false,id,0,undefined,'skill','mark');
     return before-target.hp;
   }
   return 0;
@@ -814,7 +814,7 @@ function castGeometry(s:GameState, which:AimSkill|'auto', weapon:WeaponDef) {
     if(which==='auto')coneCos=weapon.kind==='blade'?rules.autoCone(s.progress,s.activeHeroId):-1;
     else coneCos=rules.sector(s.progress,s.activeHeroId,which,coneCos,(s.heroCombat[s.activeHeroId]!.wideUntil??0)>s.tick);
   }
-  return {coneCos,ranged,count,pattern,burst:which==='ultimate'&&weapon.appearance==='composite'};
+  return {coneCos,ranged,count,pattern,burst:rules.sequentialShot(which,weapon)};
 }
 export function aimSector(s:GameState,key:AimSkill){
  const geometry=castGeometry(s,key,getWeapon(s));
