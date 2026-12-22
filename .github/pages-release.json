@@ -2,9 +2,9 @@
   "schema": 1,
   "kind": "restore-pages-release",
   "repository": "mryandexxx-spec/restore-public",
-  "artifactCommit": "0633082943ed690d789e9738ad65e7c4c76f6aa1",
-  "sourceSha": "ddf5ec964a6664edb56c0127e96b45c846f571a2",
-  "sourceTree": "016d99a857bedb55a29e0c1afc29b327affa4b11",
-  "publishedFromMainSha": "09ca290ec1e1c38e840bb25a91cd24ac3fcc70d7",
-  "manifestSha256": "a3339ca75cea4f66374f136289b6f995ef614e740b2df86aa2ac458dde5e95e8"
+  "artifactCommit": "133f540ef4e0da6ae78744051ab9193d1166ff93",
+  "sourceSha": "8f627190a1b605fd79432cc031a72fa3a67477bb",
+  "sourceTree": "1964a04212523c01decfb7f67d1ca6c6649cd1a2",
+  "publishedFromMainSha": "a88f4ebff99bbab2555f88efe995877be4093d70",
+  "manifestSha256": "9469a4d2335a3d1c3b069babf012363b2f411c20ba8bed7bac76ec31f2f0747f"
 }
