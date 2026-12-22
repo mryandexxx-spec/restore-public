@@ -547,7 +547,20 @@ try{
   assert.match(await page.locator('#guide-detail').textContent(),/Горыныч.*· 1/);
   if(order==='S4-S3')assert.equal(await page.locator('#guide-grid .unseen').count(),0);
   await capture('guide-'+order);await page.locator('#guide-close').click();
-  const saved=await snap();await goWorld('village');await page.locator('#map-open').click();const t2=Date.now();await page.locator('#map-travel').click();await until('legacy returned and sections freed',s=>s.regionId==='borderland'&&!s.renderer.art.sections);await record('all map sections freed '+order,{transitionMs:Date.now()-t2});
+  const saved=await snap();await goWorld('village');await page.locator('#map-open').click();
+  // The map stays readable during the ordinary 10 s checkpoint. Travel is a
+  // separate write and cannot overlap it. Observe the stationary point's ACK
+  // before the one native click. Never force a save or retry a sent action.
+  const arrived=await until('village position saved with map open',s=>{
+   const cp=s.progress.checkpoint;
+   return s.phase==='world'&&s.paused&&!s.controls.pointerActive&&s.controls.keys===0&&
+    s.regionId===WORLD_MAP.id&&cp.regionId===s.regionId&&cp.activeHeroId===s.player.heroId&&
+    cp.point.x===s.player.x&&cp.point.y===s.player.y;
+  },12000);
+  assert.ok(Math.hypot(arrived.player.x-WORLD_MAP.spawn.x,arrived.player.y-WORLD_MAP.spawn.y)<230);
+  const t2=Date.now();await page.locator('#map-travel').click();
+  await until('legacy returned and sections freed',s=>s.regionId==='borderland'&&!s.renderer.art.sections);
+  await record('all map sections freed '+order,{transitionMs:Date.now()-t2,villageRevision:arrived.progress.revision});
   await page.locator('#map-open').click();
   assert.equal(await page.locator('#map-places [data-place]').count(),0);
   assert.match(await page.locator('#map-hint').textContent(),/Перевал свободен/);
